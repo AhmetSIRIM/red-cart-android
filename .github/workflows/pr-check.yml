@@ -38,9 +38,38 @@ jobs:
       - name: Test
         run: blood test shop/
 
+  android:
+    name: Android
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Blood
+        uses: anomalyco/blood/.github/actions/setup-blood@v0.0.22
+        with:
+          working-directory: blood
+      - name: Set up JDK
+        uses: actions/setup-java@v6
+        with:
+          distribution: corretto
+          java-version: '21'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+      - name: Fetch packages
+        working-directory: blood
+        run: blood pkg fetch
+      - name: Install the NDK
+        run: scripts/install-ndk.sh
+      # The release build also runs R8, which can remove code only the native side calls.
+      - name: Build and lint
+        run: ./gradlew :app:assembleDebug :app:assembleRelease :app:lintDebug
+
   ci-gate:
     name: ci-gate
-    needs: [blood]
+    needs: [blood, android]
     # A skipped required check counts as passed, so the gate must run even when a
     # job it needs has failed.
     if: always()
