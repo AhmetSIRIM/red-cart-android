@@ -29,8 +29,8 @@ import android.view.KeyEvent;
 //
 // What this patch affects, side effects included: lint only; nothing changes at run time.
 //
-// Remove this patch when Blood adds these annotations itself, or when minSdk reaches 30.
-import androidx.annotation.RequiresApi;
+// Remove this patch when minSdk reaches 30, or when Blood fixes: https://github.com/anomalyco/blood/issues/4273
+import android.annotation.TargetApi;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayDeque;
@@ -104,7 +104,7 @@ public final class BloodView extends FrameLayout implements SurfaceHolder.Callba
     }
 
     // RED-CART-BLOOD-PATCH-3
-    @RequiresApi(30)
+    @TargetApi(30)
     private void observeAnimations() {
         setWindowInsetsAnimationCallback(new WindowInsetsAnimation.Callback(
                 WindowInsetsAnimation.Callback.DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
@@ -351,7 +351,7 @@ public final class BloodView extends FrameLayout implements SurfaceHolder.Callba
     }
 
     // RED-CART-BLOOD-PATCH-3
-    @RequiresApi(30)
+    @TargetApi(30)
     private void putEdges(ByteBuffer data, WindowInsets current) {
         put(data, current.getInsets(WindowInsets.Type.statusBars()));
         put(data, current.getInsets(WindowInsets.Type.navigationBars()));
@@ -360,7 +360,7 @@ public final class BloodView extends FrameLayout implements SurfaceHolder.Callba
     }
 
     // RED-CART-BLOOD-PATCH-3
-    @RequiresApi(30)
+    @TargetApi(30)
     private void put(ByteBuffer data, Insets insets) {
         data.putInt(dp(insets.left)).putInt(dp(insets.top)).putInt(dp(insets.right)).putInt(dp(insets.bottom));
     }

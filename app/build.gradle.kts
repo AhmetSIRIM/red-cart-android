@@ -79,7 +79,3 @@ androidComponents {
         variant.sources.jniLibs?.addGeneratedSourceDirectory(buildBlood, BuildBloodLibrary::outputDirectory)
     }
 }
-
-dependencies {
-    compileOnly(libs.androidx.annotation)
-}
