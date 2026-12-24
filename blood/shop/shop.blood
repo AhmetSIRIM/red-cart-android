@@ -1,0 +1,35 @@
+namespace shop
+
+@derive(Copy, Eq) pub enum Msg { None }
+
+/// Text sizes by role. A host replaces them when the reader picks a larger system font.
+@derive(Copy, Eq, Show)
+pub struct TextSizes {
+    pub title: f32 = 20.0
+    pub price: f32 = 18.0
+    pub body: f32 = 14.0
+}
+
+@derive(Copy)
+pub struct Shop {
+    /// Space covered by system bars, the cutout and the keyboard, kept clear of content.
+    pub safe_area: ui.Insets = ui.Insets.all(0.0)
+    pub text_sizes: TextSizes = TextSizes {}
+}
+
+impl ui.App<Msg> for Shop {
+    fn draw(s: Shop, mut v: ui.View<Msg>) {
+        let screen = v.style(ui.Style {
+            bg: .Some(ui.Theme.light().bg)
+            pad: ui.Insets {
+                left: s.safe_area.left + 16.0, top: s.safe_area.top + 16.0
+                right: s.safe_area.right + 16.0, bottom: s.safe_area.bottom + 16.0
+            }
+        })
+        v.col("screen", ui.Box { h: .Fill, style: screen }) { mut v =>
+            draw_product_card(Product { name: "Trail Mug", maker: "Red Cart Goods", price: "$18.00" }, s.text_sizes, mut v)
+        }
+    }
+
+    fn on(mut s: Shop, msg: Msg, mut cmds: ui.Cmds<Msg>) { let _ = msg }
+}
