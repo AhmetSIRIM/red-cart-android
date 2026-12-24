@@ -6,21 +6,25 @@ paths:
 
 # Blood patches
 
-- Mark every change to a file copied from Blood in this format. The number is the patch's id. When one
-  patch touches several places, only the first carries the details; the others carry the title line.
+- Change a file copied from Blood only to work around a problem that Blood still has. First check Blood's
+  latest `dev` branch, issues and pull requests, and open an issue if nobody has reported the problem.
+  Once a Blood release has the fix, delete the workaround and its comments.
+
+  Why: Blood changes fast, and a workaround that is no longer needed can break Blood's own fix.
+
+- Put this comment above every such change, with a new number for each problem. If one problem needs
+  changes in several places, repeat only the first line at the other places.
 
   ```java
   // RED-CART-BLOOD-PATCH-1
   //
-  // What: what the change does.
+  // What this patch does: ...
   //
-  // Blast radius: what it affects, side effects included.
+  // What this patch affects, side effects included: ...
   //
-  // Remove when: what Blood must change first, with the issue link once there is one.
+  // Remove this patch when Blood fixes: <full URL of the Blood issue>
   ```
 
-  Why: a Blood upgrade overwrites these files, and the mark shows what to apply again.
-
-- When Blood fixes the cause, delete the patch: its code and every comment with its id.
-
-  Why: a patch that is no longer needed can hide or break Blood's own fix.
+  Why: a Blood upgrade overwrites the copied files, and the comments show what to apply again. They also
+  make patches easy to follow: `.github/workflows/blood-issues.yml` checks these URLs on a schedule and
+  fails when an issue is closed.

@@ -238,12 +238,12 @@ final class BloodAccessibility extends AccessibilityNodeProvider {
             emit(id, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED);
             // RED-CART-BLOOD-PATCH-2
             //
-            // What: makes TalkBack's focus frame visible over the SurfaceView.
+            // What this patch does: makes TalkBack's focus frame visible over the SurfaceView.
             //
-            // Blast radius: the app window, each time a screen reader moves its focus.
+            // What this patch affects, side effects included: the app window, each time a screen reader moves its focus.
             //
-            // Remove when: Blood shows the frame itself.
-            host.getParent().requestTransparentRegion(host);
+            // Remove this patch when Blood fixes: https://github.com/anomalyco/blood/issues/4073
+            if (host.getParent() != null) host.getParent().requestTransparentRegion(host);
             return true;
         }
         if (action == ACTION_CLEAR_ACCESSIBILITY_FOCUS && focused == id) {

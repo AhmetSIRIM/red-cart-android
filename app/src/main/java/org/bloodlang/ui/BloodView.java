@@ -25,11 +25,11 @@ import android.widget.OverScroller;
 import android.view.KeyEvent;
 // RED-CART-BLOOD-PATCH-3
 //
-// What: tells lint which methods run only on API 30 and newer.
+// What this patch does: tells lint which methods run only on API 30 and newer.
 //
-// Blast radius: lint only; nothing changes at run time.
+// What this patch affects, side effects included: lint only; nothing changes at run time.
 //
-// Remove when: Blood adds the annotations itself, or minSdk reaches 30.
+// Remove this patch when Blood adds these annotations itself, or when minSdk reaches 30.
 import androidx.annotation.RequiresApi;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -93,11 +93,12 @@ public final class BloodView extends FrameLayout implements SurfaceHolder.Callba
         setFocusableInTouchMode(true);
         // RED-CART-BLOOD-PATCH-1
         //
-        // What: turns off Android's focus highlight, which tints the view grey.
+        // What this patch does: turns off Android's focus highlight, which tints the view grey.
         //
-        // Blast radius: all of BloodView; keyboard users lose Android's highlight too.
+        // What this patch affects, side effects included: all of BloodView; keyboard users lose
+        // Android's highlight too.
         //
-        // Remove when: Blood turns it off itself.
+        // Remove this patch when Blood fixes: https://github.com/anomalyco/blood/issues/4072
         setDefaultFocusHighlightEnabled(false);
         if (Build.VERSION.SDK_INT >= 30) observeAnimations();
     }
