@@ -1,0 +1,25 @@
+namespace shop
+
+pub struct Product {
+    pub name: str
+    pub maker: str
+    pub price: str
+}
+
+pub fn draw_product_card<Msg>(product: Product, sizes: TextSizes, mut v: ui.View<Msg>) {
+    let theme = ui.Theme.light()
+    let card = v.style(ui.Style {
+        radius: 16.0, corners: .Squircle, bg: .Some(theme.surface), pad: ui.Insets.all(16.0)
+        border_w: 1.0, border: .Some(theme.border), clip_children: true
+    })
+    let photo = v.style(ui.Style { radius: 12.0, bg: .Some(theme.accent) })
+    let name = v.style(ui.Style { font: ui.Font.sized(sizes.title, ui.FACE_SEMIBOLD) })
+    let maker = v.style(ui.Style { color: .Some(theme.muted), font: ui.Font.sized(sizes.body, ui.FACE_REGULAR) })
+    let price = v.style(ui.Style { font: ui.Font.sized(sizes.price, ui.FACE_MEDIUM) })
+    v.col("product", ui.Box { gap: 8.0, style: card }) { mut v =>
+        v.rect("photo", ui.Box { h: .Fixed(180.0), style: photo })
+        v.text("name", product.name, name)
+        v.text("maker", product.maker, maker)
+        v.text("price", product.price, price)
+    }
+}

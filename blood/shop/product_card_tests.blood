@@ -1,0 +1,43 @@
+namespace shop
+
+priv fn screen_labels(scene: ui.Scene<Msg>) -> Vec<str> {
+    let nodes: Vec<ui.engine.A11yNode> = []
+    let removed: Vec<u64> = []
+    let bytes: Vec<u8> = []
+    let _ = scene.a11y.pack_full(mut nodes, mut removed, mut bytes)
+    let labels: Vec<str> = []
+    for node in nodes {
+        let from = node.label_at.to_u64()
+        labels.push(std.text.from_utf8_slice(bytes.view_of()[from..from + node.label_len.to_u64()]) ?? "")
+    }
+    labels
+}
+
+test "the first screen shows the product's name, maker and price" {
+    let scene = ui.Scene.open<Msg>(64u64, 400.0, 800.0)
+    let window = ui.Window.headless(ui.tokens.Theme.Light)
+    let _ = scene.step(Shop {}, mut window, ui.OutlineText {})
+    let labels = screen_labels(scene)
+    for expected in ["Trail Mug", "Red Cart Goods", "$18.00"] {
+        assert labels.contains(expected)
+    }
+}
+
+priv fn title_height(app: Shop) -> f32 {
+    let scene = ui.Scene.open<Msg>(64u64, 400.0, 800.0)
+    let window = ui.Window.headless(ui.tokens.Theme.Light)
+    let _ = scene.step(app, mut window, ui.OutlineText {})
+    let nodes: Vec<ui.engine.A11yNode> = []
+    let removed: Vec<u64> = []
+    let bytes: Vec<u8> = []
+    let _ = scene.a11y.pack_full(mut nodes, mut removed, mut bytes)
+    let title = ui.key("screen").child("product").child("name")
+    for node in nodes { if node.id == title.bits { return node.h } }
+    0.0
+}
+
+test "a larger title size makes the product's name taller" {
+    let normal = title_height(Shop {})
+    assert normal > 0.0
+    assert title_height(Shop { text_sizes: TextSizes { title: 40.0 } }) > normal
+}

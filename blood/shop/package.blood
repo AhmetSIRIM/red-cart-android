@@ -1,0 +1,14 @@
+/// The shop itself: screens and state, with no Android code, so its tests run on the desktop.
+Package {
+    name: "shop"
+    caps: []
+    deps: [
+        Dep {
+            name: "ui"
+            source: .Blood
+            allow_ffi: true
+            allow_callbacks: ["blood_ui_live_relayout_cb"]
+        }
+        Dep { name: "ui.tokens", source: .Blood }
+    ]
+}
