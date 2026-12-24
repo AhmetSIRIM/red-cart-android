@@ -1,0 +1,52 @@
+# Checks every pull request. Branch protection requires only `ci-gate`, so a new
+# job is added to its `needs` list and the protection rule stays as it is.
+name: PR Check
+
+on:
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  blood:
+    name: Blood
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: blood
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # Without a `version` input, the action installs the workspace's `toolchain` pin.
+      - name: Set up Blood
+        uses: anomalyco/blood/.github/actions/setup-blood@v0.0.22
+        with:
+          working-directory: blood
+      # `blood check` refuses to download packages; a clean runner has none yet.
+      - name: Fetch packages
+        run: blood pkg fetch
+      - name: Check
+        run: blood check
+      - name: Test
+        run: blood test shop/
+
+  ci-gate:
+    name: ci-gate
+    needs: [blood]
+    # A skipped required check counts as passed, so the gate must run even when a
+    # job it needs has failed.
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail unless every job succeeded
+        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}
+        run: exit 1
