@@ -1,4 +1,4 @@
 Workspace {
-    members: ["shop"]
+    members: ["shop", "android"]
     toolchain: "0.0.22"
 }
