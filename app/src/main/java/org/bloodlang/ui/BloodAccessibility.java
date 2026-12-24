@@ -236,7 +236,13 @@ final class BloodAccessibility extends AccessibilityNodeProvider {
             clearFocus();
             focused = id;
             emit(id, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED);
-            // Without this, the window stays transparent over the SurfaceView and hides the focus frame.
+            // RED-CART-BLOOD-PATCH-2
+            //
+            // What: makes TalkBack's focus frame visible over the SurfaceView.
+            //
+            // Blast radius: the app window, each time a screen reader moves its focus.
+            //
+            // Remove when: Blood shows the frame itself.
             host.getParent().requestTransparentRegion(host);
             return true;
         }

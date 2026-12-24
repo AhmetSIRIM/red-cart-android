@@ -23,6 +23,13 @@ import android.widget.FrameLayout;
 import android.widget.OverScroller;
 
 import android.view.KeyEvent;
+// RED-CART-BLOOD-PATCH-3
+//
+// What: tells lint which methods run only on API 30 and newer.
+//
+// Blast radius: lint only; nothing changes at run time.
+//
+// Remove when: Blood adds the annotations itself, or minSdk reaches 30.
 import androidx.annotation.RequiresApi;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -84,11 +91,18 @@ public final class BloodView extends FrameLayout implements SurfaceHolder.Callba
         editor.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         addView(editor, 1, 1);
         setFocusableInTouchMode(true);
-        // Android would tint the whole view grey while it holds focus.
+        // RED-CART-BLOOD-PATCH-1
+        //
+        // What: turns off Android's focus highlight, which tints the view grey.
+        //
+        // Blast radius: all of BloodView; keyboard users lose Android's highlight too.
+        //
+        // Remove when: Blood turns it off itself.
         setDefaultFocusHighlightEnabled(false);
         if (Build.VERSION.SDK_INT >= 30) observeAnimations();
     }
 
+    // RED-CART-BLOOD-PATCH-3
     @RequiresApi(30)
     private void observeAnimations() {
         setWindowInsetsAnimationCallback(new WindowInsetsAnimation.Callback(
@@ -335,6 +349,7 @@ public final class BloodView extends FrameLayout implements SurfaceHolder.Callba
             data.putInt(60, dp(current.getSystemWindowInsetBottom()));
     }
 
+    // RED-CART-BLOOD-PATCH-3
     @RequiresApi(30)
     private void putEdges(ByteBuffer data, WindowInsets current) {
         put(data, current.getInsets(WindowInsets.Type.statusBars()));
@@ -343,6 +358,7 @@ public final class BloodView extends FrameLayout implements SurfaceHolder.Callba
         put(data, current.getInsets(WindowInsets.Type.ime()));
     }
 
+    // RED-CART-BLOOD-PATCH-3
     @RequiresApi(30)
     private void put(ByteBuffer data, Insets insets) {
         data.putInt(dp(insets.left)).putInt(dp(insets.top)).putInt(dp(insets.right)).putInt(dp(insets.bottom));
