@@ -23,6 +23,7 @@ import android.widget.FrameLayout;
 import android.widget.OverScroller;
 
 import android.view.KeyEvent;
+import androidx.annotation.RequiresApi;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayDeque;
@@ -88,6 +89,7 @@ public final class BloodView extends FrameLayout implements SurfaceHolder.Callba
         if (Build.VERSION.SDK_INT >= 30) observeAnimations();
     }
 
+    @RequiresApi(30)
     private void observeAnimations() {
         setWindowInsetsAnimationCallback(new WindowInsetsAnimation.Callback(
                 WindowInsetsAnimation.Callback.DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
@@ -333,6 +335,7 @@ public final class BloodView extends FrameLayout implements SurfaceHolder.Callba
             data.putInt(60, dp(current.getSystemWindowInsetBottom()));
     }
 
+    @RequiresApi(30)
     private void putEdges(ByteBuffer data, WindowInsets current) {
         put(data, current.getInsets(WindowInsets.Type.statusBars()));
         put(data, current.getInsets(WindowInsets.Type.navigationBars()));
@@ -340,6 +343,7 @@ public final class BloodView extends FrameLayout implements SurfaceHolder.Callba
         put(data, current.getInsets(WindowInsets.Type.ime()));
     }
 
+    @RequiresApi(30)
     private void put(ByteBuffer data, Insets insets) {
         data.putInt(dp(insets.left)).putInt(dp(insets.top)).putInt(dp(insets.right)).putInt(dp(insets.bottom));
     }
