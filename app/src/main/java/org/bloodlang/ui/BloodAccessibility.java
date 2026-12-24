@@ -243,7 +243,7 @@ final class BloodAccessibility extends AccessibilityNodeProvider {
             // Blast radius: the app window, each time a screen reader moves its focus.
             //
             // Remove when: Blood shows the frame itself, https://github.com/anomalyco/blood/issues/4073
-            host.getParent().requestTransparentRegion(host);
+            if (host.getParent() != null) host.getParent().requestTransparentRegion(host);
             return true;
         }
         if (action == ACTION_CLEAR_ACCESSIBILITY_FOCUS && focused == id) {
