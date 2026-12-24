@@ -1,0 +1,25 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "group:allNonMajor"],
+  "labels": ["dependencies"],
+  "customManagers": [
+    {
+      // Renovate does not support Blood, so this tells it where our Blood version is written.
+      "customType": "regex",
+      "managerFilePatterns": ["/^blood/workspace\\.blood$/"],
+      "matchStrings": ["toolchain: \"(?<currentValue>[^\"]+)\""],
+      "depNameTemplate": "anomalyco/blood",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.+)$"
+    }
+  ],
+  "packageRules": [
+    {
+      "matchDepNames": ["anomalyco/blood"],
+      "groupName": "Blood",
+      "prBodyNotes": [
+        "Renovate cannot finish a Blood upgrade. Before merging, run `blood pkg lock`, copy the Android files from the new Blood version again, and follow `.claude/rules/blood-patches.md` for our patches."
+      ]
+    }
+  ]
+}
