@@ -1,0 +1,26 @@
+# Fails when a Blood issue linked in this repository is closed, so the maintainer
+# gets an email. It stays red until the lines that link to the issue are removed.
+name: Blood Issues
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linked-issues:
+    name: Linked issues
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check the linked issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/check-blood-issues.sh
