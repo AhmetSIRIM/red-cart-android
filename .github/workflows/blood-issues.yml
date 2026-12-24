@@ -1,5 +1,4 @@
-# Fails when a Blood issue linked in this repository is closed, so the maintainer
-# gets an email. It stays red until the lines that link to the issue are removed.
+# A failed scheduled run emails the maintainer.
 name: Blood Issues
 
 on:

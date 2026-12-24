@@ -1,7 +1,7 @@
 #!/bin/bash
 #
-# Fails when a Blood issue this project links to is closed, and lists the lines
-# that link to it. A workaround stays only while its issue is open.
+# Fails when a Blood issue linked in this repository is closed, and lists the
+# lines that link to it.
 
 set -euo pipefail
 
@@ -12,13 +12,12 @@ links="$({ git grep -hoE "${ISSUE_URL}" || [[ $? -eq 1 ]]; } | sort -u)"
 closed=0
 
 for link in ${links}; do
-  number="${link##*/}"
-  state="$(gh api "repos/anomalyco/blood/issues/${number}" --jq '.state')"
-  echo "#${number}: ${state}"
-  if [[ "${state}" == 'closed' ]]; then
+  state="$(gh issue view "${link}" --json state --jq '.state')"
+  echo "${link} ${state}"
+  if [[ "${state}" == 'CLOSED' ]]; then
     closed=1
-    echo "::error::Blood issue #${number} is closed: ${link}"
-    git grep -nE "${link}([^0-9]|$)"
+    echo "::error::Blood issue is closed: ${link}"
+    git grep -nwF "${link}"
   fi
 done
 
