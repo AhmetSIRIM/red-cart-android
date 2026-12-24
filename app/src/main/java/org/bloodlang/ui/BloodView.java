@@ -83,6 +83,8 @@ public final class BloodView extends FrameLayout implements SurfaceHolder.Callba
         editor.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         addView(editor, 1, 1);
         setFocusableInTouchMode(true);
+        // Android would tint the whole view grey while it holds focus.
+        setDefaultFocusHighlightEnabled(false);
         if (Build.VERSION.SDK_INT >= 30) observeAnimations();
     }
 

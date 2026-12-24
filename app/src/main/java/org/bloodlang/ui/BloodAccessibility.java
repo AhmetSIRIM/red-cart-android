@@ -236,6 +236,8 @@ final class BloodAccessibility extends AccessibilityNodeProvider {
             clearFocus();
             focused = id;
             emit(id, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED);
+            // Without this, the window stays transparent over the SurfaceView and hides the focus frame.
+            host.getParent().requestTransparentRegion(host);
             return true;
         }
         if (action == ACTION_CLEAR_ACCESSIBILITY_FOCUS && focused == id) {

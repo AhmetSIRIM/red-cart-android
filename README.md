@@ -25,5 +25,5 @@ Gradle looks for Blood at `~/.blood/bin/blood`. To use another path, pass
 | `blood/android` | The bridge between the shop and Android's `BloodView`. |
 | `app` | The Android project that builds the library and hosts it in an Activity. |
 
-The files in `blood/android/native` and `app/src/main/java/org/bloodlang` are unmodified copies
-from Blood and keep its MIT license.
+The files in `blood/android/native` and `app/src/main/java/org/bloodlang` are copied from Blood and
+keep its MIT license. The Java files carry small local fixes; the native files are unmodified.
