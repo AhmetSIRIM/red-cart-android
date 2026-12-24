@@ -1,0 +1,90 @@
+/// The functions Android's BloodView calls, declared in `native/android/AndroidApp.h`.
+namespace shop.android
+
+struct Session {
+    app: shop.Shop
+    surface: ui.android.Surface<shop.Msg>
+    screen_reader_on: bool = false
+    /// The latest frame as TalkBack reads it; empty while no screen reader is on.
+    reader_tree: Vec<u8> = []
+}
+
+priv fn scaled_text_sizes(curve: [u8]) -> shop.TextSizes {
+    let base = shop.TextSizes {}
+    shop.TextSizes {
+        title: ui.android.scaled_size(curve, base.title)
+        price: ui.android.scaled_size(curve, base.price)
+        body: ui.android.scaled_size(curve, base.body)
+    }
+}
+
+extern service ViewBridge { fn register(vm: u64) -> i32 = "blood_android_register_view"; }
+
+@export("JNI_OnLoad")
+pub fn on_load(vm: u64, reserved: u64) -> i32 needs { ViewBridge } {
+    let _ = reserved
+    ViewBridge.register(vm)
+}
+
+@export("blood_android_open")
+pub fn open(snapshot: [u8]) -> u64 {
+    let _ = snapshot.len()
+    std.hot.box_new(Session { app: shop.Shop {}, surface: ui.android.Surface.new<shop.Msg>(64u64, ui.tokens.Theme.Light) })
+}
+
+@export("blood_android_close")
+pub fn close(handle: u64) -> bool { std.hot.try_box_drop<Session>(handle) }
+
+@export("blood_android_event")
+pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, reduce_motion: bool, text: [u8]) -> u32 needs { ui.WindowHost } {
+    let _ = reduce_motion
+    std.hot.with_box_mut<Session, u32>(handle) { mut session =>
+        let ev = ui.engine.HostEvent { kind, mods, a, b, t_ns: now_ns }
+        if kind == ui.android.EV_EDGES {
+            if ui.android.Edges.decode(text) is .Some(edges) {
+                let covered = edges.combined()
+                session.app.safe_area = ui.Insets {
+                    left: covered.left, top: covered.top, right: covered.right, bottom: covered.bottom
+                }
+                session.surface.inner.window.invalidate()
+            }
+        } else if kind == ui.android.EV_TEXT_SCALE {
+            session.app.text_sizes = scaled_text_sizes(text)
+            session.surface.inner.window.invalidate()
+        } else if kind == ui.android.EV_ACCESS {
+            session.screen_reader_on = session.surface.reader_enabled(ev)
+            session.reader_tree.clear()
+        } else if kind == ui.android.EV_ACCESS_ACTION {
+            let _ = session.surface.scroll_page(ev)
+        } else if kind <= ui.engine.EV_KEY_UP {
+            ui.android.route(mut session.surface.inner.window, mut session.app, ev)
+        }
+        if kind == ui.engine.EV_TICK {
+            session.surface.frame(session.app, handle)
+            if session.screen_reader_on {
+                let extra_actions: Vec<ui.android.ReaderAction> = []
+                session.reader_tree = session.surface.project_reader(extra_actions.view_of())
+            }
+        }
+        session.surface.requests(0u32, false)
+    }
+}
+
+/// Zero bytes: the shop has no state to restore yet.
+@export("blood_android_snapshot")
+pub fn snapshot(handle: u64, mut out: [u8]) -> u64 {
+    let _ = (handle, out.len())
+    0u64
+}
+
+/// Returns the byte count and copies the tree when [out] is large enough.
+@export("blood_android_reader")
+pub fn reader(handle: u64, mut out: [u8]) -> u64 {
+    std.hot.with_box<Session, u64>(handle) { session =>
+        let size = session.reader_tree.len()
+        if out.len() >= size {
+            for i in 0u64..size { out[i] = session.reader_tree[i] }
+        }
+        size
+    }
+}
