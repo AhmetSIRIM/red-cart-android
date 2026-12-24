@@ -97,7 +97,7 @@ public final class BloodView extends FrameLayout implements SurfaceHolder.Callba
         //
         // Blast radius: all of BloodView; keyboard users lose Android's highlight too.
         //
-        // Remove when: Blood turns it off itself.
+        // Remove when: Blood turns it off itself, https://github.com/anomalyco/blood/issues/4072
         setDefaultFocusHighlightEnabled(false);
         if (Build.VERSION.SDK_INT >= 30) observeAnimations();
     }
