@@ -1,5 +1,9 @@
 [versions]
 agp = "9.5.3"
+androidx-annotation = "1.11.0"
+
+[libraries]
+androidx-annotation = { module = "androidx.annotation:annotation", version.ref = "androidx-annotation" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

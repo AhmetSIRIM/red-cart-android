@@ -9,7 +9,7 @@ android {
 
     defaultConfig {
         applicationId = "com.redcart.android"
-        minSdk = 30
+        minSdk = 28
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
@@ -78,4 +78,8 @@ androidComponents {
         }
         variant.sources.jniLibs?.addGeneratedSourceDirectory(buildBlood, BuildBloodLibrary::outputDirectory)
     }
+}
+
+dependencies {
+    compileOnly(libs.androidx.annotation)
 }
