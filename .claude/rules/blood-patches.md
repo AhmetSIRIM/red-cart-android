@@ -25,6 +25,5 @@ paths:
   // Remove this patch when Blood fixes: <full URL of the Blood issue>
   ```
 
-  Why: a Blood upgrade overwrites the copied files, and the comments show what to apply again. They also
-  make patches easy to follow: `.github/workflows/blood-issues.yml` checks these URLs on a schedule and
-  fails when an issue is closed.
+  Why: a Blood upgrade overwrites the copied files, and the comments show what to apply again and what
+  can go.

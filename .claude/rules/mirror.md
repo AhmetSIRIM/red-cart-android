@@ -1,6 +1,6 @@
 # Mirror
 
-- Rebuild [CoolMall](https://github.com/Joker-x-dev/CoolMallKotlin) in Blood and compare the two apps.
+- Rebuild [CoolMall](https://github.com/Joker-x-dev/CoolMallKotlin/tree/v1.1.2) in Blood and compare the two apps.
   CoolMall is an open source Android shop app, and its MIT license allows this. Do not copy anything the
   license does not cover, product photos included.
 
