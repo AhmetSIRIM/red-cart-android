@@ -61,6 +61,17 @@ pub fn open(snapshot: [u8]) -> u64 {
 @export("blood_android_close")
 pub fn close(handle: u64) -> bool { std.hot.try_box_drop<Session>(handle) }
 
+/// Tells the feed what part of it is on the screen, and asks for a new frame when that changes the picture.
+priv fn fit_feed(mut session: Session, now_ns: u64) {
+    let scroll = shop.feed_scroll()
+    let window = session.surface.inner.window
+    let shown = session.app.show(window.vp(), window.scroll_of(scroll))
+    if shown.scroll_by != 0.0 {
+        let _ = session.surface.inner.window.eph.scroll_by(scroll, shown.scroll_by, session.app.feed.content_height(), now_ns)
+    }
+    if shown.redraw { session.surface.inner.window.invalidate() }
+}
+
 @export("blood_android_event")
 pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, reduce_motion: bool, text: [u8]) -> u32 needs { ui.WindowHost } {
     let _ = reduce_motion
@@ -90,8 +101,11 @@ pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, red
             session.fonts_measured = true
             session.surface.inner.window.invalidate()
         }
+        fit_feed(mut session, now_ns)
         if kind == ui.engine.EV_TICK {
             session.surface.frame(session.app, handle)
+            // Layout moves a scroll that is past the end of the content, so other cards may be in view.
+            fit_feed(mut session, now_ns)
             if session.screen_reader_on {
                 let extra_actions: Vec<ui.android.ReaderAction> = []
                 session.reader_tree = session.surface.project_reader(extra_actions.view_of())
