@@ -1,5 +1,5 @@
 /// The photographed items the catalog is made of.
-namespace shop
+namespace dummy_data
 
 pub struct PhotoItem {
     pub name: str
@@ -13,7 +13,7 @@ pub struct PhotoItem {
 /// Width of every photo in pixels.
 pub const PHOTO_WIDTH: u64 = 400u64
 
-/// The item at index 7 has its photo in `app/src/main/assets/photos/07.jpg`.
+/// The item at index 7 has its photo in `app/src/main/assets/dummy-data/product-photos/07.jpg`.
 pub const PHOTO_ITEMS: [PhotoItem; 100] = [
     PhotoItem { name: "Electric Acoustic Guitar", price: 1290u64, height: 589u64, color: 0x6B665Cu32 }
     PhotoItem { name: "Striped Wool Throw", price: 650u64, height: 551u64, color: 0xAE7A66u32 }

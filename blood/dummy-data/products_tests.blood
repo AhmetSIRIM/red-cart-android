@@ -1,0 +1,13 @@
+namespace dummy_data
+
+test "the catalog is the same every time and all its photos exist" {
+    let first = catalog()
+    let again = catalog()
+    assert first.products.len() == CATALOG_SIZE
+    for i: u64 in 0..CATALOG_SIZE {
+        assert first.products[i].name == again.products[i].name
+        assert first.products[i].price == again.products[i].price
+        assert first.products[i].photo == again.products[i].photo
+        assert first.products[i].photo.number < first.photo_count
+    }
+}

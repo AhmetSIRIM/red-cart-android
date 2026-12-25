@@ -4,7 +4,7 @@ priv const WIDTH: f32 = 400.0
 priv const HEIGHT: f32 = 800.0
 
 priv fn opened() -> Feed {
-    let feed = Feed.new()
+    let feed = Feed.new(stub_catalog())
     let glyphs = GlyphWidths.uniform(0.5)
     feed.fit(WIDTH, TextSizes {}, glyphs)
     let _ = feed.show(0.0, HEIGHT, glyphs)
@@ -40,10 +40,10 @@ test "scrolling to the bottom again and again loads every product and then stops
     let feed = opened()
     let glyphs = GlyphWidths.uniform(0.5)
     while !feed.complete { let _ = feed.show(feed.content_height() - HEIGHT, HEIGHT, glyphs) }
-    assert feed.cards.len() == CATALOG_SIZE
+    assert feed.cards.len() == feed.catalog.products.len()
     let _ = feed.show(feed.content_height() - HEIGHT, HEIGHT, glyphs)
-    assert feed.cards.len() == CATALOG_SIZE
-    assert feed.end_shown == CATALOG_SIZE
+    assert feed.cards.len() == feed.catalog.products.len()
+    assert feed.end_shown == feed.catalog.products.len()
     assert feed.end_shown - feed.first_shown < 30u64
 }
 

@@ -1,17 +1,8 @@
-namespace shop
-
-pub struct Product {
-    pub name: str
-    pub summary: str
-    pub price: u64
-    pub sold: u64
-    /// Index into `PHOTO_ITEMS`.
-    pub photo: u64
-}
+/// Invented products, made up from the photographed items.
+namespace dummy_data
 
 /// Enough products to scroll for a long time, so that slow scrolling and growing memory show.
-pub const CATALOG_SIZE: u64 = 3000u64
-pub const PAGE_SIZE: u64 = 10u64
+priv const CATALOG_SIZE: u64 = 3000u64
 
 /// As many as share no factor with the number of photos, so that an item meets each of them.
 priv const VARIANTS: [str; 11] = [
@@ -27,21 +18,19 @@ priv const SUMMARIES: [str; 5] = [
 
 /// The product at [index]: always the same one, so two runs of the app show the same list.
 /// Every photographed item comes back after a full round, each time as another variant at another price.
-priv fn product_at(index: u64) -> Product {
-    let photo = index % PHOTO_ITEMS.len()
+priv fn product_at(index: u64) -> shop.Product {
+    let number = index % PHOTO_ITEMS.len()
+    let item = PHOTO_ITEMS[number]
     let round = index / PHOTO_ITEMS.len()
-    Product {
-        name: "${VARIANTS[index % VARIANTS.len()]} ${PHOTO_ITEMS[photo].name}"
+    shop.Product {
+        name: "${VARIANTS[index % VARIANTS.len()]} ${item.name}"
         summary: SUMMARIES[index % SUMMARIES.len()].clone()
-        price: PHOTO_ITEMS[photo].price + round * 10u64
+        price: item.price + round * 10u64
         sold: index * 104729u64 % 9973u64
-        photo
+        photo: shop.Photo { number, width: PHOTO_WIDTH, height: item.height, color: item.color }
     }
 }
 
-/// The products of page [page], counted from zero; empty past the end of the catalog.
-pub fn catalog_page(page: u64) -> Vec<Product> {
-    let from = std.num.min(page * PAGE_SIZE, CATALOG_SIZE)
-    let to = std.num.min(from + PAGE_SIZE, CATALOG_SIZE)
-    [product_at(i) for i in from..to]
+pub fn catalog() -> shop.Catalog {
+    shop.Catalog { products: [product_at(i) for i in 0..CATALOG_SIZE], photo_count: PHOTO_ITEMS.len() }
 }

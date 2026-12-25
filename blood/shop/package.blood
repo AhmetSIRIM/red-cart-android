@@ -2,7 +2,6 @@
 Package {
     name: "shop"
     caps: []
-    test_caps: [.Fs]
     deps: [
         Dep {
             name: "ui"

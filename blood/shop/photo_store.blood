@@ -8,7 +8,7 @@ pub enum PhotoState {
     /// The file has not arrived from the host yet.
     Missing
     Closed
-    Open { image: ui.ImageId }
+    Open { image: ui.ImageId, bytes: u64 }
     /// Could not be opened and is not tried again; the card keeps its plain color.
     Broken
 }
@@ -21,64 +21,62 @@ pub struct PhotoStore {
     pub open_bytes: u64
 }
 
-pub fn PhotoStore.new() -> PhotoStore {
+/// Room for [count] photos, numbered from zero.
+pub fn PhotoStore.new(count: u64) -> PhotoStore {
     PhotoStore {
-        files: [Vec.new<u8>() for _ in 0..PHOTO_ITEMS.len()]
-        states: [PhotoState.Missing for _ in 0..PHOTO_ITEMS.len()]
+        files: [Vec.new<u8>() for _ in 0..count]
+        states: [PhotoState.Missing for _ in 0..count]
         open_bytes: 0u64
     }
 }
 
-/// Size of photo [photo] once open.
-pub fn photo_bytes(photo: u64) -> u64 { PHOTO_WIDTH * PHOTO_ITEMS[photo].height * 4u64 }
-
-/// Takes in the file of [photo]. Refuses a number outside the catalog and a second file for a photo.
-pub fn PhotoStore.add_file(mut s: PhotoStore, photo: u64, file: [u8]) -> bool {
-    if photo >= s.files.len() || !(s.states.view_of()[photo] is .Missing) { return false }
-    s.files[photo] = file.to_vec()
-    s.states[photo] = .Closed
+/// Takes in the file of photo [number]. Refuses an unknown number and a second file for a photo.
+pub fn PhotoStore.add_file(mut s: PhotoStore, number: u64, file: [u8]) -> bool {
+    if number >= s.files.len() || !(s.states.view_of()[number] is .Missing) { return false }
+    s.files[number] = file.to_vec()
+    s.states[number] = .Closed
     true
 }
 
-pub fn PhotoStore.image_of(s: PhotoStore, photo: u64) -> ui.ImageId {
-    match s.states.view_of()[photo] { .Open { image } => image, _ => ui.ImageId.none() }
+pub fn PhotoStore.image_of(s: PhotoStore, number: u64) -> ui.ImageId {
+    match s.states.view_of()[number] { .Open { image, .. } => image, _ => ui.ImageId.none() }
 }
 
 /// The first of [wanted] that waits to be opened.
-pub fn PhotoStore.next_to_open(s: PhotoStore, wanted: [u64]) -> Option<u64> {
-    for photo in wanted { if s.states.view_of()[photo] is .Closed { return .Some(photo) } }
+pub fn PhotoStore.next_to_open(s: PhotoStore, wanted: [Photo]) -> Option<Photo> {
+    for photo in wanted { if s.states.view_of()[photo.number] is .Closed { return .Some(photo) } }
     .None
 }
 
-priv fn holds(photos: [u64], photo: u64) -> bool {
-    for each in photos { if each == photo { return true } }
+priv fn holds(photos: [Photo], number: u64) -> bool {
+    for each in photos { if each.number == number { return true } }
     false
 }
 
-/// A photo to close before [photo] fits, never one of [wanted]. None when there is room.
-pub fn PhotoStore.next_to_close(s: PhotoStore, photo: u64, wanted: [u64]) -> Option<u64> {
-    if s.open_bytes + photo_bytes(photo) <= OPEN_PHOTO_BYTES { return .None }
+/// The number of a photo to close before [photo] fits, never one of [wanted]. None when there is room.
+pub fn PhotoStore.next_to_close(s: PhotoStore, photo: Photo, wanted: [Photo]) -> Option<u64> {
+    if s.open_bytes + photo.bytes() <= OPEN_PHOTO_BYTES { return .None }
     for other: u64 in 0..s.states.len() {
         if s.states.view_of()[other] is .Open { .. } && !holds(wanted, other) { return .Some(other) }
     }
     .None
 }
 
-/// The pixels of [photo], or None when its file is not a photo of the size the catalog says.
-pub fn PhotoStore.decode(s: PhotoStore, photo: u64) -> Option<image.Image> {
-    let decoded = try { image.decode(s.files.view_of()[photo], image.Caps.default())? } catch { _ => return .None }
-    if decoded.w.to_u64() != PHOTO_WIDTH || decoded.h.to_u64() != PHOTO_ITEMS[photo].height { return .None }
+/// The pixels of [photo], or None when its file is not an image of that size.
+pub fn PhotoStore.decode(s: PhotoStore, photo: Photo) -> Option<image.Image> {
+    let decoded = try { image.decode(s.files.view_of()[photo.number], image.Caps.default())? } catch { _ => return .None }
+    if decoded.w.to_u64() != photo.width || decoded.h.to_u64() != photo.height { return .None }
     .Some(move decoded)
 }
 
-pub fn PhotoStore.opened(mut s: PhotoStore, photo: u64, image: ui.ImageId) {
-    s.states[photo] = .Open { image }
-    s.open_bytes += photo_bytes(photo)
+pub fn PhotoStore.opened(mut s: PhotoStore, photo: Photo, image: ui.ImageId) {
+    s.states[photo.number] = .Open { image, bytes: photo.bytes() }
+    s.open_bytes += photo.bytes()
 }
 
-pub fn PhotoStore.closed(mut s: PhotoStore, photo: u64) {
-    s.states[photo] = .Closed
-    s.open_bytes -= photo_bytes(photo)
+pub fn PhotoStore.closed(mut s: PhotoStore, number: u64) {
+    if s.states.view_of()[number] is .Open { bytes, .. } { s.open_bytes -= bytes }
+    s.states[number] = .Closed
 }
 
-pub fn PhotoStore.broken(mut s: PhotoStore, photo: u64) { s.states[photo] = .Broken }
+pub fn PhotoStore.broken(mut s: PhotoStore, number: u64) { s.states[number] = .Broken }

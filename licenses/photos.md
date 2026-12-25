@@ -1,6 +1,6 @@
 # Product photos
 
-All photos in `app/src/main/assets/photos` are in the public domain under
+All photos in `app/src/main/assets/dummy-data/product-photos` are in the public domain under
 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). They were cropped, made smaller and
 compressed again. Names and prices in the app are invented.
 

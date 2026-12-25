@@ -50,7 +50,7 @@ pub fn lay_out_card(product: Product, width: f32, sizes: TextSizes, glyphs: Glyp
     // The yen sign is as wide as a digit.
     let price_width = line_width("0.00", detail, 400u16, glyphs) + line_width(price, sizes.price.size, 700u16, glyphs) + CURRENCY_GAP + PRICE_MARGIN
     let sold = break_lines("${product.sold} Sold", sizes.small.size, 400u16, std.num.max(inner - price_width, 1.0), 0u16, glyphs)
-    let ratio = PHOTO_ITEMS[product.photo].height.to_f32() / PHOTO_WIDTH.to_f32()
+    let ratio = product.photo.ratio()
     let photo_height = std.num.max(inner * ratio, MIN_PHOTO_HEIGHT)
     let price_row = std.num.max(sizes.price.height, sold.len().to_f32() * sizes.small.height)
     let texts = name.len().to_f32() * sizes.name.height + summary.len().to_f32() * sizes.small.height
@@ -90,7 +90,7 @@ pub fn draw_product_card<Msg>(product: Product, card: CardLayout, sizes: TextSiz
         radius: 12.0, bg: .Some(palette.card), pad: ui.Insets.all(CARD_PAD)
     })
     let photo = v.style(ui.Style {
-        radius: 8.0, clip_children: true, bg: .Some(ui.Color.from_rgb(PHOTO_ITEMS[product.photo].color, 1.0))
+        radius: 8.0, clip_children: true, bg: .Some(ui.Color.from_rgb(product.photo.color, 1.0))
     })
     let name = v.style(ui.Style { color: .Some(ink), font: ui.Font.sized(sizes.name.size, ui.FACE_REGULAR) })
     let summary = v.style(ui.Style {

@@ -66,7 +66,7 @@ pub fn on_load(vm: u64, reserved: u64) -> i32 needs { ViewBridge } {
 
 @export("blood_android_open")
 pub fn open(snapshot: [u8]) -> u64 needs { AndroidLog } {
-    let app = shop.Shop.new(shop.GlyphWidths.uniform(0.5))
+    let app = shop.Shop.new(dummy_data.catalog(), shop.GlyphWidths.uniform(0.5))
     if !snapshot.is_empty() && !app.restore(snapshot) { AndroidLog.warn("the saved place in the feed is not usable") }
     std.hot.box_new(Session { app: move app, surface: ui.android.Surface.new<shop.Msg>(512u64, ui.tokens.Theme.Light) })
 }
@@ -106,8 +106,8 @@ priv fn open_next_photo(mut session: Session, handle: u64) needs { ui.WindowHost
     let .Some(photo) = session.app.photos.next_to_open(wanted.view_of()) else { return }
     session.surface.inner.window.invalidate()
     let .Some(pixels) = session.app.photos.decode(photo) else {
-        AndroidLog.warn("photo ${photo} is not an image of the expected size")
-        session.app.photos.broken(photo)
+        AndroidLog.warn("photo ${photo.number} is not an image of the expected size")
+        session.app.photos.broken(photo.number)
         return
     }
     while session.app.photos.next_to_close(photo, wanted.view_of()) is .Some(other) {
@@ -120,8 +120,8 @@ priv fn open_next_photo(mut session: Session, handle: u64) needs { ui.WindowHost
         raw: ui.WindowHost.image(handle, 0u64, pixels.pixels.view_of(), pixels.w.to_u64(), pixels.h.to_u64()).to_u32()
     }
     if image.is_none() {
-        AndroidLog.warn("the host refused photo ${photo}")
-        session.app.photos.broken(photo)
+        AndroidLog.warn("the host refused photo ${photo.number}")
+        session.app.photos.broken(photo.number)
     } else {
         session.app.photos.opened(photo, image)
     }
