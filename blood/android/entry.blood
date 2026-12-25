@@ -5,6 +5,7 @@ struct Session {
     app: shop.Shop
     surface: ui.android.Surface<shop.Msg>
     fonts_measured: bool = false
+    fling: shop.FlingWatch = shop.FlingWatch {}
     screen_reader_on: bool = false
     /// What Android gets to keep while it recreates the activity.
     saved_state: Vec<u8> = []
@@ -27,6 +28,9 @@ priv fn scaled_text_sizes(curve: [u8]) -> shop.TextSizes {
         price: scaled(curve, base.price)
         price_detail: scaled(curve, base.price_detail)
         small: scaled(curve, base.small)
+        title: scaled(curve, base.title)
+        large_price: scaled(curve, base.large_price)
+        body: scaled(curve, base.body)
     }
 }
 
@@ -62,7 +66,7 @@ pub fn on_load(vm: u64, reserved: u64) -> i32 needs { ViewBridge } {
 
 @export("blood_android_open")
 pub fn open(snapshot: [u8]) -> u64 needs { AndroidLog } {
-    let app = shop.Shop.new(shop.GlyphWidths.uniform(0.5))
+    let app = shop.Shop.new(dummy_data.catalog(), shop.GlyphWidths.uniform(0.5))
     if !snapshot.is_empty() && !app.restore(snapshot) { AndroidLog.warn("the saved place in the feed is not usable") }
     std.hot.box_new(Session { app: move app, surface: ui.android.Surface.new<shop.Msg>(512u64, ui.tokens.Theme.Light) })
 }
@@ -81,15 +85,29 @@ priv fn fit_feed(mut session: Session, now_ns: u64) {
     if shown.redraw { session.surface.inner.window.invalidate() }
 }
 
+/// Tells the product screen where it is scrolled to, and first scrolls a newly opened one to its start
+/// or a restored one to its old place.
+priv fn fit_product(mut session: Session, now_ns: u64) {
+    let .Some(scroll) = session.app.product_scroll() else { return }
+    if session.app.take_start_offset() is .Some(start) {
+        // The next layout moves it back if the content ends earlier.
+        let _ = session.surface.inner.window.eph.scroll_by(scroll, start - session.surface.inner.window.scroll_of(scroll), start, now_ns)
+        session.surface.inner.window.invalidate()
+    }
+    if session.app.product_scrolled(session.surface.inner.window.scroll_of(scroll)) {
+        session.surface.inner.window.invalidate()
+    }
+}
+
 /// Opens the one photo that is wanted most and closes the ones in its way. One at a time, because
 /// opening takes a while and the next frame should not wait for a whole screen of them.
 priv fn open_next_photo(mut session: Session, handle: u64) needs { ui.WindowHost, AndroidLog } {
-    let wanted = session.app.feed.wanted_photos(shop.OPEN_PHOTO_BYTES)
+    let wanted = session.app.wanted_photos(shop.OPEN_PHOTO_BYTES)
     let .Some(photo) = session.app.photos.next_to_open(wanted.view_of()) else { return }
     session.surface.inner.window.invalidate()
     let .Some(pixels) = session.app.photos.decode(photo) else {
-        AndroidLog.warn("photo ${photo} is not an image of the expected size")
-        session.app.photos.broken(photo)
+        AndroidLog.warn("photo ${photo.number} is not an image of the expected size")
+        session.app.photos.broken(photo.number)
         return
     }
     while session.app.photos.next_to_close(photo, wanted.view_of()) is .Some(other) {
@@ -102,8 +120,8 @@ priv fn open_next_photo(mut session: Session, handle: u64) needs { ui.WindowHost
         raw: ui.WindowHost.image(handle, 0u64, pixels.pixels.view_of(), pixels.w.to_u64(), pixels.h.to_u64()).to_u32()
     }
     if image.is_none() {
-        AndroidLog.warn("the host refused photo ${photo}")
-        session.app.photos.broken(photo)
+        AndroidLog.warn("the host refused photo ${photo.number}")
+        session.app.photos.broken(photo.number)
     } else {
         session.app.photos.opened(photo, image)
     }
@@ -111,9 +129,9 @@ priv fn open_next_photo(mut session: Session, handle: u64) needs { ui.WindowHost
 
 @export("blood_android_event")
 pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, reduce_motion: bool, text: [u8]) -> u32 needs { ui.WindowHost, AndroidLog } {
-    let _ = reduce_motion
     std.hot.with_box_mut<Session, u32>(handle) { mut session =>
         let ev = ui.engine.HostEvent { kind, mods, a, b, t_ns: now_ns }
+        session.surface.inner.window.prefer(if reduce_motion { .Reduced } else { .Full })
         if kind == ui.android.EV_EDGES {
             if ui.android.Edges.decode(text) is .Some(edges) {
                 let covered = edges.combined()
@@ -141,7 +159,15 @@ pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, red
         } else if kind == ui.android.EV_ACCESS_ACTION {
             let _ = session.surface.scroll_page(ev)
         } else if kind <= ui.engine.EV_KEY_UP {
-            ui.android.route(mut session.surface.inner.window, mut session.app, ev)
+            let on_product = session.app.product_shown
+            if !session.fling.drops(ev) { ui.android.route(mut session.surface.inner.window, mut session.app, ev) }
+            if session.app.product_shown != on_product { session.fling.page_changed() }
+            // Taking the press back leaves only the stop. The product screen has no buttons that
+            // scroll, so there every touch on a button is a real tap.
+            if !on_product && session.fling.stopped_by(ev) {
+                let release = ui.engine.HostEvent { kind: ui.engine.EV_BLUR, mods: 0u32, a: 0i32, b: 0i32, t_ns: now_ns }
+                ui.android.route(mut session.surface.inner.window, mut session.app, release)
+            }
         }
         if !session.fonts_measured && host_glyph_widths(handle) is .Some(glyphs) {
             session.app.use_glyphs(move glyphs)
@@ -149,10 +175,12 @@ pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, red
             session.surface.inner.window.invalidate()
         }
         fit_feed(mut session, now_ns)
+        fit_product(mut session, now_ns)
         if kind == ui.engine.EV_TICK {
             session.surface.frame(session.app, handle)
             // Layout moves a scroll that is past the end of the content, so other cards may be in view.
             fit_feed(mut session, now_ns)
+            fit_product(mut session, now_ns)
             open_next_photo(mut session, handle)
             if session.screen_reader_on {
                 let extra_actions: Vec<ui.android.ReaderAction> = []
@@ -162,7 +190,9 @@ pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, red
         let state = session.app.saved_state(session.surface.inner.window.scroll_of(shop.feed_scroll()))
         let dirty = state != session.saved_state
         session.saved_state = move state
-        session.surface.requests(0u32, dirty)
+        // Lets Android send Back here instead of leaving the app.
+        let back = if session.app.product_shown { ui.android.REQ_BACK } else { 0u32 }
+        session.surface.requests(0u32, dirty) | back
     }
 }
 

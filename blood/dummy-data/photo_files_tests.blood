@@ -1,0 +1,15 @@
+namespace dummy_data
+
+test "every photo opens at the size the catalog says" {
+    provide { std.sys.Host } {
+        try {
+            let store = shop.PhotoStore.new(PHOTO_ITEMS.len())
+            for number: u64 in 0..PHOTO_ITEMS.len() {
+                let name = if number < 10u64 { "0${number}" } else { "${number}" }
+                let file = std.sys.Fs.read("../app/src/main/assets/dummy-data/product-photos/${name}.jpg")?
+                assert store.add_file(number, file.view_of())
+                assert store.decode(product_at(number).photo) is .Some(_)
+            }
+        } catch { std.sys.IoError { .. } => { assert false } }
+    }
+}

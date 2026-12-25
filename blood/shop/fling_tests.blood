@@ -1,0 +1,35 @@
+namespace shop
+
+priv fn momentum(phase: u32, t_ns: u64) -> ui.engine.HostEvent {
+    ui.engine.HostEvent { kind: ui.engine.EV_SCROLL, mods: phase << ui.engine.WHEEL_MOMENTUM_SHIFT, a: 0i32, b: 9i32, t_ns }
+}
+
+priv fn touch(t_ns: u64) -> ui.engine.HostEvent {
+    ui.engine.HostEvent { kind: ui.engine.EV_DOWN, mods: 0u32, a: 5i32, b: 5i32, t_ns }
+}
+
+test "a fling stops moving things once its page has gone, and the next fling works again" {
+    let watch = FlingWatch {}
+    assert !watch.drops(momentum(ui.engine.WHEEL_PHASE_BEGAN, 1u64))
+    assert !watch.drops(momentum(ui.engine.WHEEL_PHASE_CHANGED, 2u64))
+    watch.page_changed()
+    assert watch.drops(momentum(ui.engine.WHEEL_PHASE_CHANGED, 3u64))
+    assert !watch.drops(momentum(ui.engine.WHEEL_PHASE_BEGAN, 4u64))
+    assert !watch.drops(momentum(ui.engine.WHEEL_PHASE_CHANGED, 5u64))
+}
+
+test "a finger still scrolls after its page has changed" {
+    let watch = FlingWatch {}
+    watch.page_changed()
+    assert !watch.drops(ui.engine.HostEvent {
+        kind: ui.engine.EV_SCROLL, mods: ui.engine.WHEEL_PHASE_CHANGED << ui.engine.WHEEL_PHASE_SHIFT, a: 0i32, b: 9i32, t_ns: 1u64
+    })
+}
+
+test "only the touch that stops a fling is told apart from a tap" {
+    let watch = FlingWatch {}
+    assert !watch.stopped_by(touch(1u64))
+    let _ = watch.drops(momentum(ui.engine.WHEEL_PHASE_CANCELLED, 7u64))
+    assert watch.stopped_by(touch(7u64))
+    assert !watch.stopped_by(touch(8u64))
+}

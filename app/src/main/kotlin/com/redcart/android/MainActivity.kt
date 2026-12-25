@@ -45,7 +45,7 @@ class MainActivity : Activity() {
     private companion object {
         /** Must match the constant of the same name in `entry.blood`. */
         const val DARK_MODE_EVENT = -1
-        const val PHOTOS = "photos"
+        const val PHOTOS = "dummy-data/product-photos"
 
         init {
             System.loadLibrary("shop")

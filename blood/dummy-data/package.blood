@@ -1,0 +1,10 @@
+/// Invented products for the shop. Their photos are in `app/src/main/assets/dummy-data`.
+Package {
+    name: "dummy_data"
+    caps: []
+    test_caps: [.Fs]
+    deps: [
+        Dep { name: "shop", allow_ffi: true }
+        Dep { name: "image", source: .Blood }
+    ]
+}

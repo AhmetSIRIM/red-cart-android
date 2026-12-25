@@ -6,3 +6,9 @@
 
   Why: our goal is to try Blood on the hard parts of a common kind of Android app, not to build a product.
   Mirroring an existing app saves us from thinking about its domain and features.
+
+- Keep all invented content, such as products, prices and photos, in folders named `dummy-data`, and
+  list where every photo comes from in `licenses/`.
+
+  Why: CoolMall's MIT license does not cover its product content, so we use our own, and readers can
+  see at once which data is not real.

@@ -1,0 +1,22 @@
+namespace shop
+
+priv const STUB_PHOTOS: u64 = 100u64
+
+priv fn stub_photo(number: u64) -> Photo {
+    Photo { number, width: 400u64, height: 260u64 + number * 137u64 % 340u64, color: 0x808080u32 }
+}
+
+priv fn stub_product(index: u64) -> Product {
+    Product {
+        name: "Mug ${index}"
+        summary: if index % 2u64 == 0u64 { "Easy to clean" } else { "" }
+        price: 1290u64 + index
+        sold: index
+        photo: stub_photo(index % STUB_PHOTOS)
+    }
+}
+
+/// Canned products for the tests of this package.
+priv fn stub_catalog() -> Catalog {
+    Catalog { products: [stub_product(i) for i: u64 in 0..3000], photo_count: STUB_PHOTOS }
+}

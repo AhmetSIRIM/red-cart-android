@@ -7,8 +7,6 @@ priv const GLYPH_COUNT: u64 = 95u64
 ///
 /// `ui.tokens.layout_rich` measures through a trait whose functions cannot call the host, so a host
 /// measures the characters once and layout adds the widths up. Kerning is left out.
-// TODO (Assumption): product texts are printable ASCII. Any other character counts as wide as the
-//  text is tall, so a line with one can break earlier than it has to.
 pub struct GlyphWidths {
     pub regular: Vec<f32>
     pub bold: Vec<f32>

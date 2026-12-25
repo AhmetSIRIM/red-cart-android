@@ -1,0 +1,249 @@
+/// The screen of one product, laid out as CoolMall's `GoodsDetailScreen`: see `licenses/CoolMall.txt`.
+namespace shop
+
+priv const SCREEN_PAD: f32 = 12.0
+priv const BAR_BUTTON: f32 = 38.0
+priv const ACTION_HEIGHT: f32 = 34.0
+priv const SHORTCUT_WIDTH: f32 = 40.0
+/// What the action bar needs next to its texts: paddings, gaps, and room for inexact text widths.
+priv const ACTION_SPACES: f32 = 124.0
+/// The top bar is solid once the screen has scrolled this far.
+priv const BAR_FADE: f32 = 96.0
+/// Keeps the last picture clear of the action bar.
+priv const END_SPACE: f32 = 120.0
+
+/// The product the reader opened.
+pub struct OpenProduct {
+    pub index: u64
+    pub product: Product
+    pub offset: f32
+}
+
+/// How solid the top bar is at a scroll position.
+pub fn bar_opacity(offset: f32) -> f32 { std.num.clamp(offset / BAR_FADE, 0.0, 1.0) }
+
+/// What the screen is drawn with.
+pub struct ProductScreen {
+    pub width: f32
+    pub safe_area: ui.Insets
+    pub sizes: TextSizes
+    pub palette: Palette
+    pub image: ui.ImageId
+    /// From 0 to 1 while the buttons come in.
+    pub entered: f32
+}
+
+priv fn text_style<Msg>(color: ui.Color, size: f32, face: u8, mut v: ui.View<Msg>) -> ui.StyleId {
+    v.style(ui.Style { color: .Some(color), font: ui.Font.sized(size, face) })
+}
+
+priv fn card_style<Msg>(palette: Palette, pad: f32, mut v: ui.View<Msg>) -> ui.StyleId {
+    v.style(ui.Style { radius: 12.0, bg: .Some(palette.card), pad: ui.Insets.all(pad) })
+}
+
+/// The photo over the full width, [height] tall, with whatever does not fit cut off evenly.
+priv fn draw_picture<Msg>(key: str, product: Product, width: f32, height: f32, radii: ui.CornerRadii, image: ui.ImageId, mut v: ui.View<Msg>) {
+    let ratio = product.photo.ratio()
+    let shown_width = std.num.max(width, height / ratio)
+    let frame = v.style(ui.Style {
+        radii: .Some(radii), clip_children: true, bg: .Some(ui.Color.from_rgb(product.photo.color, 1.0))
+    })
+    v.row(key, ui.Box { w: .Fixed(width), h: .Fixed(height), align: .Center, justify: .Center, style: frame }) { mut v =>
+        if !image.is_none() { v.image("image", ui.Size { w: shown_width, h: shown_width * ratio }, image) }
+    }
+    v.decorative()
+}
+
+priv fn draw_paragraph<Msg>(key: str, text: str, line: LineSize, weight: u16, face: u8, color: ui.Color, width: f32, glyphs: GlyphWidths, mut v: ui.View<Msg>) {
+    let lines = break_lines(text, line.size, weight, width, 2u16, glyphs)
+    let height = lines.len().to_f32() * line.height
+    let style = text_style(color, line.size, face, mut v)
+    let spoken = spoken_style(mut v)
+    v.stack(key, ui.Box { h: .Fixed(height) }) { mut v =>
+        draw_lines(lines, "lines", line.height, .Fill, style, mut v)
+        v.decorative()
+        v.text_box("spoken", text, .Fill, .Fixed(height), spoken)
+    }
+}
+
+priv fn draw_info<Msg>(product: Product, s: ProductScreen, glyphs: GlyphWidths, mut v: ui.View<Msg>) {
+    let sizes = s.sizes
+    let palette = s.palette
+    let inner = std.num.max(s.width - 4.0 * SCREEN_PAD, 1.0)
+    let card = card_style(palette, SCREEN_PAD, mut v)
+    let tag = v.style(ui.Style { corners: .Capsule, bg: .Some(accent_color()), pad: ui.Insets.xy(8.0, 4.0) })
+    let tag_text = text_style(ui.Color.from_rgb(0xFFFFFFu32, 1.0), sizes.small.size, ui.FACE_MEDIUM, mut v)
+    let choice = v.style(ui.Style { radius: 8.0, border_w: 1.2, border: .Some(palette.outline), pad: ui.Insets.all(SCREEN_PAD) })
+    let choice_text = text_style(palette.ink.with_alpha(0.8), sizes.body.size, ui.FACE_REGULAR, mut v)
+    let spoken = spoken_style(mut v)
+    let price = "${product.price}"
+    v.col("info", ui.Box { style: card }) { mut v =>
+        v.row("price-row", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
+            v.stack("price-box", ui.Box { w: .Hug }) { mut v =>
+                draw_price(price, sizes.large_price.size, sizes.body.size, mut v)
+                v.decorative()
+                v.text_box("spoken", "¥${price}.00", .Fill, .Fill, spoken)
+            }
+            v.row("sold", ui.Box { w: .Hug, style: tag }) { mut v => v.text("count", "Sold ${product.sold}", tag_text) }
+        }
+        v.rect("space-1", ui.Box { h: .Fixed(12.0) })
+        draw_paragraph("name", product.name, sizes.title, 700u16, ui.FACE_BOLD, palette.ink, inner, glyphs, mut v)
+        if !product.summary.is_empty() {
+            v.rect("space-2", ui.Box { h: .Fixed(4.0) })
+            draw_paragraph("summary", product.summary, sizes.body, 400u16, ui.FACE_REGULAR, palette.ink.with_alpha(0.7), inner, glyphs, mut v)
+        }
+        v.rect("space-3", ui.Box { h: .Fixed(12.0) })
+        v.row("choice", ui.Box { align: .Center, justify: .SpaceBetween, style: choice }) { mut v =>
+            v.row("label", ui.Box { w: .Hug, gap: 4.0, align: .Center }) { mut v =>
+                draw_icon(.Box, "icon", 20.0, palette.ink.with_alpha(0.6), mut v)
+                v.text("text", "Select Spec", choice_text)
+            }
+            draw_icon(.Forward, "arrow", 16.0, palette.ink.with_alpha(0.4), mut v)
+        }
+    }
+}
+
+/// A name and its value on one row; a value that is too long for the row goes on below itself.
+priv fn draw_fact<Msg>(key: str, name: str, value: str, s: ProductScreen, glyphs: GlyphWidths, mut v: ui.View<Msg>) {
+    let sizes = s.sizes
+    let name_width = line_width(name, sizes.heading.size, 400u16, glyphs)
+    let width = std.num.max(s.width - 4.0 * SCREEN_PAD - name_width - 2.0 * SCREEN_PAD, 1.0)
+    let lines = break_lines(value, sizes.body.size, 400u16, width, 0u16, glyphs)
+    let height = lines.len().to_f32() * sizes.body.height
+    let name_style = text_style(s.palette.ink, sizes.heading.size, ui.FACE_REGULAR, mut v)
+    let value_style = v.style(ui.Style { color: .Some(s.palette.secondary), font: ui.Font.aligned(sizes.body.size, ui.FACE_REGULAR, .Right) })
+    let spoken = spoken_style(mut v)
+    v.row(key, ui.Box { pad: ui.Insets.all(SCREEN_PAD), align: .Center, justify: .SpaceBetween }) { mut v =>
+        v.text("name", name, name_style)
+        v.stack("value", ui.Box { w: .Fixed(width + SCREEN_PAD), h: .Fixed(height) }) { mut v =>
+            draw_lines(lines, "lines", sizes.body.height, .Fill, value_style, mut v)
+            v.decorative()
+            v.text_box("spoken", value, .Fill, .Fixed(height), spoken)
+        }
+    }
+}
+
+priv fn draw_delivery<Msg>(s: ProductScreen, glyphs: GlyphWidths, mut v: ui.View<Msg>) {
+    let sizes = s.sizes
+    let card = card_style(s.palette, 0.0, mut v)
+    let line = v.style(ui.Style { bg: .Some(s.palette.outline) })
+    let pad = ui.Insets.all(SCREEN_PAD)
+    v.col("delivery", ui.Box { style: card }) { mut v =>
+        v.col("title", ui.Box { pad }) { mut v => draw_title("Shipping & Service", sizes.heading.height, sizes, s.palette, mut v) }
+        v.rect("line-1", ui.Box { h: .Fixed(0.5), style: line })
+        draw_fact("shipping", "Shipping", "Yunnan, Kunming", s, glyphs, mut v)
+        v.rect("line-2", ui.Box { h: .Fixed(0.5), style: line })
+        draw_fact("service", "Service", "7-day returns · Insurance · 48h shipping", s, glyphs, mut v)
+    }
+}
+
+/// A round button's face, growing from its middle to full size as [entered] goes to 1.
+priv fn draw_disc<Msg>(icon: Icon, icon_size: f32, entered: f32, mut v: ui.View<Msg>) {
+    let size = BAR_BUTTON * std.num.clamp(entered, 0.0, 1.0)
+    let disc = v.style(ui.Style { corners: .Circle, bg: .Some(ui.Color.from_rgb(0u32, 0.3)) })
+    v.row("disc", ui.Box { w: .Fixed(BAR_BUTTON), h: .Fixed(BAR_BUTTON), align: .Center, justify: .Center }) { mut v =>
+        v.row("face", ui.Box { w: .Fixed(size), h: .Fixed(size), align: .Center, justify: .Center, style: disc }) { mut v =>
+            draw_icon(icon, "icon", icon_size * size / BAR_BUTTON, ui.Color.from_rgb(0xFFFFFFu32, 1.0), mut v)
+        }
+    }
+    v.decorative()
+}
+
+priv fn draw_top_bar<Msg>(s: ProductScreen, offset: f32, move back: Msg, mut v: ui.View<Msg>) {
+    let bar = v.style(ui.Style {
+        bg: .Some(s.palette.bar.with_alpha(bar_opacity(offset)))
+        pad: ui.Insets { left: SCREEN_PAD, top: s.safe_area.top + 8.0, right: SCREEN_PAD, bottom: 8.0 }
+    })
+    let touch = v.style(ui.Style {
+        corners: .Circle, color: .Some(ui.Color.clear()), font: ui.Font.sized(1.0, ui.FACE_REGULAR)
+        bg: .Some(ui.Color.clear()), hover_bg: .Some(ui.Color.clear()), pressed_bg: .Some(ui.Color.from_rgb(0xFFFFFFu32, 1.0).with_alpha(0.2))
+    })
+    v.row("top-bar", ui.Box { justify: .SpaceBetween, style: bar }) { mut v =>
+        v.stack("back", ui.Box { w: .Fixed(BAR_BUTTON), h: .Fixed(BAR_BUTTON) }) { mut v =>
+            draw_disc(.Back, 28.0, s.entered, mut v)
+            v.button_box("button", "Back", .Fill, .Fill, touch, move back)
+        }
+        v.col("share", ui.Box { w: .Hug }) { mut v => draw_disc(.Share, 20.0, s.entered, mut v) }
+    }
+}
+
+priv fn draw_shortcut<Msg>(key: str, icon: Icon, label: str, size: f32, palette: Palette, mut v: ui.View<Msg>) {
+    let text = text_style(palette.ink, size, ui.FACE_REGULAR, mut v)
+    v.col(key, ui.Box { w: .Hug, min_w: SHORTCUT_WIDTH, align: .Center, pad: ui.Insets.xy(0.0, 4.0) }) { mut v =>
+        draw_icon(icon, "icon", 20.0, palette.ink, mut v)
+        v.text("text", label, text)
+    }
+}
+
+/// The share of their size the action bar's texts keep so that all four fit side by side.
+pub fn action_text_share(width: f32, sizes: TextSizes, glyphs: GlyphWidths) -> f32 {
+    let room = width - ACTION_SPACES
+    let service = line_width("Service", sizes.small.size, 400u16, glyphs)
+    let cart = line_width("Cart", sizes.small.size, 400u16, glyphs)
+    let buttons = line_width("Add to Cart", sizes.body.size, 400u16, glyphs) + line_width("Buy Now", sizes.heading.size, 700u16, glyphs)
+    // A shortcut never gets narrower than its least width, however small its text.
+    let share = std.num.min(room / (service + cart + buttons), (room - 2.0 * SHORTCUT_WIDTH) / buttons)
+    std.num.clamp(std.num.min(share, (room - SHORTCUT_WIDTH) / (service + buttons)), 0.1, 1.0)
+}
+
+priv fn draw_action_bar<Msg>(s: ProductScreen, glyphs: GlyphWidths, mut v: ui.View<Msg>) {
+    let share = action_text_share(s.width, s.sizes, glyphs)
+    let small = s.sizes.small.resized(s.sizes.small.size * share)
+    let body = s.sizes.body.resized(s.sizes.body.size * share)
+    let heading = s.sizes.heading.resized(s.sizes.heading.size * share)
+    let bar = v.style(ui.Style {
+        bg: .Some(s.palette.card), shadow_blur: 8.0, shadow_alpha: 0.12
+        pad: ui.Insets { left: 8.0, top: 8.0, right: 16.0, bottom: 8.0 + s.safe_area.bottom }
+    })
+    let height = std.num.max(ACTION_HEIGHT, heading.height + 8.0)
+    let full = std.num.max(height, small.height + 28.0) + 16.0 + s.safe_area.bottom
+    let pad = ui.Insets.xy(16.0, 0.0)
+    let bordered = v.style(ui.Style { radius: 8.0, border_w: 1.0, border: .Some(accent_color()), pad })
+    let filled = v.style(ui.Style { radius: 8.0, gradient: .Some(ui.Gradient { from: accent_color(), to: accent_end_color() }), pad })
+    let bordered_text = text_style(accent_color(), body.size, ui.FACE_REGULAR, mut v)
+    let filled_text = text_style(ui.Color.from_rgb(0xFFFFFFu32, 1.0), heading.size, ui.FACE_BOLD, mut v)
+    v.col("bottom", ui.Box { h: .Fill, justify: .End }) { mut v =>
+        // The slot grows to the bar's height, and until then the bar hangs out of it, below the screen.
+        v.col("slot", ui.Box { h: .Fixed(full * std.num.clamp(s.entered, 0.0, 1.0)) }) { mut v =>
+            v.row("actions", ui.Box { h: .Fixed(full), align: .Center, justify: .SpaceBetween, style: bar }) { mut v =>
+                v.row("shortcuts", ui.Box { w: .Hug, gap: 4.0 }) { mut v =>
+                    draw_shortcut("service", .Headset, "Service", small.size, s.palette, mut v)
+                    draw_shortcut("cart", .Cart, "Cart", small.size, s.palette, mut v)
+                }
+                v.row("buy", ui.Box { w: .Hug, gap: 16.0 }) { mut v =>
+                    v.row("add", ui.Box { w: .Hug, h: .Fixed(height), align: .Center, style: bordered }) { mut v => v.text("text", "Add to Cart", bordered_text) }
+                    v.row("now", ui.Box { w: .Hug, h: .Fixed(height), align: .Center, style: filled }) { mut v => v.text("text", "Buy Now", filled_text) }
+                }
+            }
+        }
+    }
+}
+
+/// Declares the whole screen. A tap on the arrow sends [back].
+pub fn draw_product_screen<Msg>(open: OpenProduct, s: ProductScreen, glyphs: GlyphWidths, move back: Msg, mut v: ui.View<Msg>) {
+    let product = open.product
+    let ratio = product.photo.ratio()
+    let wide = std.num.max(s.width - 2.0 * SCREEN_PAD, 1.0)
+    let title = v.style(ui.Style { bg: .Some(s.palette.card), radii: .Some(ui.CornerRadii.new(12.0, 12.0, 0.0, 0.0)), pad: ui.Insets.all(SCREEN_PAD) })
+    let shade = v.style(ui.Style {
+        gradient: .Some(ui.Gradient { from: s.palette.bar.with_alpha(0.7), to: s.palette.bar.with_alpha(0.0), vertical: true })
+    })
+    v.stack("product", ui.Box { h: .Fill }) { mut v =>
+        v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
+            draw_picture("photo", product, s.width, s.width, ui.CornerRadii.zero(), s.image, mut v)
+            v.col("cards", ui.Box { gap: SCREEN_PAD, pad: ui.Insets.all(SCREEN_PAD) }) { mut v =>
+                draw_info(product, s, glyphs, mut v)
+                draw_delivery(s, glyphs, mut v)
+                v.col("details", ui.Box {}) { mut v =>
+                    v.col("title", ui.Box { style: title }) { mut v => draw_title("Product Details", s.sizes.heading.height, s.sizes, s.palette, mut v) }
+                    draw_picture("picture", product, wide, wide * ratio, ui.CornerRadii.new(0.0, 0.0, 12.0, 12.0), s.image, mut v)
+                }
+            }
+            v.rect("end", ui.Box { h: .Fixed(END_SPACE) })
+        }
+        // Keeps the clock and the battery readable over any photo.
+        v.rect("status-bar-shade", ui.Box { h: .Fixed(s.safe_area.top * 1.5), style: shade })
+        draw_top_bar(s, open.offset, move back, mut v)
+        draw_action_bar(s, glyphs, mut v)
+    }
+}

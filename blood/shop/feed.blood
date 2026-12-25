@@ -5,6 +5,7 @@ priv const FEED_PAD: f32 = 12.0
 priv const CARD_SPACING: f32 = 12.0
 priv const HEADING_PAD: f32 = 8.0
 priv const FOOTER_PAD: f32 = 20.0
+pub const PAGE_SIZE: u64 = 10u64
 /// The next page loads once the last visible card is among this many at the end.
 priv const LOAD_AHEAD: u64 = 3u64
 /// How far past each edge of the screen cards are drawn, so that a scroll never shows a gap.
@@ -32,14 +33,14 @@ pub struct Feed {
     tallest: f32
     /// The middle of the screen, in the feed's own coordinates.
     middle: f32
-    next_page: u64
+    pub catalog: Catalog
     sizes: TextSizes
 }
 
-pub fn Feed.new() -> Feed {
+pub fn Feed.new(move catalog: Catalog) -> Feed {
     Feed {
         cards: [], complete: false, first_shown: 0u64, end_shown: 0u64, width: 0.0
-        column_ends: [0.0, 0.0], tallest: 0.0, middle: 0.0, next_page: 0u64, sizes: TextSizes {}
+        column_ends: [0.0, 0.0], tallest: 0.0, middle: 0.0, catalog, sizes: TextSizes {}
     }
 }
 
@@ -64,10 +65,10 @@ priv fn Feed.place(mut f: Feed, move product: Product, glyphs: GlyphWidths) {
 }
 
 priv fn Feed.load_next_page(mut f: Feed, glyphs: GlyphWidths) {
-    let page = catalog_page(f.next_page)
-    f.complete = page.len() < PAGE_SIZE || (f.next_page + 1u64) * PAGE_SIZE >= CATALOG_SIZE
-    f.next_page += 1u64
-    for product in move page { f.place(move product, glyphs) }
+    let from = f.cards.len()
+    let end = std.num.min(from + PAGE_SIZE, f.catalog.products.len())
+    for index in from..end { f.place(f.catalog.products[index].clone(), glyphs) }
+    f.complete = end == f.catalog.products.len()
 }
 
 /// Places every loaded card again for a new width or new text sizes.
@@ -127,31 +128,32 @@ pub fn Feed.show(mut f: Feed, offset: f32, height: f32, glyphs: GlyphWidths) -> 
 
 /// The photos of the drawn cards, those closest to the middle of the screen first, as many as fit
 /// in [limit] bytes once open.
-pub fn Feed.wanted_photos(f: Feed, limit: u64) -> Vec<u64> {
-    let near: Vec<(f32, u64)> = []
+pub fn Feed.wanted_photos(f: Feed, limit: u64) -> Vec<Photo> {
+    let near: Vec<(f32, Photo)> = []
     for i in f.first_shown..f.end_shown {
         let card = f.cards.view_of()[i]
         near.push((std.f32.abs(card.top + card.layout.photo_height / 2.0 - f.middle), card.product.photo))
     }
     near.sort_by_key({ entry => (entry.0 * 16.0).to_u64() })
-    let wanted: Vec<u64> = []
+    let wanted: Vec<Photo> = []
     let total: u64 = 0u64
     for entry in near {
-        total += photo_bytes(entry.1)
+        total += entry.1.bytes()
         if total > limit { break }
         wanted.push(entry.1)
     }
     wanted
 }
 
-priv fn draw_heading<Msg>(sizes: TextSizes, palette: Palette, mut v: ui.View<Msg>) {
+/// A title behind a short upright bar.
+pub fn draw_title<Msg>(title: str, height: f32, sizes: TextSizes, palette: Palette, mut v: ui.View<Msg>) {
     let bar = v.style(ui.Style { radius: 2.0, bg: .Some(accent_color()) })
     let text = v.style(ui.Style {
         color: .Some(palette.ink), font: ui.Font.sized(sizes.heading.size, ui.FACE_BOLD)
     })
-    v.row("heading", ui.Box { h: .Fixed(heading_height(sizes)), gap: 8.0, align: .Center }) { mut v =>
+    v.row("heading", ui.Box { h: .Fixed(height), gap: 8.0, align: .Center }) { mut v =>
         v.rect("bar", ui.Box { w: .Fixed(4.0), h: .Fixed(20.0), style: bar })
-        v.text("text", "All Products", text)
+        v.text("text", title, text)
     }
 }
 
@@ -169,19 +171,20 @@ priv fn draw_footer<Msg>(f: Feed, palette: Palette, mut v: ui.View<Msg>) {
     }
 }
 
-/// Declares the feed's content, to be put inside a scroll view.
+/// Declares the feed's content, to be put inside a scroll view. A tap on a card sends what [open]
+/// makes of its place in the catalog.
 ///
 /// Cards come in catalog order and not column by column, so a screen reader reads them in that order.
-pub fn draw_feed<Msg>(f: Feed, photos: PhotoStore, palette: Palette, mut v: ui.View<Msg>) {
+pub fn draw_feed<Msg>(f: Feed, photos: PhotoStore, palette: Palette, open: |u64| -> Msg, mut v: ui.View<Msg>) {
     let card_width = f.card_width()
     let wide = ui.Sizing.Fixed(std.num.max(f.width - FEED_PAD, 1.0))
     v.stack("content", ui.Box { h: .Fixed(f.content_height()) }) { mut v =>
-        v.col("top", ui.Box { w: wide, pad: ui.Insets { left: FEED_PAD, top: FEED_PAD } }) { mut v => draw_heading(f.sizes, palette, mut v) }
+        v.col("top", ui.Box { w: wide, pad: ui.Insets { left: FEED_PAD, top: FEED_PAD } }) { mut v => draw_title("All Products", heading_height(f.sizes), f.sizes, palette, mut v) }
         for i in f.first_shown..f.end_shown {
             let card = f.cards.view_of()[i]
             let left = FEED_PAD + card.column.to_f32() * (card_width + CARD_SPACING)
             v.col_ix(i, ui.Box { w: .Fixed(left + card_width), pad: ui.Insets { left, top: card.top } }) { mut v =>
-                draw_product_card(card.product, card.layout, f.sizes, palette, photos.image_of(card.product.photo), mut v)
+                draw_product_card(card.product, card.layout, f.sizes, palette, photos.image_of(card.product.photo.number), open(i), mut v)
             }
         }
         let end = f.content_height() - FEED_PAD - footer_height(f.sizes)
