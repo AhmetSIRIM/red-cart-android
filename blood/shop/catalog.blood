@@ -1,0 +1,13 @@
+namespace shop
+
+pub struct Product {
+    pub name: str
+    pub summary: str
+    pub price: u64
+    pub sold: u64
+    /// Height of the photo as a share of its width.
+    pub photo_ratio: f32
+    /// Color shown in place of the photo, as 0xRRGGBB.
+    // TODO (Assumption): a plain color stands in for the photo until real images are added.
+    pub photo_color: u32
+}

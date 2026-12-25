@@ -1,25 +1,109 @@
+/// The product card, laid out as CoolMall's `GoodsGridItem`: see `licenses/CoolMall.txt`.
 namespace shop
 
-pub struct Product {
-    pub name: str
-    pub maker: str
-    pub price: str
+priv const CARD_PAD: f32 = 8.0
+priv const CARD_GAP: f32 = 4.0
+priv const MIN_PHOTO_HEIGHT: f32 = 100.0
+priv const CURRENCY_GAP: f32 = 1.0
+/// Kept free when the sold count is broken into lines, as adding up characters is not exact.
+priv const PRICE_MARGIN: f32 = 2.0
+
+/// Text sizes by role. A host replaces them when the reader picks a larger system font.
+@derive(Copy, Eq, Show)
+pub struct TextSizes {
+    pub heading: LineSize = LineSize { size: 14.0, height: 22.0 }
+    pub name: LineSize = LineSize { size: 14.0, height: 22.0 }
+    pub price: LineSize = LineSize { size: 18.0, height: 27.0 }
+    pub price_detail: LineSize = LineSize { size: 12.0, height: 18.0 }
+    pub small: LineSize = LineSize { size: 11.0, height: 16.0 }
 }
 
-pub fn draw_product_card<Msg>(product: Product, sizes: TextSizes, mut v: ui.View<Msg>) {
-    let theme = ui.Theme.light()
-    let card = v.style(ui.Style {
-        radius: 16.0, corners: .Squircle, bg: .Some(theme.surface), pad: ui.Insets.all(16.0)
-        border_w: 1.0, border: .Some(theme.border), clip_children: true
+/// Where a card's lines break and how tall that makes it, known before the card is drawn.
+pub struct CardLayout {
+    pub name: Vec<str>
+    pub summary: Vec<str>
+    pub price: str
+    pub price_width: f32
+    pub sold: Vec<str>
+    pub photo_height: f32
+    pub height: f32
+}
+
+priv fn line_width(text: str, size: f32, weight: u16, glyphs: GlyphWidths) -> f32 {
+    let style = ui.tokens.TextStyle { size: ui.tokens.Pt64.from_f32(size), weight }
+    ui.tokens.Pt64.from_raw(ui.tokens.RichMeasurer.measure_text(glyphs, text, style)).to_f32()
+}
+
+pub fn lay_out_card(product: Product, width: f32, sizes: TextSizes, glyphs: GlyphWidths) -> CardLayout {
+    let inner = std.num.max(width - 2.0 * CARD_PAD, 1.0)
+    let name = break_lines(product.name, sizes.name.size, inner, 0u16, glyphs)
+    let summary: Vec<str> = if product.summary.is_empty() { [] } else {
+        break_lines(product.summary, sizes.small.size, inner, 2u16, glyphs)
+    }
+    let price = "${product.price}"
+    let detail = sizes.price_detail.size
+    // The yen sign is as wide as a digit.
+    let price_width = line_width("0.00", detail, 400u16, glyphs) + line_width(price, sizes.price.size, 700u16, glyphs) + CURRENCY_GAP + PRICE_MARGIN
+    let sold = break_lines("${product.sold} Sold", sizes.small.size, std.num.max(inner - price_width, 1.0), 0u16, glyphs)
+    let photo_height = std.num.max(inner * product.photo_ratio, MIN_PHOTO_HEIGHT)
+    let price_row = std.num.max(sizes.price.height, sold.len().to_f32() * sizes.small.height)
+    let texts = name.len().to_f32() * sizes.name.height + summary.len().to_f32() * sizes.small.height
+    CardLayout {
+        name, summary, price, price_width, sold, photo_height
+        height: 2.0 * CARD_PAD + photo_height + CARD_GAP + texts + CARD_GAP + price_row
+    }
+}
+
+priv fn draw_lines<Msg>(lines: Vec<str>, key: str, line: f32, w: ui.Sizing, style: ui.StyleId, mut v: ui.View<Msg>) {
+    v.col(key, ui.Box { w }) { mut v =>
+        for i in 0..lines.len() { v.text_box("$i", lines[i], w, .Fixed(line), style) }
+    }
+}
+
+/// What a screen reader says for the whole card.
+///
+/// Blood gives a screen reader every text as an item of its own, which would split a price in three.
+/// So the visible texts are hidden from it, and one see-through text over the card speaks for them.
+priv fn spoken_text(product: Product) -> str {
+    let summary = if product.summary.is_empty() { "" } else { "${product.summary}, " }
+    "${product.name}, ${summary}¥${product.price}.00, ${product.sold} Sold"
+}
+
+pub fn draw_product_card<Msg>(product: Product, card: CardLayout, sizes: TextSizes, mut v: ui.View<Msg>) {
+    let ink = ui.Color.from_rgb(0x181818u32, 1.0)
+    let red = ui.Color.from_rgb(0xFF2B2Bu32, 1.0)
+    let surface = v.style(ui.Style {
+        radius: 12.0, bg: .Some(ui.Color.from_rgb(0xFFFFFFu32, 1.0)), pad: ui.Insets.all(CARD_PAD)
     })
-    let photo = v.style(ui.Style { radius: 12.0, bg: .Some(theme.accent) })
-    let name = v.style(ui.Style { font: ui.Font.sized(sizes.title, ui.FACE_SEMIBOLD) })
-    let maker = v.style(ui.Style { color: .Some(theme.muted), font: ui.Font.sized(sizes.body, ui.FACE_REGULAR) })
-    let price = v.style(ui.Style { font: ui.Font.sized(sizes.price, ui.FACE_MEDIUM) })
-    v.col("product", ui.Box { gap: 8.0, style: card }) { mut v =>
-        v.rect("photo", ui.Box { h: .Fixed(180.0), style: photo })
-        v.text("name", product.name, name)
-        v.text("maker", product.maker, maker)
-        v.text("price", product.price, price)
+    let photo = v.style(ui.Style { radius: 8.0, bg: .Some(ui.Color.from_rgb(product.photo_color, 1.0)) })
+    let name = v.style(ui.Style { color: .Some(ink), font: ui.Font.sized(sizes.name.size, ui.FACE_REGULAR) })
+    let summary = v.style(ui.Style {
+        color: .Some(ui.Color.from_rgb(0xB2B2B2u32, 1.0)), font: ui.Font.sized(sizes.small.size, ui.FACE_REGULAR)
+    })
+    let sold = v.style(ui.Style { color: .Some(ink.with_alpha(0.6)), font: ui.Font.sized(sizes.small.size, ui.FACE_REGULAR) })
+    let currency = v.style(ui.Style {
+        color: .Some(red), font: ui.Font.sized(sizes.price_detail.size, ui.FACE_REGULAR), pad: ui.Insets { right: CURRENCY_GAP }
+    })
+    let price = v.style(ui.Style { color: .Some(red), font: ui.Font.sized(sizes.price.size, ui.FACE_BOLD) })
+    let price_detail = v.style(ui.Style { color: .Some(red), font: ui.Font.sized(sizes.price_detail.size, ui.FACE_REGULAR) })
+    let hidden = v.style(ui.Style { color: .Some(ui.Color.clear()), font: ui.Font.sized(1.0, ui.FACE_REGULAR) })
+    v.stack("card", ui.Box { h: .Fixed(card.height) }) { mut v =>
+        v.col("picture", ui.Box { h: .Fixed(card.height), gap: CARD_GAP, style: surface }) { mut v =>
+            v.rect("photo", ui.Box { h: .Fixed(card.photo_height), style: photo })
+            v.col("texts", ui.Box {}) { mut v =>
+                draw_lines(card.name, "name", sizes.name.height, .Fill, name, mut v)
+                draw_lines(card.summary, "summary", sizes.small.height, .Fill, summary, mut v)
+            }
+            v.row("price-row", ui.Box { h: .Fill, align: .Center, justify: .SpaceBetween }) { mut v =>
+                v.row("price", ui.Box { w: .Hug, align: .Baseline }) { mut v =>
+                    v.text_box("currency", "¥", .Hug, .Hug, currency)
+                    v.text_box("whole", card.price, .Hug, .Hug, price)
+                    v.text_box("cents", ".00", .Hug, .Hug, price_detail)
+                }
+                draw_lines(card.sold, "sold", sizes.small.height, .Hug, sold, mut v)
+            }
+        }
+        v.decorative()
+        v.text_box("spoken", spoken_text(product), .Fill, .Fixed(card.height), hidden)
     }
 }

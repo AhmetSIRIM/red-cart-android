@@ -4,18 +4,44 @@ namespace shop.android
 struct Session {
     app: shop.Shop
     surface: ui.android.Surface<shop.Msg>
+    fonts_measured: bool = false
     screen_reader_on: bool = false
     /// The latest frame as TalkBack reads it; empty while no screen reader is on.
     reader_tree: Vec<u8> = []
 }
 
+priv fn scaled(curve: [u8], line: shop.LineSize) -> shop.LineSize {
+    line.resized(ui.android.scaled_size(curve, line.size))
+}
+
 priv fn scaled_text_sizes(curve: [u8]) -> shop.TextSizes {
     let base = shop.TextSizes {}
     shop.TextSizes {
-        title: ui.android.scaled_size(curve, base.title)
-        price: ui.android.scaled_size(curve, base.price)
-        body: ui.android.scaled_size(curve, base.body)
+        heading: scaled(curve, base.heading)
+        name: scaled(curve, base.name)
+        price: scaled(curve, base.price)
+        price_detail: scaled(curve, base.price_detail)
+        small: scaled(curve, base.small)
     }
+}
+
+/// Size the characters are measured at; large, so that rounding to pixels hardly matters.
+priv const MEASURED_SIZE: f32 = 100.0
+
+priv fn glyph_share(handle: u64, glyph: str, face: u8) -> f32 needs { ui.WindowHost } {
+    let bytes: [u8] = glyph
+    ui.WindowHost.measure_text(handle, bytes, MEASURED_SIZE, face.to_u64(), bytes[0u64..0u64]) / MEASURED_SIZE
+}
+
+/// None until the host has a renderer: before that it measures every text as zero wide.
+priv fn host_glyph_widths(handle: u64) -> Option<shop.GlyphWidths> needs { ui.WindowHost } {
+    if glyph_share(handle, "0", ui.FACE_REGULAR) <= 0.0 { return .None }
+    let glyphs = shop.measured_glyphs()
+    .Some(shop.GlyphWidths {
+        regular: [glyph_share(handle, glyph, ui.FACE_REGULAR) for glyph in glyphs]
+        bold: [glyph_share(handle, glyph, ui.FACE_BOLD) for glyph in glyphs]
+        ellipsis: glyph_share(handle, ui.tokens.RICH_ELLIPSIS, ui.FACE_REGULAR)
+    })
 }
 
 extern service ViewBridge { fn register(vm: u64) -> i32 = "blood_android_register_view"; }
@@ -29,7 +55,7 @@ pub fn on_load(vm: u64, reserved: u64) -> i32 needs { ViewBridge } {
 @export("blood_android_open")
 pub fn open(snapshot: [u8]) -> u64 {
     let _ = snapshot.len()
-    std.hot.box_new(Session { app: shop.Shop {}, surface: ui.android.Surface.new<shop.Msg>(64u64, ui.tokens.Theme.Light) })
+    std.hot.box_new(Session { app: shop.Shop.new(shop.GlyphWidths.uniform(0.5)), surface: ui.android.Surface.new<shop.Msg>(512u64, ui.tokens.Theme.Light) })
 }
 
 @export("blood_android_close")
@@ -58,6 +84,11 @@ pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, red
             let _ = session.surface.scroll_page(ev)
         } else if kind <= ui.engine.EV_KEY_UP {
             ui.android.route(mut session.surface.inner.window, mut session.app, ev)
+        }
+        if !session.fonts_measured && host_glyph_widths(handle) is .Some(glyphs) {
+            session.app.use_glyphs(move glyphs)
+            session.fonts_measured = true
+            session.surface.inner.window.invalidate()
         }
         if kind == ui.engine.EV_TICK {
             session.surface.frame(session.app, handle)
