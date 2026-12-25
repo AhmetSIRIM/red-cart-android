@@ -1,0 +1,16 @@
+namespace shop
+
+test "text breaks between words and keeps every word" {
+    let lines = break_lines("Quiet Mug with Lid", 10.0, 50.0, 0u16, GlyphWidths.uniform(0.5))
+    assert lines == ["Quiet Mug", "with Lid"]
+}
+
+test "text past the last line is cut and ends in an ellipsis" {
+    let lines = break_lines("Quiet Mug with Lid and Straw", 10.0, 50.0, 2u16, GlyphWidths.uniform(0.5))
+    assert lines.len() == 2u64
+    assert lines[1].ends_with("…")
+}
+
+test "a line keeps its proportions at another size" {
+    assert LineSize { size: 10.0, height: 15.0 }.resized(20.0) == LineSize { size: 20.0, height: 30.0 }
+}

@@ -1,0 +1,55 @@
+namespace shop
+
+priv const FIRST_GLYPH: u8 = 32u8
+priv const GLYPH_COUNT: u64 = 95u64
+
+/// Widths of single characters, as a share of the text size, for laying text out before it is drawn.
+///
+/// `ui.tokens.layout_rich` measures through a trait whose functions cannot call the host, so a host
+/// measures the characters once and layout adds the widths up. Kerning is left out.
+// TODO (Assumption): product texts are printable ASCII. Any other character counts as wide as the
+//  text is tall, so a line with one can break earlier than it has to.
+pub struct GlyphWidths {
+    pub regular: Vec<f32>
+    pub bold: Vec<f32>
+    pub ellipsis: f32
+}
+
+/// The printable ASCII characters, in the order the widths are stored.
+pub fn measured_glyphs() -> Vec<str> {
+    [std.text.from_utf8_slice([FIRST_GLYPH + i.to_u8()]) ?? "" for i: u64 in 0..GLYPH_COUNT]
+}
+
+/// Every character as wide as [share] of the text size.
+pub fn GlyphWidths.uniform(share: f32) -> GlyphWidths {
+    GlyphWidths {
+        regular: [share for _i: u64 in 0..GLYPH_COUNT]
+        bold: [share for _i: u64 in 0..GLYPH_COUNT]
+        ellipsis: share
+    }
+}
+
+impl ui.tokens.RichMeasurer for GlyphWidths {
+    fn measure_text(g: GlyphWidths, text: view str, style: ui.tokens.TextStyle) -> i64 {
+        let share: f32 = 0.0
+        if text == ui.tokens.RICH_ELLIPSIS {
+            share = g.ellipsis
+        } else {
+            let bytes: [u8] = text
+            for byte in bytes {
+                if byte >= FIRST_GLYPH && byte.to_u64() < FIRST_GLYPH.to_u64() + GLYPH_COUNT {
+                    let at = (byte - FIRST_GLYPH).to_u64()
+                    share += if style.weight >= 600u16 { g.bold[at] } else { g.regular[at] }
+                } else if (byte & 0xC0u8) != 0x80u8 {
+                    share += 1.0
+                }
+            }
+        }
+        ui.tokens.Pt64.from_f32(share * style.size.to_f32()).raw
+    }
+
+    /// Zero, since every line gets an explicit height.
+    fn metrics(_g: GlyphWidths, _style: ui.tokens.TextStyle) -> ui.tokens.RichFontMetrics {
+        ui.tokens.RichFontMetrics {}
+    }
+}
