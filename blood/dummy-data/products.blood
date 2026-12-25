@@ -27,19 +27,53 @@ priv fn extra_photos(item: u64) -> Vec<shop.Photo> {
     photos
 }
 
+priv struct Version {
+    name: str
+    /// Price as a share of the product's own, in percent.
+    percent: u64
+}
+
+priv const VERSIONS: [Version; 6] = [
+    Version { name: "Standard", percent: 100u64 }
+    Version { name: "Small", percent: 80u64 }
+    Version { name: "Large", percent: 130u64 }
+    Version { name: "Set of Two", percent: 190u64 }
+    Version { name: "In a Wooden Gift Box", percent: 115u64 }
+    Version { name: "With Spare Parts and a Repair Guide", percent: 125u64 }
+]
+/// Every product comes in at least this many versions.
+priv const FEWEST_VERSIONS: u64 = 2u64
+priv const MOST_IN_STOCK: u64 = 40u64
+
+/// The versions of the product at [index]. A few of them are sold out.
+priv fn specs_of(index: u64, price: u64, photos: Vec<shop.Photo>) -> Vec<shop.Spec> {
+    let count = FEWEST_VERSIONS + index % (VERSIONS.len() - FEWEST_VERSIONS + 1u64)
+    [shop.Spec {
+        name: VERSIONS[i].name.clone()
+        price: std.num.max(price * VERSIONS[i].percent / 100u64, 1u64)
+        stock: (index * 7u64 + i * 13u64) % MOST_IN_STOCK
+        photo: photos[i % photos.len()]
+    } for i: u64 in 0..count]
+}
+
 /// The product at [index]: always the same one, so two runs of the app show the same list.
 /// Every photographed item comes back after a full round, each time as another variant at another price.
 priv fn product_at(index: u64) -> shop.Product {
     let number = index % PHOTO_ITEMS.len()
     let item = PHOTO_ITEMS[number]
     let round = index / PHOTO_ITEMS.len()
+    let price = item.price + round * 10u64
+    let photo = shop.Photo { number, width: PHOTO_WIDTH, height: item.height, color: item.color }
+    let other_photos = extra_photos(number)
+    let photos: Vec<shop.Photo> = [photo]
+    for other in other_photos { photos.push(other) }
     shop.Product {
         name: "${VARIANTS[index % VARIANTS.len()]} ${item.name}"
         summary: SUMMARIES[index % SUMMARIES.len()].clone()
-        price: item.price + round * 10u64
+        price
         sold: index * 104729u64 % 9973u64
-        photo: shop.Photo { number, width: PHOTO_WIDTH, height: item.height, color: item.color }
-        other_photos: extra_photos(number)
+        photo, other_photos
+        specs: specs_of(index, price, photos)
     }
 }
 

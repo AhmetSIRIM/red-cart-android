@@ -10,5 +10,7 @@ test "the catalog is the same every time and all its photos exist" {
         assert first.products[i].photo == again.products[i].photo
         assert first.products[i].other_photos == again.products[i].other_photos
         for photo in first.products[i].photos() { assert photo.number < first.photo_count }
+        assert first.products[i].specs.len() >= FEWEST_VERSIONS
+        for spec in first.products[i].specs { assert spec.price > 0u64 && spec.photo.number < first.photo_count }
     }
 }

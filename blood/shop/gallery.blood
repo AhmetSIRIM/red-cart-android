@@ -1,15 +1,6 @@
 /// The photos of a product, one at a time on the screen; a swipe brings the next one.
 namespace shop
 
-/// A finger that leaves the screen faster than this, in points per second, turns the page however
-/// short its way was.
-priv const FLICK_SPEED: f32 = 400.0
-/// A finger that rests this long before it leaves the screen is no longer flicking.
-priv const REST_NS: u64 = 80_000_000u64
-priv const NS_PER_SECOND: f32 = 1.0e9
-/// How much the latest movement counts in the speed. Less than one, since single movements are uneven.
-priv const LATEST_SHARE: f32 = 0.6
-
 /// The item a screen reader finds where the photos are.
 priv const GALLERY_ITEM: str = "spoken"
 
@@ -17,46 +8,28 @@ priv const MARK_WIDTH: f32 = 16.0
 priv const MARK_HEIGHT: f32 = 3.0
 priv const MARK_BOTTOM: f32 = 10.0
 
-/// Which photo is shown, and how a finger is moving it.
+/// Which photo is shown, and the finger that moves it.
 @derive(Copy, Eq)
 pub struct Gallery {
     pub page: u64 = 0u64
-    held: bool = false
-    /// How far the finger has gone to the right since it touched the photo.
-    shift: f32 = 0.0
-    speed: f32 = 0.0
-    moved_ns: u64 = 0u64
+    finger: Finger = Finger {}
 }
 
 /// The place between the photos: 1.5 shows half of the second and half of the third of them.
 pub fn Gallery.position(g: Gallery, width: f32, count: u64) -> f32 {
     if count == 0u64 || width <= 0.0 { return 0.0 }
-    std.num.clamp(g.page.to_f32() - g.shift / width, 0.0, (count - 1u64).to_f32())
+    std.num.clamp(g.page.to_f32() - g.finger.way / width, 0.0, (count - 1u64).to_f32())
 }
 
 /// Follows the finger over a gallery of [count] photos, each [width] wide.
 pub fn Gallery.drag(mut g: Gallery, ev: ui.DragEvent, width: f32, count: u64, now_ns: u64) {
-    match ev.kind {
-        .Start => g = Gallery { page: g.page, held: true, moved_ns: now_ns }
-        .Move => {
-            if now_ns > g.moved_ns {
-                let latest = (ev.dx - g.shift) * NS_PER_SECOND / (now_ns - g.moved_ns).to_f32()
-                g.speed = g.speed + (latest - g.speed) * LATEST_SHARE
-                g.moved_ns = now_ns
-            }
-            g.shift = ev.dx
-        }
-        .End => {
-            g.shift = ev.dx
-            let rested = now_ns > g.moved_ns + REST_NS
-            let place = g.position(width, count)
-            let page = if !rested && g.speed <= -FLICK_SPEED { place.ceil() } else if !rested && g.speed >= FLICK_SPEED { place.floor() } else { place.round() }
-            // However far one swipe goes, it turns one page.
-            let from = g.page.to_f32()
-            g = Gallery { page: std.num.clamp(page, from - 1.0, from + 1.0).to_u64() }
-        }
-        .Cancel => g = Gallery { page: g.page }
-    }
+    g.finger.follow(ev.kind, ev.dx, now_ns)
+    if ev.kind != .End { return }
+    let place = g.position(width, count)
+    let page = if g.finger.flicked_back() { place.ceil() } else if g.finger.flicked_forward() { place.floor() } else { place.round() }
+    // However far one swipe goes, it turns one page.
+    let from = g.page.to_f32()
+    g = Gallery { page: std.num.clamp(page, from - 1.0, from + 1.0).to_u64() }
 }
 
 /// The photo over the full width, [height] tall, with whatever does not fit cut off evenly.
@@ -90,7 +63,7 @@ priv fn draw_gallery<Msg>(open: OpenProduct, photos: PhotoStore, width: f32, dra
     let gallery = open.gallery
     let target = gallery.position(width, shown.len())
     // Named after the product, so that the next one does not start where this one was.
-    let place = v.spring("place-${open.index}", target, if gallery.held { ui.motion.INSTANT } else { ui.motion.SETTLE })
+    let place = v.spring("place-${open.index}", target, if gallery.finger.down { ui.motion.INSTANT } else { ui.motion.SETTLE })
     let current = v.spring("current-${open.index}", target.round(), ui.motion.SETTLE)
     let first = std.num.clamp(place, 0.0, (shown.len() - 1u64).to_f32()).floor()
     let gone = std.num.clamp(place - first, 0.0, 1.0) * width

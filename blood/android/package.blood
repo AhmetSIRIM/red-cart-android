@@ -1,6 +1,8 @@
 /// Bridges `shop` to Android's BloodView and links the native host into one shared library.
 Package {
     name: "shop.android"
+    // The cart is kept in a file.
+    caps: [.Fs]
     deps: [
         Dep { name: "shop", allow_ffi: true }
         Dep { name: "dummy_data", allow_ffi: true }

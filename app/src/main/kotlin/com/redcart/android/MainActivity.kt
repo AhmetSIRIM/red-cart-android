@@ -19,10 +19,11 @@ class MainActivity : Activity() {
             setDarkStatusBarIcons(!darkMode)
         }
         // The view takes events only once it is attached. Nothing is drawn yet at that moment, so the
-        // first frame already has the right colors.
+        // first frame already has the right colors and the cart.
         shop.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(view: View) {
                 shop.postEvent(DARK_MODE_EVENT, byteArrayOf(if (darkMode) 1 else 0))
+                shop.postEvent(CART_FILE_EVENT, filesDir.resolve("cart").path.toByteArray())
                 thread(name = "photo-files") { sendPhotos(shop) }
             }
 
@@ -43,8 +44,9 @@ class MainActivity : Activity() {
         uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 
     private companion object {
-        /** Must match the constant of the same name in `entry.blood`. */
+        /** These must match the constants of the same names in `entry.blood`. */
         const val DARK_MODE_EVENT = -1
+        const val CART_FILE_EVENT = -2
         const val PHOTOS = "dummy-data/product-photos"
 
         init {

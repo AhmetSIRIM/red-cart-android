@@ -1,0 +1,78 @@
+namespace shop
+
+priv const NOW: u64 = 0u64
+
+priv fn sheet_finger(kind: ui.DragKind, dy: f32) -> PickerMsg {
+    PickerMsg.Drag { event: ui.DragEvent { kind, x: 200.0, y: 300.0 + dy, start_x: 200.0, start_y: 300.0, dx: 0.0, dy, rect: ui.Rect { x: 0.0, y: 250.0, w: 400.0, h: 76.0 } } }
+}
+
+/// The picker after a finger has pulled an open sheet by [dy] in [ms].
+priv fn pulled(dy: f32, ms: u64) -> SpecPicker {
+    let specs = stub_product(0u64).specs
+    let picker = SpecPicker { shown: true }
+    picker.on(sheet_finger(.Start, 0.0), specs.view_of(), NOW)
+    assert picker.is_pulled()
+    for step: u64 in 1..=10 { picker.on(sheet_finger(.Move, dy * step.to_f32() / 10.0), specs.view_of(), ms * MS * step / 10u64) }
+    picker.on(sheet_finger(.End, dy), specs.view_of(), ms * MS)
+    assert !picker.is_pulled()
+    picker
+}
+
+test "the quantity stays between one and what is in stock" {
+    let specs = stub_product(0u64).specs
+    let picker = SpecPicker {}
+    picker.on(.Choose { index: 1u64 }, specs.view_of(), NOW)
+    picker.on(.Fewer, specs.view_of(), NOW)
+    assert picker.quantity == 1u64
+    for _ in 0u64..20u64 { picker.on(.More, specs.view_of(), NOW) }
+    assert picker.quantity == 8u64
+    picker.on(.Choose { index: 0u64 }, specs.view_of(), NOW)
+    assert picker.quantity == 3u64
+    picker.on(.Choose { index: 2u64 }, specs.view_of(), NOW)
+    assert picker.quantity == 1u64
+}
+
+test "a second tap takes the choice back, and closing keeps it" {
+    let specs = stub_product(0u64).specs
+    let picker = SpecPicker { shown: true }
+    picker.on(.Choose { index: 1u64 }, specs.view_of(), NOW)
+    picker.on(.Close, specs.view_of(), NOW)
+    assert !picker.shown && picker.chosen == .Some(1u64)
+    picker.on(.Choose { index: 1u64 }, specs.view_of(), NOW)
+    assert picker.chosen is .None
+}
+
+test "a pull closes the sheet when it is long or quick" {
+    assert pulled(30.0, 1000u64).shown
+    assert !pulled(80.0, 1000u64).shown
+    assert !pulled(40.0, 50u64).shown
+    assert pulled(-200.0, 100u64).shown
+}
+
+test "the choice is saved, and one that the product does not offer is refused" {
+    let specs = stub_product(0u64).specs
+    let picker = SpecPicker { shown: true, chosen: .Some(1u64), quantity: 5u64, as_list: true }
+    assert SpecPicker.unpacked(picker.packed(), specs.view_of()) == .Some(picker)
+    assert SpecPicker.unpacked(SpecPicker {}.packed(), specs.view_of()) == .Some(SpecPicker {})
+    assert SpecPicker.unpacked(SpecPicker { chosen: .Some(3u64) }.packed(), specs.view_of()) is .None
+    assert SpecPicker.unpacked(SpecPicker { chosen: .Some(0u64), quantity: 4u64 }.packed(), specs.view_of()) is .None
+    assert SpecPicker.unpacked(0u32, specs.view_of()) is .None
+}
+
+test "the open sheet shows the versions, and the quantity once one is chosen" {
+    let app = opened_shop(0u64)
+    let cmds = ui.Cmds.new<Msg>()
+    assert screen_labels(app).contains("Select Spec")
+    app.on(Msg.Picker { msg: .Open }, mut cmds)
+    assert app.open_picker() is .Some(_)
+    let labels = screen_labels(app)
+    assert labels.contains("Large, ¥1590.00")
+    assert !labels.contains("One more")
+    app.on(Msg.Picker { msg: .Choose { index: 1u64 } }, mut cmds)
+    let chosen = screen_labels(app)
+    assert chosen.contains("One more")
+    assert chosen.contains("¥1590.00, Selected: Large, Stock: 8")
+    app.on(Msg.Picker { msg: .Close }, mut cmds)
+    assert app.open_picker() is .None
+    assert screen_labels(app).contains("Selected: Large")
+}

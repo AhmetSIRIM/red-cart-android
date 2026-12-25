@@ -9,12 +9,18 @@ struct Session {
     screen_reader_on: bool = false
     /// What Android gets to keep while it recreates the activity.
     saved_state: Vec<u8> = []
+    /// The path of the file that keeps the cart while the app is closed; none until MainActivity sends it.
+    cart_file: Option<str> = Option.None
+    /// What the file holds.
+    saved_cart: Vec<u8> = []
     /// The latest frame as TalkBack reads it; empty while no screen reader is on.
     reader_tree: Vec<u8> = []
 }
 
 /// Not a photo number. MainActivity sends one byte with it: 1 in dark mode, 0 otherwise.
 priv const DARK_MODE_EVENT: i32 = -1
+/// Not a photo number either. MainActivity sends the path of the file that keeps the cart.
+priv const CART_FILE_EVENT: i32 = -2
 
 priv fn scaled(curve: [u8], line: shop.LineSize) -> shop.LineSize {
     line.resized(ui.android.scaled_size(curve, line.size))
@@ -101,6 +107,51 @@ priv fn turn_photo(mut session: Session, ev: ui.engine.HostEvent, label: [u8]) -
     true
 }
 
+/// Takes back the cart of an earlier run from the file at [path].
+priv fn load_cart(mut session: Session, path: [u8]) needs { AndroidLog, std.sys.Fs } {
+    session.saved_cart = session.app.cart.saved()
+    try {
+        let file = std.text.from_utf8_slice(path)?
+        session.cart_file = .Some(file.clone())
+        let bytes = std.sys.Fs.read(file)?
+        match session.app.restore_cart(bytes.view_of()) {
+            .Some(dropped) => { if dropped > 0u64 { AndroidLog.warn("${dropped} lines of the cart are no longer sold") } }
+            .None => AndroidLog.warn("the saved cart is not usable, so the cart starts empty")
+        }
+        session.saved_cart = move bytes
+        session.surface.inner.window.invalidate()
+    } catch {
+        std.sys.IoError { kind: .NotFound, .. } => {}
+        std.sys.IoError { kind, .. } => AndroidLog.warn("the cart cannot be read: ${kind.message()}")
+        std.Malformed { .. } => AndroidLog.warn("the path of the cart's file is not text, so the cart will not be kept")
+    }
+}
+
+/// Writes the cart whenever it has changed. A new file takes the place of the old one in a single
+/// step, so the app can be stopped at any moment and still find a whole cart.
+priv fn keep_cart(mut session: Session) needs { AndroidLog, std.sys.Fs } {
+    let .Some(file) = session.cart_file else { return }
+    let bytes = session.app.cart.saved()
+    if bytes == session.saved_cart { return }
+    try { std.sys.Fs.write_atomic(file, bytes.view_of())? } catch {
+        std.sys.IoError { kind, .. } => AndroidLog.warn("the cart cannot be saved: ${kind.message()}")
+    }
+    session.saved_cart = move bytes
+}
+
+/// What of the shop is in front.
+priv fn page(app: shop.Shop) -> (bool, bool, bool) { (app.product_shown, app.cart_shown, app.open_picker() is .Some(_)) }
+
+/// Whether the pressed button lies on something that scrolls.
+priv fn presses_scrolled(session: Session) -> bool {
+    let id = session.surface.inner.window.pressed()
+    while session.surface.inner.window.a11y.node(id) is .Some(node) {
+        if node.role is .ScrollView { return true }
+        id = node.parent
+    }
+    false
+}
+
 /// Tells the feed what part of it is on the screen, and asks for a new frame when that changes the picture.
 priv fn fit_feed(mut session: Session, now_ns: u64) {
     let scroll = shop.feed_scroll()
@@ -122,6 +173,19 @@ priv fn fit_product(mut session: Session, now_ns: u64) {
         session.surface.inner.window.invalidate()
     }
     if session.app.product_scrolled(session.surface.inner.window.scroll_of(scroll)) {
+        session.surface.inner.window.invalidate()
+    }
+}
+
+/// Scrolls the cart to where it starts, and tells it what part of it is on the screen.
+priv fn fit_cart(mut session: Session, now_ns: u64) {
+    let .Some(scroll) = session.app.cart_scroll() else { return }
+    if session.app.take_cart_start() is .Some(start) {
+        // The next layout moves it back if the content ends earlier.
+        let _ = session.surface.inner.window.eph.scroll_by(scroll, start - session.surface.inner.window.scroll_of(scroll), start, now_ns)
+        session.surface.inner.window.invalidate()
+    }
+    if session.app.cart_scrolled(session.surface.inner.window.scroll_of(scroll)) {
         session.surface.inner.window.invalidate()
     }
 }
@@ -155,9 +219,16 @@ priv fn open_next_photo(mut session: Session, handle: u64) needs { ui.WindowHost
 }
 
 @export("blood_android_event")
-pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, reduce_motion: bool, text: [u8]) -> u32 needs { ui.WindowHost, AndroidLog } {
+pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, reduce_motion: bool, text: [u8]) -> u32 {
+    let ev = ui.engine.HostEvent { kind, mods, a, b, t_ns: now_ns }
+    // An exported function gets file access only when it provides everything itself.
+    provide { ui.WindowHost, AndroidLog, std.sys.SystemFs } { handle_event(handle, ev, reduce_motion, text) }
+}
+
+priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, text: [u8]) -> u32 needs { ui.WindowHost, AndroidLog, std.sys.Fs } {
+    let kind = ev.kind
+    let now_ns = ev.t_ns
     std.hot.with_box_mut<Session, u32>(handle) { mut session =>
-        let ev = ui.engine.HostEvent { kind, mods, a, b, t_ns: now_ns }
         session.surface.inner.window.prefer(if reduce_motion { .Reduced } else { .Full })
         let stop_fling: u32 = 0u32
         if kind == ui.android.EV_EDGES {
@@ -172,14 +243,16 @@ pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, red
             session.app.text_sizes = scaled_text_sizes(text)
             session.surface.inner.window.invalidate()
         } else if kind == ui.android.EV_EXTERNAL {
-            // MainActivity sends the system theme, and each photo file with its number.
-            if a == DARK_MODE_EVENT {
+            // MainActivity sends the system theme, the path of the cart's file, and each photo file with its number.
+            if ev.a == DARK_MODE_EVENT {
                 session.app.palette = if text == [1u8] { shop.Palette.dark() } else { shop.Palette.light() }
                 session.surface.inner.window.invalidate()
-            } else if a >= 0 && session.app.photos.add_file(a.to_u64(), text) {
+            } else if ev.a == CART_FILE_EVENT {
+                load_cart(mut session, text)
+            } else if ev.a >= 0 && session.app.photos.add_file(ev.a.to_u64(), text) {
                 session.surface.inner.window.invalidate()
             } else {
-                AndroidLog.warn("a photo file with the number ${a} was not expected")
+                AndroidLog.warn("a photo file with the number ${ev.a} was not expected")
             }
         } else if kind == ui.android.EV_ACCESS {
             session.screen_reader_on = session.surface.reader_enabled(ev)
@@ -187,17 +260,17 @@ pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, red
         } else if kind == ui.android.EV_ACCESS_ACTION {
             if !turn_photo(mut session, ev, text) { let _ = session.surface.scroll_page(ev) }
         } else if kind <= ui.engine.EV_KEY_UP {
-            let on_product = session.app.product_shown
+            let before = page(session.app)
             session.app.now_ns = now_ns
             if session.fling.drops(ev) {
                 stop_fling = ui.android.REQ_STOP_FLING
             } else {
                 ui.android.route(mut session.surface.inner.window, mut session.app, ev)
             }
-            if session.app.product_shown != on_product { session.fling.page_changed() }
-            // Taking the press back leaves only the stop. The product screen has no buttons that
-            // scroll, so there every touch on a button is a real tap.
-            if !on_product && session.fling.stopped_by(ev) {
+            if page(session.app) != before { session.fling.page_changed() }
+            // Taking the press back leaves only the stop. A button that stands still, such as those of
+            // the action bar, was meant to be pressed.
+            if session.fling.stopped_by(ev) && presses_scrolled(session) {
                 let release = ui.engine.HostEvent { kind: ui.engine.EV_BLUR, mods: 0u32, a: 0i32, b: 0i32, t_ns: now_ns }
                 ui.android.route(mut session.surface.inner.window, mut session.app, release)
             }
@@ -209,23 +282,27 @@ pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, red
         }
         fit_feed(mut session, now_ns)
         fit_product(mut session, now_ns)
+        fit_cart(mut session, now_ns)
         if kind == ui.engine.EV_TICK {
             session.surface.frame(session.app, handle)
             // Layout moves a scroll that is past the end of the content, so other cards may be in view.
             fit_feed(mut session, now_ns)
             fit_product(mut session, now_ns)
+            fit_cart(mut session, now_ns)
             open_next_photo(mut session, handle)
             if session.screen_reader_on {
                 let actions = reader_actions(session.app)
                 session.reader_tree = session.surface.project_reader(actions.view_of())
             }
         }
+        keep_cart(mut session)
         let state = session.app.saved_state(session.surface.inner.window.scroll_of(shop.feed_scroll()))
         let dirty = state != session.saved_state
         session.saved_state = move state
+        let pull = if kind == ui.engine.EV_DOWN && session.app.open_picker() is .Some(picker) && picker.is_pulled() { ui.android.REQ_CAPTURE } else { 0u32 }
         // Lets Android send Back here instead of leaving the app.
         let back = if session.app.product_shown { ui.android.REQ_BACK } else { 0u32 }
-        session.surface.requests(0u32, dirty) | back | stop_fling
+        session.surface.requests(0u32, dirty) | back | stop_fling | pull
     }
 }
 
