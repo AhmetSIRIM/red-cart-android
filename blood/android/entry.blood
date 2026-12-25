@@ -161,6 +161,7 @@ pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, red
             let _ = session.surface.scroll_page(ev)
         } else if kind <= ui.engine.EV_KEY_UP {
             let on_product = session.app.product_shown
+            session.app.now_ns = now_ns
             if session.fling.drops(ev) {
                 stop_fling = ui.android.REQ_STOP_FLING
             } else {
