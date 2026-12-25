@@ -74,18 +74,18 @@ priv fn spoken_text(product: Product) -> str {
 }
 
 /// Draws the card with [image] as its photo, or with the photo's average color while [image] is none.
-pub fn draw_product_card<Msg>(product: Product, card: CardLayout, sizes: TextSizes, image: ui.ImageId, mut v: ui.View<Msg>) {
-    let ink = ui.Color.from_rgb(0x181818u32, 1.0)
-    let red = ui.Color.from_rgb(0xFF2B2Bu32, 1.0)
+pub fn draw_product_card<Msg>(product: Product, card: CardLayout, sizes: TextSizes, palette: Palette, image: ui.ImageId, mut v: ui.View<Msg>) {
+    let ink = palette.ink
+    let red = price_color()
     let surface = v.style(ui.Style {
-        radius: 12.0, bg: .Some(ui.Color.from_rgb(0xFFFFFFu32, 1.0)), pad: ui.Insets.all(CARD_PAD)
+        radius: 12.0, bg: .Some(palette.card), pad: ui.Insets.all(CARD_PAD)
     })
     let photo = v.style(ui.Style {
         radius: 8.0, clip_children: true, bg: .Some(ui.Color.from_rgb(PHOTO_ITEMS[product.photo].color, 1.0))
     })
     let name = v.style(ui.Style { color: .Some(ink), font: ui.Font.sized(sizes.name.size, ui.FACE_REGULAR) })
     let summary = v.style(ui.Style {
-        color: .Some(ui.Color.from_rgb(0xB2B2B2u32, 1.0)), font: ui.Font.sized(sizes.small.size, ui.FACE_REGULAR)
+        color: .Some(summary_color()), font: ui.Font.sized(sizes.small.size, ui.FACE_REGULAR)
     })
     let sold = v.style(ui.Style { color: .Some(ink.with_alpha(0.6)), font: ui.Font.sized(sizes.small.size, ui.FACE_REGULAR) })
     let currency = v.style(ui.Style {

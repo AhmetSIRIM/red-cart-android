@@ -1,7 +1,9 @@
 package com.redcart.android
 
 import android.app.Activity
+import android.content.res.Configuration
 import android.os.Bundle
+import android.view.View
 import kotlin.concurrent.thread
 import org.bloodlang.ui.BloodView
 
@@ -9,14 +11,24 @@ import org.bloodlang.ui.BloodView
 class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // A theme change recreates the activity, so this is never out of date.
+        val darkMode = resources.configuration.isInDarkMode()
         val shop = BloodView(this).apply {
             // A stable id lets Android hand the saved state back to this view.
             id = R.id.shop_view
-            setDarkStatusBarIcons(true)
+            setDarkStatusBarIcons(!darkMode)
         }
+        // The view takes events only once it is attached. Nothing is drawn yet at that moment, so the
+        // first frame already has the right colors.
+        shop.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(view: View) {
+                shop.postEvent(DARK_MODE_EVENT, byteArrayOf(if (darkMode) 1 else 0))
+                thread(name = "photo-files") { sendPhotos(shop) }
+            }
+
+            override fun onViewDetachedFromWindow(view: View) = Unit
+        })
         setContentView(shop)
-        // The view takes events only once it is attached, which is when posted work runs.
-        shop.post { thread(name = "photo-files") { sendPhotos(shop) } }
     }
 
     /** Hands every photo file to the shop, numbered by its name, and stops when the view is gone. */
@@ -27,7 +39,12 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun Configuration.isInDarkMode() =
+        uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+
     private companion object {
+        /** Must match the constant of the same name in `entry.blood`. */
+        const val DARK_MODE_EVENT = -1
         const val PHOTOS = "photos"
 
         init {

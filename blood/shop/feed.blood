@@ -144,10 +144,10 @@ pub fn Feed.wanted_photos(f: Feed, limit: u64) -> Vec<u64> {
     wanted
 }
 
-priv fn draw_heading<Msg>(sizes: TextSizes, mut v: ui.View<Msg>) {
-    let bar = v.style(ui.Style { radius: 2.0, bg: .Some(ui.Color.from_rgb(0x465CFFu32, 1.0)) })
+priv fn draw_heading<Msg>(sizes: TextSizes, palette: Palette, mut v: ui.View<Msg>) {
+    let bar = v.style(ui.Style { radius: 2.0, bg: .Some(accent_color()) })
     let text = v.style(ui.Style {
-        color: .Some(ui.Color.from_rgb(0x181818u32, 1.0)), font: ui.Font.sized(sizes.heading.size, ui.FACE_BOLD)
+        color: .Some(palette.ink), font: ui.Font.sized(sizes.heading.size, ui.FACE_BOLD)
     })
     v.row("heading", ui.Box { h: .Fixed(heading_height(sizes)), gap: 8.0, align: .Center }) { mut v =>
         v.rect("bar", ui.Box { w: .Fixed(4.0), h: .Fixed(20.0), style: bar })
@@ -156,8 +156,8 @@ priv fn draw_heading<Msg>(sizes: TextSizes, mut v: ui.View<Msg>) {
 }
 
 /// A line, a dot and a line once everything is loaded.
-priv fn draw_footer<Msg>(f: Feed, mut v: ui.View<Msg>) {
-    let faint = ui.Color.from_rgb(0xCAC4D0u32, 0.8)
+priv fn draw_footer<Msg>(f: Feed, palette: Palette, mut v: ui.View<Msg>) {
+    let faint = palette.divider
     let line = v.style(ui.Style { bg: .Some(faint) })
     let dot = v.style(ui.Style { radius: 2.0, bg: .Some(faint) })
     v.row("footer", ui.Box { h: .Fixed(footer_height(f.sizes)), gap: 8.0, align: .Center, pad: ui.Insets.xy(32.0, 0.0) }) { mut v =>
@@ -172,19 +172,19 @@ priv fn draw_footer<Msg>(f: Feed, mut v: ui.View<Msg>) {
 /// Declares the feed's content, to be put inside a scroll view.
 ///
 /// Cards come in catalog order and not column by column, so a screen reader reads them in that order.
-pub fn draw_feed<Msg>(f: Feed, photos: PhotoStore, mut v: ui.View<Msg>) {
+pub fn draw_feed<Msg>(f: Feed, photos: PhotoStore, palette: Palette, mut v: ui.View<Msg>) {
     let card_width = f.card_width()
     let wide = ui.Sizing.Fixed(std.num.max(f.width - FEED_PAD, 1.0))
     v.stack("content", ui.Box { h: .Fixed(f.content_height()) }) { mut v =>
-        v.col("top", ui.Box { w: wide, pad: ui.Insets { left: FEED_PAD, top: FEED_PAD } }) { mut v => draw_heading(f.sizes, mut v) }
+        v.col("top", ui.Box { w: wide, pad: ui.Insets { left: FEED_PAD, top: FEED_PAD } }) { mut v => draw_heading(f.sizes, palette, mut v) }
         for i in f.first_shown..f.end_shown {
             let card = f.cards.view_of()[i]
             let left = FEED_PAD + card.column.to_f32() * (card_width + CARD_SPACING)
             v.col_ix(i, ui.Box { w: .Fixed(left + card_width), pad: ui.Insets { left, top: card.top } }) { mut v =>
-                draw_product_card(card.product, card.layout, f.sizes, photos.image_of(card.product.photo), mut v)
+                draw_product_card(card.product, card.layout, f.sizes, palette, photos.image_of(card.product.photo), mut v)
             }
         }
         let end = f.content_height() - FEED_PAD - footer_height(f.sizes)
-        v.col("bottom", ui.Box { w: wide, pad: ui.Insets { left: FEED_PAD, top: end } }) { mut v => draw_footer(f, mut v) }
+        v.col("bottom", ui.Box { w: wide, pad: ui.Insets { left: FEED_PAD, top: end } }) { mut v => draw_footer(f, palette, mut v) }
     }
 }

@@ -12,6 +12,9 @@ struct Session {
     reader_tree: Vec<u8> = []
 }
 
+/// Not a photo number. MainActivity sends one byte with it: 1 in dark mode, 0 otherwise.
+priv const DARK_MODE_EVENT: i32 = -1
+
 priv fn scaled(curve: [u8], line: shop.LineSize) -> shop.LineSize {
     line.resized(ui.android.scaled_size(curve, line.size))
 }
@@ -123,8 +126,11 @@ pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, red
             session.app.text_sizes = scaled_text_sizes(text)
             session.surface.inner.window.invalidate()
         } else if kind == ui.android.EV_EXTERNAL {
-            // MainActivity sends each photo file with its number.
-            if a >= 0 && session.app.photos.add_file(a.to_u64(), text) {
+            // MainActivity sends the system theme, and each photo file with its number.
+            if a == DARK_MODE_EVENT {
+                session.app.palette = if text == [1u8] { shop.Palette.dark() } else { shop.Palette.light() }
+                session.surface.inner.window.invalidate()
+            } else if a >= 0 && session.app.photos.add_file(a.to_u64(), text) {
                 session.surface.inner.window.invalidate()
             } else {
                 AndroidLog.warn("a photo file with the number ${a} was not expected")
