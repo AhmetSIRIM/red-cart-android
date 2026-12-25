@@ -1,0 +1,48 @@
+namespace shop
+
+priv const WIDE: f32 = 400.0
+priv const MS: u64 = 1_000_000u64
+
+priv fn finger(kind: ui.DragKind, dx: f32) -> ui.DragEvent {
+    ui.DragEvent { kind, x: 200.0 + dx, y: 100.0, start_x: 200.0, start_y: 100.0, dx, dy: 0.0, rect: ui.Rect { x: 0.0, y: 0.0, w: WIDE, h: WIDE } }
+}
+
+/// The page after a finger has moved [dx] in ten even steps within [ms], and left after [rest_ms] more.
+priv fn page_after(page: u64, count: u64, dx: f32, ms: u64, rest_ms: u64) -> u64 {
+    let gallery = Gallery { page }
+    gallery.drag(finger(.Start, 0.0), WIDE, count, 0u64)
+    for step: u64 in 1..=10 {
+        gallery.drag(finger(.Move, dx * step.to_f32() / 10.0), WIDE, count, ms * MS * step / 10u64)
+    }
+    gallery.drag(finger(.End, dx), WIDE, count, (ms + rest_ms) * MS)
+    assert gallery == Gallery { page: gallery.page }
+    gallery.page
+}
+
+test "a slow swipe turns the page only past the middle" {
+    assert page_after(0u64, 3u64, -180.0, 2000u64, 0u64) == 0u64
+    assert page_after(0u64, 3u64, -220.0, 2000u64, 0u64) == 1u64
+    assert page_after(2u64, 3u64, 220.0, 2000u64, 0u64) == 1u64
+}
+
+test "a flick turns the page even when it is short, but not after a rest" {
+    assert page_after(0u64, 3u64, -60.0, 60u64, 0u64) == 1u64
+    assert page_after(1u64, 3u64, 60.0, 60u64, 0u64) == 0u64
+    assert page_after(0u64, 3u64, -60.0, 60u64, 300u64) == 0u64
+}
+
+test "one swipe turns one page at most and never leaves the photos" {
+    assert page_after(0u64, 5u64, -900.0, 200u64, 0u64) == 1u64
+    assert page_after(4u64, 5u64, 900.0, 200u64, 0u64) == 3u64
+    assert page_after(0u64, 3u64, 200.0, 60u64, 0u64) == 0u64
+    assert page_after(2u64, 3u64, -200.0, 60u64, 0u64) == 2u64
+}
+
+test "the photos stay under the finger, and go back when the touch turns into a scroll" {
+    let gallery = Gallery { page: 1u64 }
+    gallery.drag(finger(.Start, 0.0), WIDE, 3u64, 0u64)
+    gallery.drag(finger(.Move, -100.0), WIDE, 3u64, 16u64 * MS)
+    assert gallery.position(WIDE, 3u64) == 1.25
+    gallery.drag(finger(.Cancel, -100.0), WIDE, 3u64, 32u64 * MS)
+    assert gallery.position(WIDE, 3u64) == 1.0
+}

@@ -116,3 +116,54 @@ pub const PHOTO_ITEMS: [PhotoItem; 100] = [
     PhotoItem { name: "Shoulder Pouch", price: 390u64, height: 600u64, color: 0x9D8E82u32 }
     PhotoItem { name: "Fringed Vest", price: 610u64, height: 543u64, color: 0x7E7975u32 }
 ]
+
+/// One more photo of an item, as high as it is wide.
+pub struct ExtraPhoto {
+    /// The item's place in `PHOTO_ITEMS`.
+    pub item: u64
+    pub color: u32
+}
+
+/// Their photo files are numbered on from the last item's: the first one is `100.jpg`.
+pub const EXTRA_PHOTOS: [ExtraPhoto; 40] = [
+    ExtraPhoto { item: 2u64, color: 0xBAA795u32 }
+    ExtraPhoto { item: 2u64, color: 0xC0AB8Fu32 }
+    ExtraPhoto { item: 8u64, color: 0x878784u32 }
+    ExtraPhoto { item: 8u64, color: 0x878885u32 }
+    ExtraPhoto { item: 10u64, color: 0x727D67u32 }
+    ExtraPhoto { item: 10u64, color: 0x4D5A3Eu32 }
+    ExtraPhoto { item: 12u64, color: 0x846A69u32 }
+    ExtraPhoto { item: 12u64, color: 0x705654u32 }
+    ExtraPhoto { item: 15u64, color: 0x82726Eu32 }
+    ExtraPhoto { item: 15u64, color: 0x624640u32 }
+    ExtraPhoto { item: 16u64, color: 0xA09692u32 }
+    ExtraPhoto { item: 16u64, color: 0x653F36u32 }
+    ExtraPhoto { item: 20u64, color: 0x6C6967u32 }
+    ExtraPhoto { item: 20u64, color: 0x83817Fu32 }
+    ExtraPhoto { item: 21u64, color: 0x695A48u32 }
+    ExtraPhoto { item: 21u64, color: 0x332F28u32 }
+    ExtraPhoto { item: 23u64, color: 0xABA3A5u32 }
+    ExtraPhoto { item: 23u64, color: 0xA18F89u32 }
+    ExtraPhoto { item: 25u64, color: 0x887B66u32 }
+    ExtraPhoto { item: 25u64, color: 0x7B726Eu32 }
+    ExtraPhoto { item: 29u64, color: 0xA4998Au32 }
+    ExtraPhoto { item: 29u64, color: 0xB6A791u32 }
+    ExtraPhoto { item: 34u64, color: 0x6C6457u32 }
+    ExtraPhoto { item: 34u64, color: 0x5A4D38u32 }
+    ExtraPhoto { item: 35u64, color: 0x848483u32 }
+    ExtraPhoto { item: 35u64, color: 0x838483u32 }
+    ExtraPhoto { item: 36u64, color: 0x776650u32 }
+    ExtraPhoto { item: 36u64, color: 0x816C52u32 }
+    ExtraPhoto { item: 39u64, color: 0x9D8F7Au32 }
+    ExtraPhoto { item: 39u64, color: 0x554934u32 }
+    ExtraPhoto { item: 40u64, color: 0x423F28u32 }
+    ExtraPhoto { item: 40u64, color: 0x766323u32 }
+    ExtraPhoto { item: 42u64, color: 0x91898Fu32 }
+    ExtraPhoto { item: 42u64, color: 0x67584Bu32 }
+    ExtraPhoto { item: 47u64, color: 0x827F7Eu32 }
+    ExtraPhoto { item: 47u64, color: 0x6C6A6Du32 }
+    ExtraPhoto { item: 48u64, color: 0xACAF9Fu32 }
+    ExtraPhoto { item: 48u64, color: 0xAEB0A0u32 }
+    ExtraPhoto { item: 53u64, color: 0xA39790u32 }
+    ExtraPhoto { item: 53u64, color: 0xB2A7A1u32 }
+]

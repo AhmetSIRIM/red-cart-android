@@ -1,0 +1,122 @@
+/// The photos of a product, one at a time on the screen; a swipe brings the next one.
+namespace shop
+
+/// A finger that leaves the screen faster than this, in points per second, turns the page however
+/// short its way was.
+priv const FLICK_SPEED: f32 = 400.0
+/// A finger that rests this long before it leaves the screen is no longer flicking.
+priv const REST_NS: u64 = 80_000_000u64
+priv const NS_PER_SECOND: f32 = 1.0e9
+/// How much the latest movement counts in the speed. Less than one, since single movements are uneven.
+priv const LATEST_SHARE: f32 = 0.6
+
+/// The item a screen reader finds where the photos are.
+priv const GALLERY_ITEM: str = "spoken"
+
+priv const MARK_WIDTH: f32 = 16.0
+priv const MARK_HEIGHT: f32 = 3.0
+priv const MARK_BOTTOM: f32 = 10.0
+
+/// Which photo is shown, and how a finger is moving it.
+@derive(Copy, Eq)
+pub struct Gallery {
+    pub page: u64 = 0u64
+    held: bool = false
+    /// How far the finger has gone to the right since it touched the photo.
+    shift: f32 = 0.0
+    speed: f32 = 0.0
+    moved_ns: u64 = 0u64
+}
+
+/// The place between the photos: 1.5 shows half of the second and half of the third of them.
+pub fn Gallery.position(g: Gallery, width: f32, count: u64) -> f32 {
+    if count == 0u64 || width <= 0.0 { return 0.0 }
+    std.num.clamp(g.page.to_f32() - g.shift / width, 0.0, (count - 1u64).to_f32())
+}
+
+/// Follows the finger over a gallery of [count] photos, each [width] wide.
+pub fn Gallery.drag(mut g: Gallery, ev: ui.DragEvent, width: f32, count: u64, now_ns: u64) {
+    match ev.kind {
+        .Start => g = Gallery { page: g.page, held: true, moved_ns: now_ns }
+        .Move => {
+            if now_ns > g.moved_ns {
+                let latest = (ev.dx - g.shift) * NS_PER_SECOND / (now_ns - g.moved_ns).to_f32()
+                g.speed = g.speed + (latest - g.speed) * LATEST_SHARE
+                g.moved_ns = now_ns
+            }
+            g.shift = ev.dx
+        }
+        .End => {
+            g.shift = ev.dx
+            let rested = now_ns > g.moved_ns + REST_NS
+            let place = g.position(width, count)
+            let page = if !rested && g.speed <= -FLICK_SPEED { place.ceil() } else if !rested && g.speed >= FLICK_SPEED { place.floor() } else { place.round() }
+            // However far one swipe goes, it turns one page.
+            let from = g.page.to_f32()
+            g = Gallery { page: std.num.clamp(page, from - 1.0, from + 1.0).to_u64() }
+        }
+        .Cancel => g = Gallery { page: g.page }
+    }
+}
+
+/// The photo over the full width, [height] tall, with whatever does not fit cut off evenly.
+priv fn draw_picture<Msg>(key: str, photo: Photo, width: f32, height: f32, radii: ui.CornerRadii, image: ui.ImageId, mut v: ui.View<Msg>) {
+    let ratio = photo.ratio()
+    let shown_width = std.num.max(width, height / ratio)
+    let frame = v.style(ui.Style {
+        radii: .Some(radii), clip_children: true, bg: .Some(ui.Color.from_rgb(photo.color, 1.0))
+    })
+    v.row(key, ui.Box { w: .Fixed(width), h: .Fixed(height), align: .Center, justify: .Center, style: frame }) { mut v =>
+        if !image.is_none() { v.image("image", ui.Size { w: shown_width, h: shown_width * ratio }, image) }
+    }
+    v.decorative()
+}
+
+/// Shows which of the [count] photos is the current one.
+priv fn draw_marks<Msg>(current: f32, count: u64, mut v: ui.View<Msg>) {
+    let track = v.style(ui.Style { radius: 2.0, clip_children: true, bg: .Some(accent_color().with_alpha(0.2)) })
+    let mark = v.style(ui.Style { radius: 2.0, bg: .Some(accent_color().with_alpha(0.6)) })
+    v.col("marks", ui.Box { h: .Fill, align: .Center, justify: .End, pad: ui.Insets { bottom: MARK_BOTTOM } }) { mut v =>
+        v.row("track", ui.Box { w: .Fixed(count.to_f32() * MARK_WIDTH), h: .Fixed(MARK_HEIGHT), style: track }) { mut v =>
+            v.rect("before", ui.Box { w: .Fixed(current * MARK_WIDTH), h: .Fixed(MARK_HEIGHT) })
+            v.rect("current", ui.Box { w: .Fixed(MARK_WIDTH), h: .Fixed(MARK_HEIGHT), style: mark })
+        }
+    }
+}
+
+/// Declares the square photos of [open], and sends what a finger does to them.
+priv fn draw_gallery<Msg>(open: OpenProduct, photos: PhotoStore, width: f32, drag: |ui.DragEvent| -> Msg, mut v: ui.View<Msg>) {
+    let shown = open.product.photos()
+    let gallery = open.gallery
+    let target = gallery.position(width, shown.len())
+    // Named after the product, so that the next one does not start where this one was.
+    let place = v.spring("place-${open.index}", target, if gallery.held { ui.motion.INSTANT } else { ui.motion.SETTLE })
+    let current = v.spring("current-${open.index}", target.round(), ui.motion.SETTLE)
+    let first = std.num.clamp(place, 0.0, (shown.len() - 1u64).to_f32()).floor()
+    let gone = std.num.clamp(place - first, 0.0, 1.0) * width
+    let left = first.to_u64()
+    let size = ui.Size { w: width, h: width }
+    let spoken = spoken_style(mut v)
+    v.stack("gallery", ui.Box { w: .Fixed(size.w), h: .Fixed(size.h) }) { mut v =>
+        // Each of the two photos in sight hangs out of its slot, on the outer side.
+        v.row("photos", ui.Box { w: .Fixed(size.w), h: .Fixed(size.h) }) { mut v =>
+            v.row("left", ui.Box { w: .Fixed(width - gone), justify: .End }) { mut v =>
+                draw_picture("photo", shown[left], size.w, size.h, ui.CornerRadii.zero(), photos.image_of(shown[left].number), mut v)
+            }
+            if gone > 0.0 && left + 1u64 < shown.len() {
+                let next = shown[left + 1u64]
+                v.row("right", ui.Box { w: .Fixed(gone) }) { mut v =>
+                    draw_picture("photo", next, size.w, size.h, ui.CornerRadii.zero(), photos.image_of(next.number), mut v)
+                }
+            }
+        }
+        v.decorative()
+        if shown.len() > 1u64 {
+            draw_marks(current, shown.len(), mut v)
+            v.decorative()
+            v.text_box(GALLERY_ITEM, "Product photos", .Fill, .Fill, spoken)
+            v.describe(0u8, "${gallery.page + 1u64} of ${shown.len()}")
+        }
+    }
+    if shown.len() > 1u64 { v.on_drag({ ev => .Some(drag(ev)) }) }
+}

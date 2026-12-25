@@ -150,7 +150,7 @@ test "the open product and its scroll position are saved, also with the feed at 
 
 test "a saved product outside the catalog is refused" {
     let app = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
-    let state: [u8; 16] = [1, 0, 0, 0, 0, 0, 0, 0, 255, 255, 0, 0, 0, 0, 0, 0]
+    let state: [u8; 20] = [1, 0, 0, 0, 0, 0, 0, 0, 255, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
     assert !app.restore(state)
     assert !app.product_shown
 }
@@ -168,6 +168,34 @@ test "the photo of the open product is wanted first, and only once" {
     }
     assert times == 1u64
     assert bytes <= OPEN_PHOTO_BYTES
+}
+
+test "the shown photo of the open product is saved, and a photo it does not have is refused" {
+    let app = opened_shop(3u64)
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.DragPhotos { event: finger(.Start, 0.0) }, mut cmds)
+    app.on(Msg.DragPhotos { event: finger(.End, -300.0) }, mut cmds)
+    let state = app.saved_state(0.0)
+    let again = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
+    assert again.restore(state.view_of())
+    assert again.product is .Some(open) && open.gallery.page == 1u64
+    assert again.wanted_photos(OPEN_PHOTO_BYTES)[0] == stub_product(3u64).other_photos[0]
+    state[16] = 3u8
+    let refusing = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
+    assert !refusing.restore(state.view_of())
+}
+
+test "a screen reader finds the photos only when there are several, and can go to each of them" {
+    let app = opened_shop(3u64)
+    assert screen_labels(app).contains("Product photos")
+    assert app.gallery_item() is .Some(_)
+    assert app.photo_beside(false) is .None
+    app.show_photo(2u64)
+    assert app.photo_beside(false) == .Some(1u64)
+    assert app.photo_beside(true) is .None
+    let single = opened_shop(4u64)
+    assert !screen_labels(single).contains("Product photos")
+    assert single.gallery_item() is .None
 }
 
 test "the top bar turns solid as the product screen scrolls" {
