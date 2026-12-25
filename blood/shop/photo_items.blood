@@ -1,0 +1,118 @@
+/// The photographed items the catalog is made of.
+namespace shop
+
+pub struct PhotoItem {
+    pub name: str
+    pub price: u64
+    /// Height of the photo in pixels.
+    pub height: u64
+    /// The photo's average color as 0xRRGGBB, shown until the photo is open.
+    pub color: u32
+}
+
+/// Width of every photo in pixels.
+pub const PHOTO_WIDTH: u64 = 400u64
+
+/// The item at index 7 has its photo in `app/src/main/assets/photos/07.jpg`.
+pub const PHOTO_ITEMS: [PhotoItem; 100] = [
+    PhotoItem { name: "Electric Acoustic Guitar", price: 1290u64, height: 589u64, color: 0x6B665Cu32 }
+    PhotoItem { name: "Striped Wool Throw", price: 650u64, height: 551u64, color: 0xAE7A66u32 }
+    PhotoItem { name: "Amber Jug", price: 250u64, height: 464u64, color: 0xBBA791u32 }
+    PhotoItem { name: "Balancing Siphon", price: 1190u64, height: 536u64, color: 0xC4BEA8u32 }
+    PhotoItem { name: "Iron Candlestick", price: 270u64, height: 600u64, color: 0x8E8D88u32 }
+    PhotoItem { name: "Pink Wave Pitcher", price: 220u64, height: 548u64, color: 0xAEA9A2u32 }
+    PhotoItem { name: "Embroidered Bolero", price: 760u64, height: 290u64, color: 0xBF927Du32 }
+    PhotoItem { name: "Silver Goblet", price: 520u64, height: 518u64, color: 0xADACA7u32 }
+    PhotoItem { name: "Daisy Teapot", price: 300u64, height: 366u64, color: 0x848480u32 }
+    PhotoItem { name: "Rimmed Basket", price: 290u64, height: 260u64, color: 0x79695Du32 }
+    PhotoItem { name: "Green Knit Jacket", price: 980u64, height: 489u64, color: 0x788170u32 }
+    PhotoItem { name: "Hiking Backpack", price: 529u64, height: 533u64, color: 0x955B42u32 }
+    PhotoItem { name: "Red Lacquer Box", price: 590u64, height: 278u64, color: 0x866968u32 }
+    PhotoItem { name: "Lily Lamp", price: 3640u64, height: 549u64, color: 0x313A30u32 }
+    PhotoItem { name: "Leather Headphones", price: 1590u64, height: 267u64, color: 0x796048u32 }
+    PhotoItem { name: "Leather Desk Chair", price: 2890u64, height: 521u64, color: 0x928886u32 }
+    PhotoItem { name: "Long Side Table", price: 3120u64, height: 260u64, color: 0x9E9490u32 }
+    PhotoItem { name: "Pierced Bread Basket", price: 740u64, height: 260u64, color: 0x8D8A84u32 }
+    PhotoItem { name: "Green Silk Dress", price: 1490u64, height: 484u64, color: 0x69685Bu32 }
+    PhotoItem { name: "Mini Alarm Clock", price: 79u64, height: 267u64, color: 0xDBCDCAu32 }
+    PhotoItem { name: "Covered Bowl", price: 410u64, height: 352u64, color: 0x6C6A68u32 }
+    PhotoItem { name: "Wisteria Lamp", price: 4950u64, height: 523u64, color: 0x3B3D3Cu32 }
+    PhotoItem { name: "Film Camera", price: 1490u64, height: 267u64, color: 0xBFC1BDu32 }
+    PhotoItem { name: "Bentwood Chair", price: 1190u64, height: 600u64, color: 0xA79C9Cu32 }
+    PhotoItem { name: "Bird Plate", price: 150u64, height: 356u64, color: 0x74766Fu32 }
+    PhotoItem { name: "Beaded Bag", price: 680u64, height: 262u64, color: 0x89817Du32 }
+    PhotoItem { name: "Oak Desk", price: 2980u64, height: 410u64, color: 0x655E5Au32 }
+    PhotoItem { name: "Golden Glass Vase", price: 710u64, height: 508u64, color: 0x5E5B4Du32 }
+    PhotoItem { name: "Banded Blanket", price: 790u64, height: 308u64, color: 0x725C53u32 }
+    PhotoItem { name: "Stoneware Jug", price: 210u64, height: 425u64, color: 0xA89D8Bu32 }
+    PhotoItem { name: "Coffee Maker", price: 459u64, height: 533u64, color: 0x6A5B5Au32 }
+    PhotoItem { name: "Candlestick Pair", price: 1460u64, height: 285u64, color: 0x908980u32 }
+    PhotoItem { name: "Pink Glass Pitcher", price: 470u64, height: 471u64, color: 0xC8BEBCu32 }
+    PhotoItem { name: "Braided Cord Headphones", price: 690u64, height: 370u64, color: 0xA3A09Du32 }
+    PhotoItem { name: "Gilded Mantel Clock", price: 4590u64, height: 547u64, color: 0x645D51u32 }
+    PhotoItem { name: "Bamboo Teapot", price: 310u64, height: 435u64, color: 0x808182u32 }
+    PhotoItem { name: "Coiled Basket", price: 320u64, height: 317u64, color: 0x76654Fu32 }
+    PhotoItem { name: "Flower Jacket", price: 1280u64, height: 291u64, color: 0x727070u32 }
+    PhotoItem { name: "City Backpack", price: 349u64, height: 497u64, color: 0xAA7471u32 }
+    PhotoItem { name: "Golden Flower Box", price: 1320u64, height: 362u64, color: 0x9B8D7Au32 }
+    PhotoItem { name: "Dragonfly Lamp", price: 3870u64, height: 430u64, color: 0x322F29u32 }
+    PhotoItem { name: "Snake Pattern Handbag", price: 1240u64, height: 387u64, color: 0x80736Au32 }
+    PhotoItem { name: "Red Seat Chair", price: 1370u64, height: 543u64, color: 0x8B8389u32 }
+    PhotoItem { name: "Crochet Shoes", price: 380u64, height: 305u64, color: 0xB3ADA3u32 }
+    PhotoItem { name: "Rose Pouch", price: 280u64, height: 388u64, color: 0x7F716Bu32 }
+    PhotoItem { name: "Round Mirror", price: 730u64, height: 348u64, color: 0x696A67u32 }
+    PhotoItem { name: "Cutaway Guitar", price: 1150u64, height: 600u64, color: 0xD9CABAu32 }
+    PhotoItem { name: "Painted Bowl", price: 340u64, height: 320u64, color: 0x716F6Eu32 }
+    PhotoItem { name: "Leaf Glass Pitcher", price: 430u64, height: 489u64, color: 0xA7A89Du32 }
+    PhotoItem { name: "Twin Lens Camera", price: 3290u64, height: 484u64, color: 0xA9A9ABu32 }
+    PhotoItem { name: "Glass Candlestick", price: 240u64, height: 600u64, color: 0xA2A19Cu32 }
+    PhotoItem { name: "Flower Plate", price: 140u64, height: 376u64, color: 0x928D8Au32 }
+    PhotoItem { name: "Wooden Speaker", price: 830u64, height: 400u64, color: 0xA38377u32 }
+    PhotoItem { name: "Writing Desk", price: 2640u64, height: 486u64, color: 0xACA29Au32 }
+    PhotoItem { name: "Red Swirl Vase", price: 580u64, height: 414u64, color: 0x4C352Eu32 }
+    PhotoItem { name: "Zigzag Blanket", price: 870u64, height: 289u64, color: 0xA14F44u32 }
+    PhotoItem { name: "White Relief Jug", price: 330u64, height: 502u64, color: 0x919088u32 }
+    PhotoItem { name: "Cutting Board", price: 89u64, height: 300u64, color: 0x987451u32 }
+    PhotoItem { name: "Porcelain Box", price: 230u64, height: 315u64, color: 0x898C8Du32 }
+    PhotoItem { name: "Golden Bead Necklace", price: 1930u64, height: 551u64, color: 0x9E9B97u32 }
+    PhotoItem { name: "White Headphones", price: 1090u64, height: 267u64, color: 0x868384u32 }
+    PhotoItem { name: "Pink Stone Clock", price: 860u64, height: 353u64, color: 0x8A7275u32 }
+    PhotoItem { name: "Blue Flower Teapot", price: 290u64, height: 379u64, color: 0x818487u32 }
+    PhotoItem { name: "Bamboo Table Lamp", price: 3980u64, height: 522u64, color: 0x31251Eu32 }
+    PhotoItem { name: "Woven Hat", price: 160u64, height: 260u64, color: 0x675A51u32 }
+    PhotoItem { name: "Bedside Clock", price: 119u64, height: 267u64, color: 0x6E6B6Bu32 }
+    PhotoItem { name: "Cut Glass Bottle", price: 480u64, height: 361u64, color: 0x797A75u32 }
+    PhotoItem { name: "Shell Desk Lamp", price: 2350u64, height: 484u64, color: 0x43413Au32 }
+    PhotoItem { name: "Leather Handbag", price: 990u64, height: 423u64, color: 0x716B69u32 }
+    PhotoItem { name: "Shield Back Chair", price: 1540u64, height: 494u64, color: 0x978F8Au32 }
+    PhotoItem { name: "Gold Band Ring", price: 2790u64, height: 309u64, color: 0x5F5B55u32 }
+    PhotoItem { name: "Silk Pouch", price: 260u64, height: 304u64, color: 0x9C9584u32 }
+    PhotoItem { name: "Pleated Skirt", price: 540u64, height: 398u64, color: 0x91A09Au32 }
+    PhotoItem { name: "Acoustic Guitar", price: 890u64, height: 533u64, color: 0xA79892u32 }
+    PhotoItem { name: "Pinstripe Blanket", price: 720u64, height: 297u64, color: 0x664E50u32 }
+    PhotoItem { name: "Flower Jug", price: 360u64, height: 483u64, color: 0x827B79u32 }
+    PhotoItem { name: "Studio Lamp", price: 640u64, height: 400u64, color: 0xCECECEu32 }
+    PhotoItem { name: "White Candlestick", price: 190u64, height: 600u64, color: 0x767370u32 }
+    PhotoItem { name: "Rose Cream Jug", price: 200u64, height: 489u64, color: 0x929498u32 }
+    PhotoItem { name: "Peplum Blouse", price: 420u64, height: 318u64, color: 0xB79A50u32 }
+    PhotoItem { name: "Cabinet Desk", price: 4870u64, height: 550u64, color: 0x83695Eu32 }
+    PhotoItem { name: "Celadon Vase", price: 670u64, height: 596u64, color: 0x7C8681u32 }
+    PhotoItem { name: "Oval Basket", price: 310u64, height: 276u64, color: 0x625644u32 }
+    PhotoItem { name: "Long Black Coat", price: 1690u64, height: 600u64, color: 0x635F5Au32 }
+    PhotoItem { name: "Scented Candle", price: 129u64, height: 570u64, color: 0x8D8276u32 }
+    PhotoItem { name: "Flower Enamel Box", price: 370u64, height: 312u64, color: 0x9A9890u32 }
+    PhotoItem { name: "Gilded Wall Mirror", price: 2190u64, height: 260u64, color: 0x706C64u32 }
+    PhotoItem { name: "Studio Headphones", price: 1390u64, height: 267u64, color: 0x898A89u32 }
+    PhotoItem { name: "Green Table Clock", price: 940u64, height: 458u64, color: 0x494B46u32 }
+    PhotoItem { name: "Silver Teapot", price: 1580u64, height: 264u64, color: 0x9C9B98u32 }
+    PhotoItem { name: "Silver Cake Basket", price: 1180u64, height: 327u64, color: 0x494847u32 }
+    PhotoItem { name: "Bead Necklace", price: 180u64, height: 449u64, color: 0xB3B2B2u32 }
+    PhotoItem { name: "Twin Bell Alarm Clock", price: 95u64, height: 265u64, color: 0xD7D3D1u32 }
+    PhotoItem { name: "Sugar Basket", price: 560u64, height: 346u64, color: 0x7D7C78u32 }
+    PhotoItem { name: "Poppy Lamp", price: 4720u64, height: 523u64, color: 0x48443Au32 }
+    PhotoItem { name: "Cine Camera", price: 1790u64, height: 300u64, color: 0x918D85u32 }
+    PhotoItem { name: "Pink Seat Chair", price: 1680u64, height: 491u64, color: 0x9C9392u32 }
+    PhotoItem { name: "Emerald Ring", price: 4890u64, height: 313u64, color: 0x65645Du32 }
+    PhotoItem { name: "Shoulder Pouch", price: 390u64, height: 600u64, color: 0x9D8E82u32 }
+    PhotoItem { name: "Fringed Vest", price: 610u64, height: 543u64, color: 0x7E7975u32 }
+]
