@@ -54,3 +54,44 @@ test "a scroll position past the end is repaired by showing the feed again" {
     assert app.show(size, end).redraw
     assert app.feed.first_shown < app.feed.end_shown
 }
+
+test "a new shop goes back to the saved product, also on a wider screen and with another font" {
+    let app = Shop.new(GlyphWidths.uniform(0.5))
+    let tall = ui.Size { w: 400.0, h: 800.0 }
+    let _ = app.show(tall, 0.0)
+    for step: u64 in 1..=40 { let _ = app.show(tall, step.to_f32() * 500.0) }
+    let .Some(anchor) = app.feed.anchor_at(20000.0) else { assert false; return }
+
+    let again = Shop.new(GlyphWidths.uniform(0.5))
+    assert again.restore(app.saved_state(20000.0).view_of())
+    let wide = ui.Size { w: 800.0, h: 400.0 }
+    let offset = again.show(wide, 0.0).scroll_by
+    again.use_glyphs(GlyphWidths.uniform(0.6))
+    offset += again.show(wide, offset).scroll_by
+    let card = again.feed.cards.view_of()[anchor.index]
+    assert card.top <= offset && card.top + card.layout.height > offset
+}
+
+test "the place survives when Android asks for it again before the first layout" {
+    let app = Shop.new(GlyphWidths.uniform(0.5))
+    let state: [u8; 8] = [40, 1, 0, 0, 0, 0, 0, 63]
+    assert app.restore(state)
+    let _ = app.show(ui.Size { w: 0.0, h: 0.0 }, 0.0)
+    assert app.saved_state(0.0) == state.to_vec()
+}
+
+test "a saved place that makes no sense is refused" {
+    let app = Shop.new(GlyphWidths.uniform(0.5))
+    let short: [u8; 3] = [1, 2, 3]
+    let past_the_end: [u8; 8] = [255, 255, 0, 0, 0, 0, 0, 0]
+    let not_a_share: [u8; 8] = [1, 0, 0, 0, 0, 0, 192, 127]
+    assert !app.restore(short)
+    assert !app.restore(past_the_end)
+    assert !app.restore(not_a_share)
+}
+
+test "nothing is saved at the top of the feed" {
+    let app = Shop.new(GlyphWidths.uniform(0.5))
+    let _ = app.show(ui.Size { w: 400.0, h: 800.0 }, 0.0)
+    assert app.saved_state(0.0).is_empty()
+}

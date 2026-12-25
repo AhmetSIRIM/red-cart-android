@@ -6,6 +6,8 @@ struct Session {
     surface: ui.android.Surface<shop.Msg>
     fonts_measured: bool = false
     screen_reader_on: bool = false
+    /// What Android gets to keep while it recreates the activity.
+    saved_state: Vec<u8> = []
     /// The latest frame as TalkBack reads it; empty while no screen reader is on.
     reader_tree: Vec<u8> = []
 }
@@ -56,9 +58,10 @@ pub fn on_load(vm: u64, reserved: u64) -> i32 needs { ViewBridge } {
 }
 
 @export("blood_android_open")
-pub fn open(snapshot: [u8]) -> u64 {
-    let _ = snapshot.len()
-    std.hot.box_new(Session { app: shop.Shop.new(shop.GlyphWidths.uniform(0.5)), surface: ui.android.Surface.new<shop.Msg>(512u64, ui.tokens.Theme.Light) })
+pub fn open(snapshot: [u8]) -> u64 needs { AndroidLog } {
+    let app = shop.Shop.new(shop.GlyphWidths.uniform(0.5))
+    if !snapshot.is_empty() && !app.restore(snapshot) { AndroidLog.warn("the saved place in the feed is not usable") }
+    std.hot.box_new(Session { app: move app, surface: ui.android.Surface.new<shop.Msg>(512u64, ui.tokens.Theme.Light) })
 }
 
 @export("blood_android_close")
@@ -150,16 +153,23 @@ pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, red
                 session.reader_tree = session.surface.project_reader(extra_actions.view_of())
             }
         }
-        session.surface.requests(0u32, false)
+        let state = session.app.saved_state(session.surface.inner.window.scroll_of(shop.feed_scroll()))
+        let dirty = state != session.saved_state
+        session.saved_state = move state
+        session.surface.requests(0u32, dirty)
     }
 }
 
-/// Zero bytes: nothing is saved.
-// TODO (Assumption): the feed may start from the top again after a rotation, which recreates the activity.
+/// Returns the byte count and copies the saved state when [out] is large enough.
 @export("blood_android_snapshot")
 pub fn snapshot(handle: u64, mut out: [u8]) -> u64 {
-    let _ = (handle, out.len())
-    0u64
+    std.hot.with_box<Session, u64>(handle) { session =>
+        let size = session.saved_state.len()
+        if out.len() >= size {
+            for i in 0u64..size { out[i] = session.saved_state[i] }
+        }
+        size
+    }
 }
 
 /// Returns the byte count and copies the tree when [out] is large enough.
