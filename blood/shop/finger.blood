@@ -1,0 +1,45 @@
+namespace shop
+
+/// A finger that leaves the screen faster than this, in points per second, flicks.
+priv const FLICK_SPEED: f32 = 400.0
+/// A finger that rests this long before it leaves the screen is no longer flicking.
+priv const REST_NS: u64 = 80_000_000u64
+priv const NS_PER_SECOND: f32 = 1.0e9
+/// How much the latest movement counts in the speed. Less than one, since single movements are uneven.
+priv const LATEST_SHARE: f32 = 0.6
+
+/// A finger that drags something along one axis.
+@derive(Copy, Eq)
+pub struct Finger {
+    pub down: bool = false
+    /// How far it has gone since it touched the screen.
+    pub way: f32 = 0.0
+    speed: f32 = 0.0
+    moved_ns: u64 = 0u64
+}
+
+/// Takes in the next event of a drag that has gone [way] so far.
+pub fn Finger.follow(mut f: Finger, kind: ui.DragKind, way: f32, now_ns: u64) {
+    match kind {
+        .Start => f = Finger { down: true, moved_ns: now_ns }
+        .Move => {
+            if now_ns > f.moved_ns {
+                let latest = (way - f.way) * NS_PER_SECOND / (now_ns - f.moved_ns).to_f32()
+                f.speed = f.speed + (latest - f.speed) * LATEST_SHARE
+                f.moved_ns = now_ns
+            }
+            f.way = way
+        }
+        .End => {
+            let rested = now_ns > f.moved_ns + REST_NS
+            f = Finger { way, speed: if rested { 0.0 } else { f.speed } }
+        }
+        .Cancel => f = Finger {}
+    }
+}
+
+/// Whether it left the screen with a flick towards larger coordinates.
+pub fn Finger.flicked_forward(f: Finger) -> bool { !f.down && f.speed >= FLICK_SPEED }
+
+/// Whether it left the screen with a flick towards smaller coordinates.
+pub fn Finger.flicked_back(f: Finger) -> bool { !f.down && f.speed <= -FLICK_SPEED }
