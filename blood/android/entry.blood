@@ -132,6 +132,7 @@ pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, red
     std.hot.with_box_mut<Session, u32>(handle) { mut session =>
         let ev = ui.engine.HostEvent { kind, mods, a, b, t_ns: now_ns }
         session.surface.inner.window.prefer(if reduce_motion { .Reduced } else { .Full })
+        let stop_fling: u32 = 0u32
         if kind == ui.android.EV_EDGES {
             if ui.android.Edges.decode(text) is .Some(edges) {
                 let covered = edges.combined()
@@ -160,7 +161,11 @@ pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, red
             let _ = session.surface.scroll_page(ev)
         } else if kind <= ui.engine.EV_KEY_UP {
             let on_product = session.app.product_shown
-            if !session.fling.drops(ev) { ui.android.route(mut session.surface.inner.window, mut session.app, ev) }
+            if session.fling.drops(ev) {
+                stop_fling = ui.android.REQ_STOP_FLING
+            } else {
+                ui.android.route(mut session.surface.inner.window, mut session.app, ev)
+            }
             if session.app.product_shown != on_product { session.fling.page_changed() }
             // Taking the press back leaves only the stop. The product screen has no buttons that
             // scroll, so there every touch on a button is a real tap.
@@ -192,7 +197,7 @@ pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, red
         session.saved_state = move state
         // Lets Android send Back here instead of leaving the app.
         let back = if session.app.product_shown { ui.android.REQ_BACK } else { 0u32 }
-        session.surface.requests(0u32, dirty) | back
+        session.surface.requests(0u32, dirty) | back | stop_fling
     }
 }
 
