@@ -3,11 +3,11 @@ namespace shop
 // TODO (Assumption): a tap on a card does nothing until there is a product screen to open.
 @derive(Copy, Eq) pub enum Msg { None }
 
-// TODO (Assumption): only the light colors of CoolMall are used, also when the system is in dark mode.
 pub struct Shop {
     /// Space covered by system bars, the cutout and the keyboard, kept clear of content.
     pub safe_area: ui.Insets
     pub text_sizes: TextSizes
+    pub palette: Palette
     pub glyphs: GlyphWidths
     pub feed: Feed
     pub photos: PhotoStore
@@ -17,7 +17,7 @@ pub struct Shop {
 }
 
 pub fn Shop.new(move glyphs: GlyphWidths) -> Shop {
-    Shop { safe_area: ui.Insets.all(0.0), text_sizes: TextSizes {}, glyphs: move glyphs, feed: Feed.new(), photos: PhotoStore.new(), restored: .None, glyphs_changed: false }
+    Shop { safe_area: ui.Insets.all(0.0), text_sizes: TextSizes {}, palette: Palette.light(), glyphs: move glyphs, feed: Feed.new(), photos: PhotoStore.new(), restored: .None, glyphs_changed: false }
 }
 
 /// Uses the widths of the font that is really drawn, from the next `Shop.show` on.
@@ -83,11 +83,11 @@ pub fn Shop.show(mut s: Shop, size: ui.Size, offset: f32) -> Shown {
 impl ui.App<Msg> for Shop {
     fn draw(s: Shop, mut v: ui.View<Msg>) {
         let screen = v.style(ui.Style {
-            bg: .Some(ui.Color.from_rgb(0xF1F4FAu32, 1.0))
+            bg: .Some(s.palette.page)
             pad: ui.Insets { left: s.safe_area.left, top: s.safe_area.top, right: s.safe_area.right, bottom: 0.0 }
         })
         v.col("screen", ui.Box { h: .Fill, style: screen }) { mut v =>
-            v.scroll("feed", ui.Box { h: .Fill, pad: ui.Insets { bottom: s.safe_area.bottom } }) { mut v => draw_feed(s.feed, s.photos, mut v) }
+            v.scroll("feed", ui.Box { h: .Fill, pad: ui.Insets { bottom: s.safe_area.bottom } }) { mut v => draw_feed(s.feed, s.photos, s.palette, mut v) }
         }
     }
 

@@ -1,0 +1,37 @@
+/// CoolMall's colors: see `licenses/CoolMall.txt`.
+namespace shop
+
+@derive(Copy, Eq)
+pub struct Palette {
+    pub page: ui.Color
+    pub card: ui.Color
+    pub ink: ui.Color
+    pub divider: ui.Color
+}
+
+pub fn Palette.light() -> Palette {
+    Palette {
+        page: ui.Color.from_rgb(0xF1F4FAu32, 1.0)
+        card: ui.Color.from_rgb(0xFFFFFFu32, 1.0)
+        ink: ui.Color.from_rgb(0x181818u32, 1.0)
+        divider: ui.Color.from_rgb(0xCAC4D0u32, 0.8)
+    }
+}
+
+pub fn Palette.dark() -> Palette {
+    Palette {
+        page: ui.Color.from_rgb(0x111111u32, 1.0)
+        card: ui.Color.from_rgb(0x1B1B1Bu32, 1.0)
+        ink: ui.Color.from_rgb(0xD1D1D1u32, 1.0)
+        divider: ui.Color.from_rgb(0x49454Fu32, 0.8)
+    }
+}
+
+/// The same in both themes.
+pub fn accent_color() -> ui.Color { ui.Color.from_rgb(0x465CFFu32, 1.0) }
+
+/// The same in both themes.
+pub fn price_color() -> ui.Color { ui.Color.from_rgb(0xFF2B2Bu32, 1.0) }
+
+/// The same in both themes, as in CoolMall.
+pub fn summary_color() -> ui.Color { ui.Color.from_rgb(0xB2B2B2u32, 1.0) }
