@@ -82,7 +82,7 @@ pub fn Feed.fit(mut f: Feed, width: f32, sizes: TextSizes, glyphs: GlyphWidths) 
 }
 
 /// The first card in view at a scroll position, and what share of it is scrolled away.
-@derive(Copy)
+@derive(Copy, Eq, Show)
 pub struct FeedAnchor { index: u64, hidden: f32 }
 
 /// None while the heading is still in view, since the feed then simply stays at its start.
@@ -95,9 +95,10 @@ pub fn Feed.anchor_at(f: Feed, offset: f32) -> Option<FeedAnchor> {
     .None
 }
 
-/// Where to scroll to bring [anchor] back to the top.
-pub fn Feed.offset_of(f: Feed, anchor: Option<FeedAnchor>) -> Option<f32> {
+/// Where to scroll to bring [anchor] back to the top. Loads the pages up to it first.
+pub fn Feed.offset_of(mut f: Feed, anchor: Option<FeedAnchor>, glyphs: GlyphWidths) -> Option<f32> {
     let .Some(a) = anchor else { return .None }
+    while a.index >= f.cards.len() && !f.complete { f.load_next_page(glyphs) }
     let card = f.cards.view_of()[a.index]
     .Some(card.top + a.hidden * card.layout.height)
 }
