@@ -14,10 +14,10 @@ pub fn LineSize.resized(l: LineSize, size: f32) -> LineSize {
 
 /// Breaks [text] into lines no wider than [width]. When [max_lines] is not zero, text past the last
 /// line is cut and ends in an ellipsis.
-pub fn break_lines(text: str, size: f32, width: f32, max_lines: u16, glyphs: GlyphWidths) -> Vec<str> {
+pub fn break_lines(text: str, size: f32, weight: u16, width: f32, max_lines: u16, glyphs: GlyphWidths) -> Vec<str> {
     let doc = ui.tokens.RichDoc.new()
     let style = ui.tokens.TextStyle {
-        size: ui.tokens.Pt64.from_f32(size), max_lines, overflow: .EllipsisEnd
+        size: ui.tokens.Pt64.from_f32(size), weight, max_lines, overflow: .EllipsisEnd
     }
     let _ = doc.push_style(style)
     let _ = doc.push_text(text, 0u16)
@@ -42,4 +42,18 @@ pub fn break_lines(text: str, size: f32, width: f32, max_lines: u16, glyphs: Gly
         lines.push(move shown)
     }
     lines
+}
+
+pub fn draw_lines<Msg>(lines: Vec<str>, key: str, line: f32, w: ui.Sizing, style: ui.StyleId, mut v: ui.View<Msg>) {
+    v.col(key, ui.Box { w }) { mut v =>
+        for i in 0..lines.len() { v.text_box("$i", lines[i], w, .Fixed(line), style) }
+    }
+}
+
+/// A style for text that only a screen reader notices.
+///
+/// Blood gives a screen reader every text as an item of its own, which would split a price in three.
+/// Where that happens the visible texts are hidden from it, and one see-through text speaks for them.
+pub fn spoken_style<Msg>(mut v: ui.View<Msg>) -> ui.StyleId {
+    v.style(ui.Style { color: .Some(ui.Color.clear()), font: ui.Font.sized(1.0, ui.FACE_REGULAR) })
 }

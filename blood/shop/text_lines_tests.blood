@@ -1,12 +1,12 @@
 namespace shop
 
 test "text breaks between words and keeps every word" {
-    let lines = break_lines("Quiet Mug with Lid", 10.0, 50.0, 0u16, GlyphWidths.uniform(0.5))
+    let lines = break_lines("Quiet Mug with Lid", 10.0, 400u16, 50.0, 0u16, GlyphWidths.uniform(0.5))
     assert lines == ["Quiet Mug", "with Lid"]
 }
 
 test "text past the last line is cut and ends in an ellipsis" {
-    let lines = break_lines("Quiet Mug with Lid and Straw", 10.0, 50.0, 2u16, GlyphWidths.uniform(0.5))
+    let lines = break_lines("Quiet Mug with Lid and Straw", 10.0, 400u16, 50.0, 2u16, GlyphWidths.uniform(0.5))
     assert lines.len() == 2u64
     assert lines[1].ends_with("…")
 }

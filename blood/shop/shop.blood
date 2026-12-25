@@ -1,7 +1,11 @@
 namespace shop
 
-// TODO (Assumption): a tap on a card does nothing until there is a product screen to open.
-@derive(Copy, Eq) pub enum Msg { None }
+@derive(Copy, Eq)
+pub enum Msg {
+    /// A tap on the card at this place in the catalog.
+    Open { index: u64 }
+    Close
+}
 
 pub struct Shop {
     /// Space covered by system bars, the cutout and the keyboard, kept clear of content.
@@ -11,13 +15,18 @@ pub struct Shop {
     pub glyphs: GlyphWidths
     pub feed: Feed
     pub photos: PhotoStore
+    /// The product opened last. It stays after closing, because it is still seen sliding away.
+    pub product: Option<OpenProduct>
+    pub product_shown: bool
+    /// Where to scroll the product screen before it is first drawn.
+    start_offset: Option<f32>
     /// The card to go back to at the first layout.
     restored: Option<FeedAnchor>
     glyphs_changed: bool
 }
 
 pub fn Shop.new(move glyphs: GlyphWidths) -> Shop {
-    Shop { safe_area: ui.Insets.all(0.0), text_sizes: TextSizes {}, palette: Palette.light(), glyphs: move glyphs, feed: Feed.new(), photos: PhotoStore.new(), restored: .None, glyphs_changed: false }
+    Shop { safe_area: ui.Insets.all(0.0), text_sizes: TextSizes {}, palette: Palette.light(), glyphs: move glyphs, feed: Feed.new(), photos: PhotoStore.new(), product: .None, product_shown: false, start_offset: .None, restored: .None, glyphs_changed: false }
 }
 
 /// Uses the widths of the font that is really drawn, from the next `Shop.show` on.
@@ -27,17 +36,65 @@ pub fn Shop.use_glyphs(mut s: Shop, move glyphs: GlyphWidths) {
 }
 
 /// The feed's scroll view, which a host asks for its scroll position.
-pub fn feed_scroll() -> ui.Id { ui.key("screen").child("feed") }
+pub fn feed_scroll() -> ui.Id { ui.key("screen").child("feed-slot").child("feed-page").child("feed") }
 
-priv const SAVED_BYTES: u64 = 8u64
+/// The scroll view of the product screen, while there is one.
+pub fn Shop.product_scroll(s: Shop) -> Option<ui.Id> {
+    if !s.product_shown { return .None }
+    .Some(ui.key("screen").child("product-slot").child("product-page").child("product").child("scroll"))
+}
+
+pub fn Shop.open_product(mut s: Shop, index: u64) {
+    s.product = .Some(OpenProduct { index, product: product_at(index), offset: 0.0 })
+    s.start_offset = .Some(0.0)
+    s.product_shown = true
+}
+
+/// Takes the scroll position of the product screen. Returns whether that changes the picture.
+pub fn Shop.product_scrolled(mut s: Shop, offset: f32) -> bool {
+    let .Some(open) = std.mem.replace(mut s.product, .None) else { return false }
+    let changed = bar_opacity(open.offset) != bar_opacity(offset)
+    s.product = .Some(OpenProduct { offset, ..open })
+    changed
+}
+
+/// Where to scroll the product screen, once for each opening and not before the window has a size.
+pub fn Shop.take_start_offset(mut s: Shop) -> Option<f32> {
+    if s.feed.width <= 0.0 { .None } else { std.mem.replace(mut s.start_offset, .None) }
+}
+
+/// The photos to open, the most wanted first, as many as fit in [limit] bytes.
+pub fn Shop.wanted_photos(s: Shop, limit: u64) -> Vec<u64> {
+    let .Some(open) = s.product else { return s.feed.wanted_photos(limit) }
+    if !s.product_shown { return s.feed.wanted_photos(limit) }
+    let first = open.product.photo
+    let wanted: Vec<u64> = [first]
+    for photo in s.feed.wanted_photos(limit - photo_bytes(first)) { if photo != first { wanted.push(photo) } }
+    wanted
+}
+
+/// One place takes a number and a fraction. The feed's place comes first, then the open product's.
+priv const PLACE_BYTES: u64 = 8u64
+priv const AT_THE_TOP: u32 = 0xFFFFFFFFu32
+
+priv fn push_place(mut bytes: Vec<u8>, number: u32, fraction: f32) {
+    for word in [number, fraction.to_bits()] {
+        for i in 0u32..4u32 { bytes.push(((word >> (i * 8u32)) & 255u32).to_u8()) }
+    }
+}
 
 /// Where the reader is in the feed, for `Shop.restore`. It names the card and not the offset, because
-/// a rotation or a new text size gives every card another place. Empty at the top of the feed.
+/// a rotation or a new text size gives every card another place. An open product comes with its
+/// scroll position. Empty at the top of the feed with nothing open.
 pub fn Shop.saved_state(s: Shop, offset: f32) -> Vec<u8> {
-    let .Some(anchor) = (if s.restored is .Some(_) { s.restored } else { s.feed.anchor_at(offset) }) else { return [] }
+    let anchor = if s.restored is .Some(_) { s.restored } else { s.feed.anchor_at(offset) }
     let bytes: Vec<u8> = []
-    for word in [anchor.index.to_u32(), anchor.hidden.to_bits()] {
-        for i in 0u32..4u32 { bytes.push(((word >> (i * 8u32)) & 255u32).to_u8()) }
+    match anchor {
+        .Some(a) => push_place(mut bytes, a.index.to_u32(), a.hidden)
+        .None => { if s.product_shown { push_place(mut bytes, AT_THE_TOP, 0.0) } }
+    }
+    if s.product_shown && s.product is .Some(open) {
+        push_place(mut bytes, open.index.to_u32(), s.start_offset ?? open.offset)
     }
     bytes
 }
@@ -45,11 +102,19 @@ pub fn Shop.saved_state(s: Shop, offset: f32) -> Vec<u8> {
 /// Goes back to the place in [state] at the first layout. Anything that is not such a place is
 /// refused, and the feed then starts at its top.
 pub fn Shop.restore(mut s: Shop, state: [u8]) -> bool {
-    if state.len() != SAVED_BYTES { return false }
-    let index = std.bytes.load_u32_le(state, 0u64).to_u64()
+    if state.len() != PLACE_BYTES && state.len() != 2u64 * PLACE_BYTES { return false }
+    let number = std.bytes.load_u32_le(state, 0u64)
     let hidden = f32.from_bits(std.bytes.load_u32_le(state, 4u64))
-    if index >= CATALOG_SIZE || !(hidden >= 0.0 && hidden <= 1.0) { return false }
-    s.restored = .Some(FeedAnchor { index, hidden })
+    let index = number.to_u64()
+    if number != AT_THE_TOP && (index >= CATALOG_SIZE || !(hidden >= 0.0 && hidden <= 1.0)) { return false }
+    if state.len() > PLACE_BYTES {
+        let product = std.bytes.load_u32_le(state, PLACE_BYTES).to_u64()
+        let offset = f32.from_bits(std.bytes.load_u32_le(state, PLACE_BYTES + 4u64))
+        if product >= CATALOG_SIZE || !(offset >= 0.0 && std.f32.is_finite(offset)) { return false }
+        s.open_product(product)
+        s.start_offset = .Some(offset)
+    }
+    if number != AT_THE_TOP { s.restored = .Some(FeedAnchor { index, hidden }) }
     true
 }
 
@@ -80,16 +145,51 @@ pub fn Shop.show(mut s: Shop, size: ui.Size, offset: f32) -> Shown {
     Shown { redraw: true, scroll_by: kept - offset }
 }
 
+priv fn draw_product_page(s: Shop, open: OpenProduct, width: f32, entered: f32, mut v: ui.View<Msg>) {
+    let screen = ProductScreen {
+        width, safe_area: s.safe_area, sizes: s.text_sizes, palette: s.palette
+        image: s.photos.image_of(open.product.photo), entered
+    }
+    draw_product_screen(open, screen, s.glyphs, Msg.Close, mut v)
+}
+
 impl ui.App<Msg> for Shop {
+    /// The feed and the product screen lie side by side, and opening a product slides both to the left.
+    /// Only what can be seen is declared, so a screen reader never meets the page behind.
     fn draw(s: Shop, mut v: ui.View<Msg>) {
+        let width = std.num.max(s.feed.width, 1.0)
+        let slid = v.spring("slide", if s.product_shown { 1.0 } else { 0.0 }, ui.motion.SETTLE)
         let screen = v.style(ui.Style {
-            bg: .Some(s.palette.page)
-            pad: ui.Insets { left: s.safe_area.left, top: s.safe_area.top, right: s.safe_area.right, bottom: 0.0 }
+            bg: .Some(s.palette.page), clip_children: true
+            pad: ui.Insets { left: s.safe_area.left, right: s.safe_area.right }
         })
-        v.col("screen", ui.Box { h: .Fill, style: screen }) { mut v =>
-            v.scroll("feed", ui.Box { h: .Fill, pad: ui.Insets { bottom: s.safe_area.bottom } }) { mut v => draw_feed(s.feed, s.photos, s.palette, mut v) }
+        let feed_page = v.style(ui.Style { pad: ui.Insets { top: s.safe_area.top } })
+        if s.product_shown { v.key(.Escape, ui.Mods {}, Msg.Close) }
+        v.stack("screen", ui.Box { h: .Fill, style: screen }) { mut v =>
+            if slid < 1.0 {
+                v.row("feed-slot", ui.Box { w: .Fixed(width * (1.0 - slid)), h: .Fill, justify: .End }) { mut v =>
+                    v.col("feed-page", ui.Box { w: .Fixed(width), h: .Fill, style: feed_page }) { mut v =>
+                        v.scroll("feed", ui.Box { h: .Fill, pad: ui.Insets { bottom: s.safe_area.bottom } }) { mut v =>
+                            draw_feed(s.feed, s.photos, s.palette, { index => Msg.Open { index } }, mut v)
+                        }
+                    }
+                }
+            }
+            if (slid > 0.0 || s.product_shown) && s.product is .Some(open) {
+                // It starts at zero, since the first draw of a visit still has the page off the screen.
+                let entered = v.spring("entered", if slid > 0.0 { 1.0 } else { 0.0 }, ui.motion.DRIFT)
+                v.row("product-slot", ui.Box { h: .Fill, pad: ui.Insets { left: width * (1.0 - slid) } }) { mut v =>
+                    v.col("product-page", ui.Box { w: .Fixed(width), h: .Fill }) { mut v => draw_product_page(s, open, width, entered, mut v) }
+                }
+            }
         }
     }
 
-    fn on(mut s: Shop, msg: Msg, mut cmds: ui.Cmds<Msg>) { let _ = msg }
+    fn on(mut s: Shop, msg: Msg, mut cmds: ui.Cmds<Msg>) {
+        match msg {
+            // A second tap while the page slides in must not open another product.
+            .Open { index } => { if !s.product_shown { s.open_product(index) } }
+            .Close => s.product_shown = false
+        }
+    }
 }
