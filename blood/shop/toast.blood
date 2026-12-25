@@ -1,0 +1,43 @@
+/// A short message over the lower part of the screen, colored as CoolMall's toasts: see `licenses/CoolMall.txt`.
+namespace shop
+
+priv const TOAST_SECONDS: i64 = 2
+/// Keeps the message clear of the bar at the bottom.
+priv const TOAST_BOTTOM: f32 = 96.0
+priv const TOAST_SIDE: f32 = 20.0
+
+@derive(Copy, Eq)
+pub enum ToastKind { Success, Notice }
+
+pub struct Toast {
+    text: str = ""
+    kind: ToastKind = ToastKind.Notice
+    shown: bool = false
+    /// Counts the messages, so that the end of an earlier one does not hide a later one.
+    number: u64 = 0u64
+}
+
+/// Shows [text], and returns the number to hide it with after `toast_time`.
+pub fn Toast.show(mut t: Toast, kind: ToastKind, move text: str) -> u64 {
+    t = Toast { text: move text, kind, shown: true, number: t.number + 1u64 }
+    t.number
+}
+
+pub fn Toast.hide(mut t: Toast, number: u64) { if number == t.number { t.shown = false } }
+
+pub fn toast_time() -> std.time.Duration { std.time.seconds(TOAST_SECONDS) }
+
+pub fn draw_toast<Msg>(toast: Toast, s: ProductScreen, glyphs: GlyphWidths, mut v: ui.View<Msg>) {
+    let strength = std.num.clamp(v.spring("toast", if toast.shown { 1.0 } else { 0.0 }, ui.motion.SETTLE), 0.0, 1.0)
+    if strength <= 0.0 { return }
+    let white = ui.Color.from_rgb(0xFFFFFFu32, strength)
+    let back = if toast.kind is .Success { ui.Color.from_rgb(0x09BE4Fu32, strength) } else { ui.Color.from_rgb(0x333333u32, strength) }
+    let pill = v.style(ui.Style { radius: 8.0, bg: .Some(back), pad: ui.Insets.xy(TOAST_SIDE, 12.0) })
+    let text = v.style(ui.Style { color: .Some(white), font: ui.Font.aligned(s.sizes.heading.size, ui.FACE_REGULAR, .Center) })
+    let lines = break_lines(toast.text, s.sizes.heading.size, 400u16, std.num.max(s.width - 4.0 * TOAST_SIDE, 1.0), 0u16, glyphs)
+    v.col("toast", ui.Box { h: .Fill, align: .Center, justify: .End, pad: ui.Insets { bottom: s.safe_area.bottom + TOAST_BOTTOM } }) { mut v =>
+        v.col("pill", ui.Box { w: .Hug, align: .Center, style: pill }) { mut v =>
+            draw_lines(lines, "text", s.sizes.heading.height, .Hug, text, mut v)
+        }
+    }
+}

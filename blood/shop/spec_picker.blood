@@ -35,6 +35,9 @@ pub enum PickerMsg {
     More
     Fewer
     SwitchView
+    /// Closes the sheet. Whoever shows it takes the choice to the cart.
+    AddToCart
+    BuyNow
     /// A finger on the top of the sheet.
     Drag { event: ui.DragEvent }
 }
@@ -52,7 +55,7 @@ pub struct SpecPicker {
 pub fn SpecPicker.on(mut p: SpecPicker, msg: PickerMsg, specs: [Spec], now_ns: u64) {
     match msg {
         .Open => { p.shown = true; p.finger = Finger {} }
-        .Close => { p.shown = false; p.finger = Finger {} }
+        .Close | .AddToCart | .BuyNow => { p.shown = false; p.finger = Finger {} }
         .Choose { index } => {
             p.chosen = if p.chosen == .Some(index) { .None } else { .Some(index) }
             p.quantity = std.num.min(p.quantity, p.most(specs))
@@ -235,7 +238,8 @@ priv fn draw_step<Msg>(key: str, icon: Icon, label: str, quantity: u64, enabled:
     }
 }
 
-priv fn draw_quantity<Msg>(quantity: u64, most: u64, s: ProductScreen, glyphs: GlyphWidths, send: |PickerMsg| -> Msg, mut v: ui.View<Msg>) {
+/// The quantity between a minus and a plus. A screen reader hears [of_what] after the name of each button.
+priv fn draw_stepper<Msg>(quantity: u64, most: u64, of_what: str, s: ProductScreen, glyphs: GlyphWidths, move fewer: Msg, move more: Msg, mut v: ui.View<Msg>) {
     let palette = s.palette
     let size = s.sizes.title
     let number = "${quantity}"
@@ -243,18 +247,22 @@ priv fn draw_quantity<Msg>(quantity: u64, most: u64, s: ProductScreen, glyphs: G
     let text = v.style(ui.Style { color: .Some(palette.ink), font: ui.Font.aligned(size.size, ui.FACE_REGULAR, .Center) })
     let white = ui.Color.from_rgb(0xFFFFFFu32, 1.0)
     let can_grow = quantity < most
+    v.row("stepper", ui.Box { w: .Hug, align: .Center }) { mut v =>
+        draw_step("fewer", .Minus, "One fewer${of_what}", quantity, quantity > 1u64, palette.inset, palette.ink.with_alpha(if quantity > 1u64 { 0.6 } else { 0.3 }), move fewer, mut v)
+        v.text_box("number", number, .Fixed(width), .Fixed(size.height), text)
+        draw_step("more", .Plus, "One more${of_what}", quantity, can_grow, accent_color().with_alpha(if can_grow { 1.0 } else { 0.5 }), white, move more, mut v)
+    }
+}
+
+priv fn draw_quantity<Msg>(quantity: u64, most: u64, s: ProductScreen, glyphs: GlyphWidths, send: |PickerMsg| -> Msg, mut v: ui.View<Msg>) {
     v.row("quantity", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
-        v.col("title", ui.Box { w: .Hug }) { mut v => draw_title("Quantity", s.sizes.heading.height, s.sizes, palette, mut v) }
-        v.row("stepper", ui.Box { w: .Hug, align: .Center }) { mut v =>
-            draw_step("fewer", .Minus, "One fewer", quantity, quantity > 1u64, palette.inset, palette.ink.with_alpha(if quantity > 1u64 { 0.6 } else { 0.3 }), send(.Fewer), mut v)
-            v.text_box("number", number, .Fixed(width), .Fixed(size.height), text)
-            draw_step("more", .Plus, "One more", quantity, can_grow, accent_color().with_alpha(if can_grow { 1.0 } else { 0.5 }), white, send(.More), mut v)
-        }
+        v.col("title", ui.Box { w: .Hug }) { mut v => draw_title("Quantity", s.sizes.heading.height, s.sizes, s.palette, mut v) }
+        draw_stepper(quantity, most, "", s, glyphs, send(.Fewer), send(.More), mut v)
     }
 }
 
 /// The two buttons at the end of the sheet, pale while there is nothing to buy.
-priv fn draw_buy_row<Msg>(enabled: bool, s: ProductScreen, mut v: ui.View<Msg>) {
+priv fn draw_buy_row<Msg>(enabled: bool, s: ProductScreen, send: |PickerMsg| -> Msg, mut v: ui.View<Msg>) {
     let strength = if enabled { 1.0 } else { 0.5 }
     let accent = accent_color().with_alpha(strength)
     let size = s.sizes.heading
@@ -265,13 +273,18 @@ priv fn draw_buy_row<Msg>(enabled: bool, s: ProductScreen, mut v: ui.View<Msg>) 
     let bordered_text = text_style(accent, size.size, ui.FACE_REGULAR, mut v)
     let filled_text = text_style(ui.Color.from_rgb(0xFFFFFFu32, 1.0), size.size, ui.FACE_REGULAR, mut v)
     let flags = if enabled { 0u8 } else { ui.DISABLED }
+    let touch = touch_style(radius, ui.Color.from_rgb(0u32, if enabled { 0.12 } else { 0.0 }), mut v)
     v.row("buy", ui.Box { gap: GAP }) { mut v =>
-        v.row("add", ui.Box { h: .Fixed(height), align: .Center, justify: .Center, style: bordered }) { mut v =>
-            v.text("text", "Add to Cart", bordered_text)
+        v.stack("add", ui.Box { h: .Fixed(height) }) { mut v =>
+            v.row("face", ui.Box { h: .Fixed(height), align: .Center, justify: .Center, style: bordered }) { mut v => v.text("text", "Add to Cart", bordered_text) }
+            v.decorative()
+            v.button_box("button", "Add to Cart", .Fill, .Fill, touch, send(.AddToCart))
             v.describe(flags, "")
         }
-        v.row("now", ui.Box { h: .Fixed(height), align: .Center, justify: .Center, style: filled }) { mut v =>
-            v.text("text", "Buy Now", filled_text)
+        v.stack("now", ui.Box { h: .Fixed(height) }) { mut v =>
+            v.row("face", ui.Box { h: .Fixed(height), align: .Center, justify: .Center, style: filled }) { mut v => v.text("text", "Buy Now", filled_text) }
+            v.decorative()
+            v.button_box("button", "Buy Now", .Fill, .Fill, touch, send(.BuyNow))
             v.describe(flags, "")
         }
     }
@@ -331,7 +344,7 @@ priv fn draw_sheet<Msg>(product: Product, picker: SpecPicker, photos: PhotoStore
             }
         }
         v.col("end", ui.Box { h: .Fixed(end), pad: ui.Insets { left: SHEET_PAD, top: LARGE_GAP, right: SHEET_PAD } }) { mut v =>
-            draw_buy_row(picker.chosen is .Some(index) && product.specs[index].stock > 0u64, s, mut v)
+            draw_buy_row(picker.chosen is .Some(index) && product.specs[index].stock > 0u64, s, send, mut v)
         }
     }
 }

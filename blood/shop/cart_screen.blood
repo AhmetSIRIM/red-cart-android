@@ -1,0 +1,338 @@
+/// The cart, laid out as CoolMall's `CartScreen`: see `licenses/CoolMall.txt`.
+namespace shop
+
+priv const CART_PAD: f32 = 12.0
+priv const CART_GAP: f32 = 12.0
+priv const CARD_SIDE: f32 = 16.0
+priv const CART_BAR_HEIGHT: f32 = 64.0
+priv const MARK_SIZE: f32 = 24.0
+/// The part of a line that a tap selects: the mark with the space around it.
+priv const MARK_TOUCH_WIDTH: f32 = CARD_SIDE + MARK_SIZE + CART_GAP
+priv const LINE_PHOTO: f32 = 90.0
+/// A round button takes taps beyond its face, so it stands this much closer to the edge.
+priv const STEP_OVERHANG: f32 = (STEP_TOUCH - STEP_SIZE) / 2.0
+priv const CHECKOUT_HEIGHT: f32 = 34.0
+priv const MIN_CHECKOUT_WIDTH: f32 = 90.0
+/// How far past each edge of the screen cards are drawn, so that a scroll never shows a gap.
+priv const CART_OVERDRAW: f32 = 240.0
+/// How long deleted lines stay, so that they are seen sliding away.
+priv const LEAVING_MILLIS: i64 = 300
+
+/// Where the lines of one cart line break, and how tall that makes it.
+priv struct LineLayout {
+    name: Vec<str>
+    /// Whether the price and the buttons fit side by side.
+    one_row: bool
+    height: f32
+}
+
+/// One product and its chosen versions, which are the cart's lines from [first] up to [end].
+priv struct CartCard {
+    product: u64
+    first: u64
+    end: u64
+    lines: Vec<LineLayout>
+    top: f32
+    height: f32
+}
+
+priv fn stepper_width(quantity: u64, sizes: TextSizes, glyphs: GlyphWidths) -> f32 {
+    2.0 * STEP_TOUCH + std.num.max(line_width("${quantity}", sizes.title.size, 400u16, glyphs) + 4.0, MIN_QUANTITY_WIDTH)
+}
+
+/// The width of a price drawn with `draw_price`.
+priv fn price_width(price: u64, sizes: TextSizes, glyphs: GlyphWidths) -> f32 {
+    line_width("¥.00", sizes.body.size, 400u16, glyphs) + line_width("${price}", sizes.price.size, 700u16, glyphs) + 4.0
+}
+
+priv fn line_texts_width(card: f32) -> f32 { std.num.max(card - MARK_TOUCH_WIDTH - LINE_PHOTO - CART_GAP - CARD_SIDE, 1.0) }
+
+priv fn lay_out_line(line: CartLine, spec: Spec, card: f32, sizes: TextSizes, glyphs: GlyphWidths) -> LineLayout {
+    let texts = line_texts_width(card)
+    let name = break_lines(spec.name, sizes.body.size, 400u16, std.num.max(texts - 2.0 * SMALL_GAP, 1.0), 2u16, glyphs)
+    let one_row = price_width(spec.price, sizes, glyphs) + stepper_width(line.quantity, sizes, glyphs) - STEP_OVERHANG <= texts
+    let facts = if one_row { std.num.max(sizes.price.height, STEP_TOUCH) } else { sizes.price.height + STEP_TOUCH }
+    let height = std.num.max(name.len().to_f32() * sizes.body.height + SMALL_GAP + CART_GAP + facts, LINE_PHOTO)
+    LineLayout { name: move name, one_row, height }
+}
+
+priv fn title_height(sizes: TextSizes) -> f32 { sizes.heading.height + 2.0 * CART_GAP }
+
+/// Every card of the cart with its place in the scroll.
+priv fn lay_out_cart(cart: Cart, products: [Product], width: f32, sizes: TextSizes, glyphs: GlyphWidths) -> Vec<CartCard> {
+    let card = std.num.max(width - 2.0 * CART_PAD, 1.0)
+    let cards: Vec<CartCard> = []
+    let top = CART_PAD
+    let first: u64 = 0u64
+    while first < cart.lines.len() {
+        let product = cart.lines[first].product
+        let lines: Vec<LineLayout> = []
+        let height = title_height(sizes) + CART_GAP
+        let end = first
+        while end < cart.lines.len() && cart.lines[end].product == product {
+            let line = lay_out_line(cart.lines[end], products[product].specs[cart.lines[end].spec], card, sizes, glyphs)
+            height += line.height + CARD_SIDE
+            lines.push(move line)
+            end += 1u64
+        }
+        cards.push(CartCard { product, first, end, lines: move lines, top, height })
+        top += height + CART_GAP
+        first = end
+    }
+    cards
+}
+
+/// Which cards to draw at a scroll position, as the first one and the one after the last.
+priv fn cards_in_view(cards: [CartCard], offset: f32, height: f32) -> (u64, u64) {
+    let first: u64 = 0u64
+    while first < cards.len() && cards[first].top + cards[first].height < offset - CART_OVERDRAW { first += 1u64 }
+    let end = first
+    while end < cards.len() && cards[end].top < offset + height + CART_OVERDRAW { end += 1u64 }
+    (first, end)
+}
+
+/// The photos of the drawn lines, those closest to the middle of the screen first.
+priv fn cart_photos(cart: Cart, products: [Product], cards: [CartCard], offset: f32, height: f32) -> Vec<Photo> {
+    let (first, end) = cards_in_view(cards, offset, height)
+    let near: Vec<(f32, Photo)> = []
+    for i in first..end {
+        for at in cards[i].first..cards[i].end {
+            let line = cart.lines[at]
+            let share = (at - cards[i].first).to_f32() / (cards[i].end - cards[i].first).to_f32()
+            let place = cards[i].top + share * cards[i].height
+            near.push((std.f32.abs(place - offset - height / 2.0), products[line.product].specs[line.spec].photo))
+        }
+    }
+    near.sort_by_key({ entry => (entry.0 * 16.0).to_u64() })
+    [entry.1 for entry in near]
+}
+
+/// The round mark in front of a line, and in front of "Select All".
+priv fn draw_mark<Msg>(label: str, selected: bool, width: f32, height: f32, left: f32, palette: Palette, move tapped: Msg, mut v: ui.View<Msg>) {
+    let touch = touch_style(8.0, palette.ink.with_alpha(0.08), mut v)
+    v.stack("mark", ui.Box { w: .Fixed(width), h: .Fixed(height) }) { mut v =>
+        v.row("picture", ui.Box { h: .Fixed(height), align: .Center, pad: ui.Insets { left } }) { mut v =>
+            draw_icon(if selected { .CheckedCircle } else { .Circle }, "icon", MARK_SIZE, if selected { accent_color() } else { palette.ink.with_alpha(0.6) }, mut v)
+        }
+        v.decorative()
+        v.button_box("button", label, .Fill, .Fill, touch, move tapped)
+        v.describe(if selected { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
+    }
+}
+
+/// The price in its three sizes, which a screen reader reads as one.
+priv fn draw_spoken_price<Msg>(price: u64, sizes: TextSizes, mut v: ui.View<Msg>) {
+    let spoken = spoken_style(mut v)
+    v.stack("price-box", ui.Box { w: .Hug }) { mut v =>
+        draw_price("${price}", sizes.price.size, sizes.body.size, mut v)
+        v.decorative()
+        v.text_box("spoken", "¥${price}.00", .Fill, .Fill, spoken)
+    }
+}
+
+priv fn draw_line<Msg>(index: u64, line: CartLine, product: Product, layout: LineLayout, card: f32, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, send: |CartMsg| -> Msg, mut v: ui.View<Msg>) {
+    let sizes = s.sizes
+    let spec = product.specs[line.spec]
+    let texts = line_texts_width(card)
+    let chip = v.style(ui.Style { radius: 4.0, bg: .Some(s.palette.inset), pad: ui.Insets.xy(SMALL_GAP, SMALL_GAP / 2.0) })
+    let chip_text = text_style(s.palette.secondary, sizes.body.size, ui.FACE_REGULAR, mut v)
+    v.row("line", ui.Box { w: .Fixed(card), h: .Fixed(layout.height + CARD_SIDE) }) { mut v =>
+        draw_mark("${product.name}, ${spec.name}", line.selected, MARK_TOUCH_WIDTH, layout.height, CARD_SIDE, s.palette, send(.Select { index }), mut v)
+        v.col("photo-place", ui.Box { w: .Fixed(LINE_PHOTO + CART_GAP), h: .Fixed(layout.height), justify: .Center }) { mut v =>
+            draw_picture("photo", spec.photo, LINE_PHOTO, LINE_PHOTO, ui.CornerRadii.new(8.0, 8.0, 8.0, 8.0), photos.image_of(spec.photo.number), mut v)
+        }
+        v.col("facts", ui.Box { w: .Fixed(texts + STEP_OVERHANG), h: .Fixed(layout.height), justify: .Center }) { mut v =>
+            v.col("chip", ui.Box { w: .Hug, style: chip }) { mut v => draw_lines(layout.name, "name", sizes.body.height, .Hug, chip_text, mut v) }
+            v.decorative()
+            v.rect("space", ui.Box { h: .Fixed(CART_GAP) })
+            let of_what = ", ${product.name}, ${spec.name}"
+            if layout.one_row {
+                v.row("buy", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
+                    draw_spoken_price(spec.price, sizes, mut v)
+                    draw_stepper(line.quantity, spec.stock, of_what, s, glyphs, send(.Fewer { index }), send(.More { index }), mut v)
+                }
+            } else {
+                v.col("buy", ui.Box {}) { mut v =>
+                    draw_spoken_price(spec.price, sizes, mut v)
+                    v.row("end", ui.Box { justify: .End }) { mut v =>
+                        draw_stepper(line.quantity, spec.stock, of_what, s, glyphs, send(.Fewer { index }), send(.More { index }), mut v)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The width left for something [width] wide while it slides out to the left. What hangs out of its
+/// narrowing place on that side is cut off.
+priv fn width_while_leaving<Msg>(leaving: bool, width: f32, mut v: ui.View<Msg>) -> f32 {
+    width * (1.0 - std.num.clamp(v.spring("gone", if leaving { 1.0 } else { 0.0 }, ui.motion.SETTLE), 0.0, 1.0))
+}
+
+priv fn draw_cart_card<Msg>(place: CartCard, cart: Cart, product: Product, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, send: |CartMsg| -> Msg, mut v: ui.View<Msg>) {
+    let sizes = s.sizes
+    let palette = s.palette
+    let width = std.num.max(s.width - 2.0 * CART_PAD, 1.0)
+    let title = title_height(sizes)
+    let surface = v.style(ui.Style { radius: 12.0, bg: .Some(palette.card), clip_children: true })
+    let divider = v.style(ui.Style { bg: .Some(palette.outline) })
+    let name_style = text_style(palette.ink, sizes.heading.size, ui.FACE_REGULAR, mut v)
+    let touch = touch_style(0.0, palette.ink.with_alpha(0.08), mut v)
+    let name = break_lines(product.name, sizes.heading.size, 400u16, std.num.max(width - 2.0 * CARD_SIDE - 24.0, 1.0), 1u16, glyphs)
+    let leaving = true
+    for i in place.first..place.end { if !cart.lines[i].leaving { leaving = false } }
+    let place_width = width_while_leaving(leaving, width, mut v)
+    v.row("place", ui.Box { w: .Fixed(place_width), h: .Fixed(place.height), justify: .End }) { mut v =>
+        v.col("card", ui.Box { w: .Fixed(width), h: .Fixed(place.height), style: surface }) { mut v =>
+            v.stack("title", ui.Box { h: .Fixed(title) }) { mut v =>
+                v.row("picture", ui.Box { h: .Fixed(title), align: .Center, justify: .SpaceBetween, pad: ui.Insets.xy(CARD_SIDE, 0.0) }) { mut v =>
+                    draw_lines(name, "name", sizes.heading.height, .Hug, name_style, mut v)
+                    draw_icon(.Forward, "arrow", 16.0, palette.ink.with_alpha(0.4), mut v)
+                }
+                v.decorative()
+                v.button_box("open", product.name, .Fill, .Fill, touch, send(.Visit { product: place.product }))
+            }
+            v.rect("divider", ui.Box { h: .Fixed(0.5), style: divider })
+            v.rect("space", ui.Box { h: .Fixed(CART_GAP - 0.5) })
+            for i in place.first..place.end {
+                let line = cart.lines[i]
+                let layout = place.lines[i - place.first]
+                v.col("${line.spec}", ui.Box { h: .Fixed(layout.height + CARD_SIDE) }) { mut v =>
+                    let line_width = width_while_leaving(line.leaving && !leaving, width, mut v)
+                    v.row("place", ui.Box { w: .Fixed(line_width), h: .Fixed(layout.height + CARD_SIDE), justify: .End }) { mut v =>
+                        draw_line(i, line, product, layout, width, photos, s, glyphs, send, mut v)
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn draw_cart_top<Msg>(cart: Cart, s: ProductScreen, send: |CartMsg| -> Msg, mut v: ui.View<Msg>) {
+    let palette = s.palette
+    let bar = v.style(ui.Style { bg: .Some(palette.card), pad: ui.Insets { left: 4.0, top: s.safe_area.top, right: 4.0 } })
+    let title = v.style(ui.Style { color: .Some(palette.ink), font: ui.Font.aligned(s.sizes.title.size, ui.FACE_BOLD, .Center) })
+    let action = text_style(palette.ink, s.sizes.heading.size, ui.FACE_REGULAR, mut v)
+    let touch = touch_style(24.0, palette.ink.with_alpha(0.08), mut v)
+    v.stack("top", ui.Box { h: .Fixed(cart_top_height(s)), style: bar }) { mut v =>
+        v.col("title-place", ui.Box { h: .Fill, justify: .Center }) { mut v => v.text_box("title", "Cart", .Fill, .Fixed(s.sizes.title.height), title) }
+        v.row("buttons", ui.Box { h: .Fill, align: .Center, justify: .SpaceBetween }) { mut v =>
+            v.stack("back", ui.Box { w: .Fixed(48.0), h: .Fixed(48.0) }) { mut v =>
+                v.row("picture", ui.Box { h: .Fixed(48.0), align: .Center, justify: .Center }) { mut v => draw_icon(.Back, "icon", 24.0, palette.ink, mut v) }
+                v.decorative()
+                v.button_box("button", "Back", .Fill, .Fill, touch, send(.Close))
+            }
+            if !cart.is_empty() {
+                let label = if cart.deleting { "Done" } else { "Edit" }
+                v.stack("mode", ui.Box { w: .Hug, h: .Fixed(48.0) }) { mut v =>
+                    v.row("face", ui.Box { w: .Hug, h: .Fixed(48.0), align: .Center, pad: ui.Insets.xy(12.0, 0.0) }) { mut v => v.text("text", label, action) }
+                    v.decorative()
+                    v.button_box("button", label, .Fill, .Fill, touch, send(.SwitchMode))
+                }
+            }
+        }
+    }
+}
+
+priv fn cart_top_height(s: ProductScreen) -> f32 { s.safe_area.top + std.num.max(CART_BAR_HEIGHT, s.sizes.title.height + 16.0) }
+
+priv fn checkout_height(s: ProductScreen) -> f32 { std.num.max(CHECKOUT_HEIGHT, s.sizes.heading.height + 8.0) }
+
+priv fn cart_bottom_height(s: ProductScreen) -> f32 { std.num.max(checkout_height(s), 40.0) + 2.0 * CART_PAD + s.safe_area.bottom }
+
+/// How much of the cart's lines can be seen at once.
+priv fn cart_room(s: ProductScreen) -> f32 { std.num.max(s.height - cart_top_height(s) - cart_bottom_height(s), 1.0) }
+
+/// The bar with the total, or with the button that deletes.
+priv fn draw_cart_bottom<Msg>(cart: Cart, products: [Product], s: ProductScreen, glyphs: GlyphWidths, send: |CartMsg| -> Msg, mut v: ui.View<Msg>) {
+    let palette = s.palette
+    let count = cart.selected_count()
+    let word = if cart.deleting { "Delete" } else { "Checkout" }
+    let label = if count == 0u64 { word } else { "${word}(${count})" }
+    let total = "${cart.total(products)}"
+    let body = s.sizes.heading
+    let height = checkout_height(s)
+    // Everything beside the texts: the mark, the gaps, the paddings, and room for inexact text widths.
+    let spaces = MARK_SIZE + 2.0 * CART_PAD + 4.0 * SMALL_GAP + 32.0 + 16.0
+    let price_texts = if cart.deleting { 0.0 } else { line_width("Total:", body.size, 400u16, glyphs) + line_width("¥.00", s.sizes.body.size, 400u16, glyphs) + line_width(total, s.sizes.price.size, 700u16, glyphs) }
+    let label_width = line_width(label, body.size, 500u16, glyphs)
+    let texts = line_width("Select All", body.size, 400u16, glyphs) + price_texts + std.num.max(label_width, MIN_CHECKOUT_WIDTH - 32.0)
+    let share = std.num.clamp((s.width - spaces) / texts, 0.1, 1.0)
+    let size = body.size * share
+    let strength = if count == 0u64 { 0.5 } else { 1.0 }
+    let color = if cart.deleting { price_color() } else { accent_color() }
+    let bar = v.style(ui.Style { bg: .Some(palette.card), shadow_blur: 8.0, shadow_alpha: 0.12 })
+    let plain = text_style(palette.ink, size, ui.FACE_REGULAR, mut v)
+    let button = v.style(ui.Style { radius: height / 2.0, bg: .Some(color.with_alpha(strength)), pad: ui.Insets.xy(16.0, 0.0) })
+    let button_text = text_style(ui.Color.from_rgb(0xFFFFFFu32, 1.0), size, ui.FACE_MEDIUM, mut v)
+    let touch = touch_style(height / 2.0, ui.Color.from_rgb(0u32, if count == 0u64 { 0.0 } else { 0.12 }), mut v)
+    let all = touch_style(8.0, palette.ink.with_alpha(0.08), mut v)
+    let spoken = spoken_style(mut v)
+    let selected = cart.all_selected()
+    v.col("bottom", ui.Box { h: .Fixed(cart_bottom_height(s)), pad: ui.Insets { left: CART_PAD, top: CART_PAD, right: CART_PAD }, style: bar }) { mut v =>
+        v.row("row", ui.Box { h: .Fixed(std.num.max(height, 40.0)), align: .Center, justify: .SpaceBetween }) { mut v =>
+            v.stack("all", ui.Box { w: .Hug, h: .Fixed(40.0) }) { mut v =>
+                v.row("face", ui.Box { w: .Hug, h: .Fixed(40.0), gap: SMALL_GAP, align: .Center }) { mut v =>
+                    draw_icon(if selected { .CheckedCircle } else { .Circle }, "icon", MARK_SIZE, if selected { accent_color() } else { palette.ink.with_alpha(0.6) }, mut v)
+                    v.text("text", "Select All", plain)
+                }
+                v.decorative()
+                v.button_box("button", "Select All", .Fill, .Fill, all, send(.SelectAll))
+                v.describe(if selected { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
+            }
+            v.row("end", ui.Box { w: .Hug, gap: SMALL_GAP, align: .Center }) { mut v =>
+                if !cart.deleting {
+                    v.stack("total", ui.Box { w: .Hug }) { mut v =>
+                        v.row("face", ui.Box { w: .Hug, gap: SMALL_GAP, align: .Center }) { mut v =>
+                            v.text("label", "Total:", plain)
+                            draw_price(total, s.sizes.price.size * share, s.sizes.body.size * share, mut v)
+                        }
+                        v.decorative()
+                        v.text_box("spoken", "Total: ¥${total}.00", .Fill, .Fill, spoken)
+                    }
+                }
+                v.stack("action", ui.Box { w: .Hug, h: .Fixed(height) }) { mut v =>
+                    v.row("face", ui.Box { w: .Hug, min_w: MIN_CHECKOUT_WIDTH, h: .Fixed(height), align: .Center, justify: .Center, style: button }) { mut v => v.text("text", label, button_text) }
+                    v.decorative()
+                    v.button_box("button", label, .Fill, .Fill, touch, send(if cart.deleting { .Delete } else { .Checkout }))
+                    v.describe(if count == 0u64 { ui.DISABLED } else { 0u8 }, "")
+                }
+            }
+        }
+    }
+}
+
+priv fn draw_empty_cart<Msg>(s: ProductScreen, mut v: ui.View<Msg>) {
+    let title = text_style(s.palette.ink, s.sizes.large_price.size, ui.FACE_REGULAR, mut v)
+    let hint = text_style(s.palette.ink.with_alpha(0.6), s.sizes.heading.size, ui.FACE_REGULAR, mut v)
+    v.col("empty", ui.Box { h: .Fill, gap: SMALL_GAP, align: .Center, justify: .Center, pad: ui.Insets { bottom: s.safe_area.bottom } }) { mut v =>
+        draw_icon(.Cart, "icon", 120.0, s.palette.ink.with_alpha(0.2), mut v)
+        v.rect("space", ui.Box { h: .Fixed(16.0) })
+        v.text("title", "Cart is Empty", title)
+        v.text("hint", "Add some products", hint)
+    }
+}
+
+/// Declares the whole screen, of whose lines only those near the scroll position [offset] are drawn.
+pub fn draw_cart_screen<Msg>(cart: Cart, products: [Product], offset: f32, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, send: |CartMsg| -> Msg, mut v: ui.View<Msg>) {
+    let page = v.style(ui.Style { bg: .Some(s.palette.page) })
+    v.col("cart", ui.Box { h: .Fill, style: page }) { mut v =>
+        draw_cart_top(cart, s, send, mut v)
+        if cart.is_empty() { draw_empty_cart(s, mut v); return }
+        v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
+            let cards = lay_out_cart(cart, products, s.width, s.sizes, glyphs)
+            let (first, end) = cards_in_view(cards.view_of(), offset, cart_room(s))
+            let above = if first < cards.len() { cards[first].top } else { 0.0 }
+            v.rect("above", ui.Box { h: .Fixed(above) })
+            for i in first..end {
+                v.row("${cards[i].product}", ui.Box { h: .Fixed(cards[i].height + CART_GAP), pad: ui.Insets.xy(CART_PAD, 0.0) }) { mut v =>
+                    draw_cart_card(cards[i], cart, products[cards[i].product], photos, s, glyphs, send, mut v)
+                }
+            }
+            let last = cards[cards.len() - 1u64]
+            let shown = if end > 0u64 { cards[end - 1u64].top + cards[end - 1u64].height + CART_GAP } else { 0.0 }
+            v.rect("below", ui.Box { h: .Fixed(std.num.max(last.top + last.height + CART_GAP - shown, 0.0)) })
+        }
+        draw_cart_bottom(cart, products, s, glyphs, send, mut v)
+    }
+}

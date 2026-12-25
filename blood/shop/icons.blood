@@ -1,7 +1,7 @@
 /// Icons drawn as strokes, each in a square of any size.
 namespace shop
 
-pub enum Icon { Back, Forward, Share, Box, Cart, Headset, Plus, Minus, List, Tiles }
+pub enum Icon { Back, Forward, Share, Box, Cart, Headset, Plus, Minus, List, Tiles, Circle, CheckedCircle }
 
 /// Straight lines on a 24 by 24 grid, as x and y of both ends.
 priv fn icon_lines(icon: Icon) -> Vec<[f32; 4]> {
@@ -29,6 +29,8 @@ priv fn icon_lines(icon: Icon) -> Vec<[f32; 4]> {
             [4.0, 14.0, 10.0, 14.0], [10.0, 14.0, 10.0, 20.0], [10.0, 20.0, 4.0, 20.0], [4.0, 20.0, 4.0, 14.0]
             [14.0, 14.0, 20.0, 14.0], [20.0, 14.0, 20.0, 20.0], [20.0, 20.0, 14.0, 20.0], [14.0, 20.0, 14.0, 14.0]
         ]
+        .Circle => []
+        .CheckedCircle => [[7.5, 12.5, 10.5, 15.5], [10.5, 15.5, 16.5, 9.0]]
         .Headset => [[4.0, 12.0, 4.0, 17.0], [20.0, 12.0, 20.0, 17.0], [4.0, 17.0, 7.0, 17.0], [7.0, 17.0, 7.0, 12.5], [7.0, 12.5, 4.0, 12.5], [20.0, 17.0, 17.0, 17.0], [17.0, 17.0, 17.0, 12.5], [17.0, 12.5, 20.0, 12.5]]
     }
 }
@@ -39,6 +41,7 @@ priv fn icon_arcs(icon: Icon) -> Vec<[f32; 5]> {
         .Share => [[12.0, 6.0, 3.0, 0.0, 1.0], [6.0, 18.0, 3.0, 0.0, 1.0], [18.0, 18.0, 3.0, 0.0, 1.0]]
         .Cart => [[9.0, 20.5, 1.2, 0.0, 1.0], [18.0, 20.5, 1.2, 0.0, 1.0]]
         .Headset => [[12.0, 12.0, 8.0, 0.5, 1.0]]
+        .Circle | .CheckedCircle => [[12.0, 12.0, 9.5, 0.0, 1.0]]
         _ => []
     }
 }

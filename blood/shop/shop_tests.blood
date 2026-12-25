@@ -150,7 +150,7 @@ test "the open product and its scroll position are saved, also with the feed at 
 
 test "a saved product outside the catalog is refused" {
     let app = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
-    let state: [u8; 24] = [1, 0, 0, 0, 0, 0, 0, 0, 255, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0]
+    let state: [u8; 32] = [1, 0, 0, 0, 0, 0, 0, 0, 255, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
     assert !app.restore(state)
     assert !app.product_shown
 }

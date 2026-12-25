@@ -9,6 +9,9 @@ pub enum Msg {
     DragPhotos { event: ui.DragEvent }
     /// Something in the sheet that chooses a version of the open product.
     Picker { msg: PickerMsg }
+    Cart { msg: CartMsg }
+    /// The message with this number has been seen long enough.
+    HideToast { number: u64 }
 }
 
 pub struct Shop {
@@ -22,6 +25,13 @@ pub struct Shop {
     /// The product opened last. It stays after closing, because it is still seen sliding away.
     pub product: Option<OpenProduct>
     pub product_shown: bool
+    pub cart: Cart
+    /// The cart lies over the product it was opened from.
+    pub cart_shown: bool
+    cart_offset: f32
+    /// Where to scroll the cart before it is first drawn.
+    cart_start: Option<f32>
+    toast: Toast
     height: f32
     /// The time of the event a host is passing on, for the speed of a finger.
     pub now_ns: u64
@@ -34,7 +44,7 @@ pub struct Shop {
 
 pub fn Shop.new(move catalog: Catalog, move glyphs: GlyphWidths) -> Shop {
     let photos = PhotoStore.new(catalog.photo_count)
-    Shop { safe_area: ui.Insets.all(0.0), text_sizes: TextSizes {}, palette: Palette.light(), glyphs: move glyphs, feed: Feed.new(move catalog), photos: move photos, product: .None, product_shown: false, height: 0.0, now_ns: 0u64, start_offset: .None, restored: .None, glyphs_changed: false }
+    Shop { safe_area: ui.Insets.all(0.0), text_sizes: TextSizes {}, palette: Palette.light(), glyphs: move glyphs, feed: Feed.new(move catalog), photos: move photos, product: .None, product_shown: false, cart: Cart {}, cart_shown: false, cart_offset: 0.0, cart_start: .None, toast: Toast {}, height: 0.0, now_ns: 0u64, start_offset: .None, restored: .None, glyphs_changed: false }
 }
 
 /// Uses the widths of the font that is really drawn, from the next `Shop.show` on.
@@ -46,9 +56,30 @@ pub fn Shop.use_glyphs(mut s: Shop, move glyphs: GlyphWidths) {
 /// The feed's scroll view, which a host asks for its scroll position.
 pub fn feed_scroll() -> ui.Id { ui.key("window").child("screen").child("feed-slot").child("feed-page").child("feed") }
 
-/// The scroll view of the product screen, while there is one.
+/// The scroll view of the cart, while it is up and has something to scroll.
+pub fn Shop.cart_scroll(s: Shop) -> Option<ui.Id> {
+    if !s.cart_shown || s.cart.is_empty() { return .None }
+    .Some(ui.key("window").child("screen").child("cart-slot").child("cart-page").child("cart").child("scroll"))
+}
+
+/// Takes the scroll position of the cart. Returns whether that changes the picture.
+pub fn Shop.cart_scrolled(mut s: Shop, offset: f32) -> bool {
+    if s.feed.width <= 0.0 { return false }
+    let screen = product_screen(s, s.feed.width, 1.0)
+    let cards = lay_out_cart(s.cart, s.feed.catalog.products.view_of(), s.feed.width, s.text_sizes, s.glyphs)
+    let before = cards_in_view(cards.view_of(), s.cart_offset, cart_room(screen))
+    s.cart_offset = offset
+    cards_in_view(cards.view_of(), offset, cart_room(screen)) != before
+}
+
+/// Where to scroll the cart, once for each opening and not before the window has a size.
+pub fn Shop.take_cart_start(mut s: Shop) -> Option<f32> {
+    if s.feed.width <= 0.0 { .None } else { std.mem.replace(mut s.cart_start, .None) }
+}
+
+/// The scroll view of the product screen, while it is in front.
 pub fn Shop.product_scroll(s: Shop) -> Option<ui.Id> {
-    if !s.product_shown { return .None }
+    if !s.product_shown || s.cart_shown { return .None }
     .Some(ui.key("window").child("screen").child("product-slot").child("product-page").child("product").child("scroll"))
 }
 
@@ -56,6 +87,32 @@ pub fn Shop.open_product(mut s: Shop, index: u64) {
     s.product = .Some(OpenProduct { index, product: s.feed.catalog.products[index].clone(), offset: 0.0 })
     s.start_offset = .Some(0.0)
     s.product_shown = true
+}
+
+priv fn Shop.open_cart(mut s: Shop) {
+    s.cart_shown = true
+    s.cart_offset = 0.0
+    s.cart_start = .Some(0.0)
+}
+
+priv fn Shop.tell(mut s: Shop, kind: ToastKind, move text: str, mut cmds: ui.Cmds<Msg>) {
+    let number = s.toast.show(kind, move text)
+    cmds.after(toast_time(), Msg.HideToast { number })
+}
+
+/// Puts the chosen version of the open product into the cart, as many of it as are in stock.
+priv fn Shop.add_to_cart(mut s: Shop, mut cmds: ui.Cmds<Msg>) {
+    let .Some(open) = s.product else { return }
+    let .Some(chosen) = open.picker.chosen else { return }
+    let wanted = open.picker.quantity
+    let added = s.cart.add(open.index, chosen, wanted, open.product.specs[chosen].stock)
+    if added == wanted {
+        s.tell(.Success, "Added to cart successfully", mut cmds)
+    } else if added > 0u64 {
+        s.tell(.Notice, "Only ${added} more in stock, now in your cart", mut cmds)
+    } else {
+        s.tell(.Notice, "All we have in stock is in your cart", mut cmds)
+    }
 }
 
 pub fn Shop.show_photo(mut s: Shop, page: u64) {
@@ -113,6 +170,7 @@ pub fn Shop.take_start_offset(mut s: Shop) -> Option<f32> {
 pub fn Shop.wanted_photos(s: Shop, limit: u64) -> Vec<Photo> {
     let .Some(open) = s.product else { return s.feed.wanted_photos(limit) }
     if !s.product_shown { return s.feed.wanted_photos(limit) }
+    if s.cart_shown { return s.wanted_cart_photos(limit) }
     let shown = open.product.photos()
     let wanted: Vec<Photo> = [shown[open.gallery.page]]
     let bytes = wanted[0].bytes()
@@ -126,10 +184,28 @@ pub fn Shop.wanted_photos(s: Shop, limit: u64) -> Vec<Photo> {
     wanted
 }
 
+priv fn Shop.wanted_cart_photos(s: Shop, limit: u64) -> Vec<Photo> {
+    let products = s.feed.catalog.products.view_of()
+    let cards = lay_out_cart(s.cart, products, s.feed.width, s.text_sizes, s.glyphs)
+    let wanted: Vec<Photo> = []
+    let bytes: u64 = 0u64
+    for photo in cart_photos(s.cart, products, cards.view_of(), s.cart_offset, cart_room(product_screen(s, s.feed.width, 1.0))) {
+        if holds(wanted.view_of(), photo.number) || bytes + photo.bytes() > limit { continue }
+        wanted.push(photo)
+        bytes += photo.bytes()
+    }
+    wanted
+}
+
 /// One place takes a number and a fraction. The feed's place comes first, then the open product's.
 priv const PLACE_BYTES: u64 = 8u64
-/// After the product's place come the number of the photo it shows and the choice of a version.
-priv const PRODUCT_BYTES: u64 = PLACE_BYTES + 8u64
+/// After the product's place come the number of the photo it shows, the choice of a version, and the
+/// place in the cart over it.
+priv const PRODUCT_BYTES: u64 = 2u64 * PLACE_BYTES + 8u64
+/// How the cart is shown, in the number of its place.
+priv const CART_CLOSED: u32 = 0u32
+priv const CART_BUYING: u32 = 1u32
+priv const CART_DELETING: u32 = 2u32
 priv const AT_THE_TOP: u32 = 0xFFFFFFFFu32
 
 priv fn push_word(mut bytes: Vec<u8>, word: u32) {
@@ -143,7 +219,8 @@ priv fn push_place(mut bytes: Vec<u8>, number: u32, fraction: f32) {
 
 /// Where the reader is in the feed, for `Shop.restore`. It names the card and not the offset, because
 /// a rotation or a new text size gives every card another place. An open product comes with its
-/// scroll position, the photo it shows and the choice of a version. Empty at the top of the feed with nothing open.
+/// scroll position, the photo it shows, the choice of a version and the state of the cart screen. The cart
+/// itself is not part of it. Empty at the top of the feed with nothing open.
 pub fn Shop.saved_state(s: Shop, offset: f32) -> Vec<u8> {
     let anchor = if s.restored is .Some(_) { s.restored } else { s.feed.anchor_at(offset) }
     let bytes: Vec<u8> = []
@@ -155,6 +232,8 @@ pub fn Shop.saved_state(s: Shop, offset: f32) -> Vec<u8> {
         push_place(mut bytes, open.index.to_u32(), s.start_offset ?? open.offset)
         push_word(mut bytes, open.gallery.page.to_u32())
         push_word(mut bytes, open.picker.packed())
+        let cart = if !s.cart_shown { CART_CLOSED } else if s.cart.deleting { CART_DELETING } else { CART_BUYING }
+        push_place(mut bytes, cart, if s.cart_shown { s.cart_start ?? s.cart_offset } else { 0.0 })
     }
     bytes
 }
@@ -175,13 +254,29 @@ pub fn Shop.restore(mut s: Shop, state: [u8]) -> bool {
         if page > s.feed.catalog.products[product].other_photos.len() { return false }
         let word = std.bytes.load_u32_le(state, 2u64 * PLACE_BYTES + 4u64)
         let .Some(picker) = SpecPicker.unpacked(word, s.feed.catalog.products[product].specs.view_of()) else { return false }
+        let cart = std.bytes.load_u32_le(state, 3u64 * PLACE_BYTES)
+        let cart_offset = f32.from_bits(std.bytes.load_u32_le(state, 3u64 * PLACE_BYTES + 4u64))
+        if cart > CART_DELETING || !(cart_offset >= 0.0 && std.f32.is_finite(cart_offset)) { return false }
         s.open_product(product)
+        if cart != CART_CLOSED {
+            s.open_cart()
+            s.cart.deleting = cart == CART_DELETING
+            s.cart_start = .Some(cart_offset)
+        }
         s.show_photo(page)
         s.set_picker(picker)
         s.start_offset = .Some(offset)
     }
     if number != AT_THE_TOP { s.restored = .Some(FeedAnchor { index, hidden }) }
     true
+}
+
+/// Takes the cart a host has kept from an earlier run. Returns how many lines the shop no longer
+/// sells, or none when [bytes] are not a cart.
+pub fn Shop.restore_cart(mut s: Shop, bytes: [u8]) -> Option<u64> {
+    let .Some(restored) = Cart.restored(bytes, s.feed.catalog.products.view_of()) else { return .None }
+    s.cart = Cart { deleting: s.cart.deleting, ..move restored.cart }
+    .Some(restored.dropped)
 }
 
 /// What a host has to do after `Shop.show`.
@@ -212,6 +307,9 @@ pub fn Shop.show(mut s: Shop, size: ui.Size, offset: f32) -> Shown {
     Shown { redraw: true, scroll_by: kept - offset }
 }
 
+/// What every button says that would lead to an order.
+priv const NO_ORDERS: str = "This demo does not take orders"
+
 priv fn product_screen(s: Shop, width: f32, entered: f32) -> ProductScreen {
     ProductScreen {
         width, height: s.height, safe_area: s.safe_area, sizes: s.text_sizes, palette: s.palette, entered
@@ -229,7 +327,12 @@ impl ui.App<Msg> for Shop {
             pad: ui.Insets { left: s.safe_area.left, right: s.safe_area.right }
         })
         let feed_page = v.style(ui.Style { pad: ui.Insets { top: s.safe_area.top } })
-        if s.product_shown { v.key(.Escape, ui.Mods {}, Msg.Close) }
+        let cart_slid = v.spring("cart-slide", if s.cart_shown { 1.0 } else { 0.0 }, ui.motion.SETTLE)
+        if s.cart_shown {
+            v.key(.Escape, ui.Mods {}, Msg.Cart { msg: .Close })
+        } else if s.product_shown {
+            v.key(.Escape, ui.Mods {}, Msg.Close)
+        }
         v.stack("window", ui.Box { h: .Fill }) { mut v =>
             v.stack("screen", ui.Box { h: .Fill, style: screen }) { mut v =>
                 if slid < 1.0 {
@@ -241,20 +344,29 @@ impl ui.App<Msg> for Shop {
                         }
                     }
                 }
-                if (slid > 0.0 || s.product_shown) && s.product is .Some(open) {
+                if (slid > 0.0 || s.product_shown) && cart_slid < 1.0 && s.product is .Some(open) {
                     // It starts at zero, since the first draw of a visit still has the page off the screen.
                     let entered = v.spring("entered", if slid > 0.0 { 1.0 } else { 0.0 }, ui.motion.DRIFT)
-                    v.row("product-slot", ui.Box { h: .Fill, pad: ui.Insets { left: width * (1.0 - slid) } }) { mut v =>
+                    let side: ui.Justify = if cart_slid > 0.0 { .End } else { .Start }
+                    v.row("product-slot", ui.Box { w: .Fixed(width * (1.0 - cart_slid)), h: .Fill, justify: side, pad: ui.Insets { left: width * (1.0 - slid) } }) { mut v =>
                         v.col("product-page", ui.Box { w: .Fixed(width), h: .Fill }) { mut v =>
-                            draw_product_screen(open, s.photos, product_screen(s, width, entered), s.glyphs, Msg.Close, { event => Msg.DragPhotos { event } }, { => Msg.Picker { msg: .Open } }, mut v)
+                            draw_product_screen(open, s.photos, product_screen(s, width, entered), s.glyphs, Msg.Close, { event => Msg.DragPhotos { event } }, { => Msg.Picker { msg: .Open } }, Msg.Cart { msg: .Open }, mut v)
+                        }
+                    }
+                }
+                if cart_slid > 0.0 || s.cart_shown {
+                    v.row("cart-slot", ui.Box { h: .Fill, pad: ui.Insets { left: width * (1.0 - cart_slid) } }) { mut v =>
+                        v.col("cart-page", ui.Box { w: .Fixed(width), h: .Fill }) { mut v =>
+                            draw_cart_screen(s.cart, s.feed.catalog.products.view_of(), s.cart_start ?? s.cart_offset, s.photos, product_screen(s, width, 1.0), s.glyphs, { msg => Msg.Cart { msg } }, mut v)
                         }
                     }
                 }
             }
-            if s.product_shown && s.product is .Some(open) {
+            if s.product_shown && !s.cart_shown && s.product is .Some(open) {
                 // Beside the page and not on it, so that its shade also reaches the edges the page keeps free.
                 draw_spec_picker(open.product, open.picker, s.photos, product_screen(s, width, 1.0), s.glyphs, { msg => Msg.Picker { msg } }, mut v)
             }
+            draw_toast(s.toast, product_screen(s, width, 1.0), s.glyphs, mut v)
         }
     }
 
@@ -269,7 +381,24 @@ impl ui.App<Msg> for Shop {
                 let picker = open.picker
                 picker.on(msg, open.product.specs.view_of(), s.now_ns)
                 s.set_picker(picker)
+                match msg {
+                    .AddToCart => s.add_to_cart(mut cmds)
+                    .BuyNow => s.tell(.Notice, NO_ORDERS.clone(), mut cmds)
+                    _ => {}
+                }
             }
+            .Cart { msg } => {
+                s.cart.on(msg, s.feed.catalog.products.view_of())
+                match msg {
+                    .Open => s.open_cart()
+                    .Close => s.cart_shown = false
+                    .Visit { product } => { s.open_product(product); s.cart_shown = false }
+                    .Delete => cmds.after(std.time.millis(LEAVING_MILLIS), Msg.Cart { msg: .Deleted })
+                    .Checkout => s.tell(.Notice, NO_ORDERS.clone(), mut cmds)
+                    _ => {}
+                }
+            }
+            .HideToast { number } => s.toast.hide(number)
         }
     }
 }
