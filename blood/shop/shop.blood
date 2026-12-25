@@ -55,9 +55,25 @@ pub fn Shop.open_product(mut s: Shop, index: u64) {
     s.product_shown = true
 }
 
-priv fn Shop.show_photo(mut s: Shop, page: u64) {
+pub fn Shop.show_photo(mut s: Shop, page: u64) {
     let .Some(open) = std.mem.replace(mut s.product, .None) else { return }
     s.product = .Some(OpenProduct { gallery: Gallery { page }, ..open })
+}
+
+/// The item a screen reader finds where the photos are, while there are several to choose from.
+pub fn Shop.gallery_item(s: Shop) -> Option<ui.Id> {
+    let .Some(scroll) = s.product_scroll() else { return .None }
+    let .Some(open) = s.product else { return .None }
+    if open.product.other_photos.is_empty() { return .None }
+    .Some(scroll.child("gallery").child(GALLERY_ITEM))
+}
+
+/// The photo after the shown one, or before it.
+pub fn Shop.photo_beside(s: Shop, forward: bool) -> Option<u64> {
+    let .Some(open) = s.product else { return .None }
+    let page = open.gallery.page
+    if forward { return if page < open.product.other_photos.len() { .Some(page + 1u64) } else { .None } }
+    if page > 0u64 { .Some(page - 1u64) } else { .None }
 }
 
 priv fn Shop.drag_photos(mut s: Shop, event: ui.DragEvent) {

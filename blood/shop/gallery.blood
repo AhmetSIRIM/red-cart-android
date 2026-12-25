@@ -10,6 +10,9 @@ priv const NS_PER_SECOND: f32 = 1.0e9
 /// How much the latest movement counts in the speed. Less than one, since single movements are uneven.
 priv const LATEST_SHARE: f32 = 0.6
 
+/// The item a screen reader finds where the photos are.
+priv const GALLERY_ITEM: str = "spoken"
+
 priv const MARK_WIDTH: f32 = 16.0
 priv const MARK_HEIGHT: f32 = 3.0
 priv const MARK_BOTTOM: f32 = 10.0
@@ -93,6 +96,7 @@ priv fn draw_gallery<Msg>(open: OpenProduct, photos: PhotoStore, width: f32, dra
     let gone = std.num.clamp(place - first, 0.0, 1.0) * width
     let left = first.to_u64()
     let size = ui.Size { w: width, h: width }
+    let spoken = spoken_style(mut v)
     v.stack("gallery", ui.Box { w: .Fixed(size.w), h: .Fixed(size.h) }) { mut v =>
         // Each of the two photos in sight hangs out of its slot, on the outer side.
         v.row("photos", ui.Box { w: .Fixed(size.w), h: .Fixed(size.h) }) { mut v =>
@@ -106,8 +110,13 @@ priv fn draw_gallery<Msg>(open: OpenProduct, photos: PhotoStore, width: f32, dra
                 }
             }
         }
-        if shown.len() > 1u64 { draw_marks(current, shown.len(), mut v) }
+        v.decorative()
+        if shown.len() > 1u64 {
+            draw_marks(current, shown.len(), mut v)
+            v.decorative()
+            v.text_box(GALLERY_ITEM, "Product photos", .Fill, .Fill, spoken)
+            v.describe(0u8, "${gallery.page + 1u64} of ${shown.len()}")
+        }
     }
-    v.decorative()
     if shown.len() > 1u64 { v.on_drag({ ev => .Some(drag(ev)) }) }
 }
