@@ -5,7 +5,16 @@ pub struct Product {
     pub summary: str
     pub price: u64
     pub sold: u64
+    /// The photo on the card, and the first one on the product's own screen.
     pub photo: Photo
+    pub other_photos: Vec<Photo> = []
+}
+
+/// All photos of the product, the one on its card first.
+pub fn Product.photos(p: Product) -> Vec<Photo> {
+    let photos: Vec<Photo> = [p.photo]
+    for photo in p.other_photos { photos.push(photo) }
+    photos
 }
 
 @derive(Copy, Eq, Show)

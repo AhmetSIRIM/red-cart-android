@@ -13,6 +13,8 @@ priv fn stub_product(index: u64) -> Product {
         price: 1290u64 + index
         sold: index
         photo: stub_photo(index % STUB_PHOTOS)
+        // Every third product has three photos, the others one.
+        other_photos: if index % 3u64 == 0u64 { [stub_photo((index + 1u64) % STUB_PHOTOS), stub_photo((index + 2u64) % STUB_PHOTOS)] } else { [] }
     }
 }
 

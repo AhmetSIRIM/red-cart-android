@@ -16,6 +16,17 @@ priv const SUMMARIES: [str; 5] = [
     "Keeps its shape after every wash and dries overnight, so it is ready again in the morning"
 ]
 
+priv fn extra_photos(item: u64) -> Vec<shop.Photo> {
+    let photos: Vec<shop.Photo> = []
+    for i: u64 in 0..EXTRA_PHOTOS.len() {
+        let extra = EXTRA_PHOTOS[i]
+        if extra.item == item {
+            photos.push(shop.Photo { number: PHOTO_ITEMS.len() + i, width: PHOTO_WIDTH, height: PHOTO_WIDTH, color: extra.color })
+        }
+    }
+    photos
+}
+
 /// The product at [index]: always the same one, so two runs of the app show the same list.
 /// Every photographed item comes back after a full round, each time as another variant at another price.
 priv fn product_at(index: u64) -> shop.Product {
@@ -28,9 +39,10 @@ priv fn product_at(index: u64) -> shop.Product {
         price: item.price + round * 10u64
         sold: index * 104729u64 % 9973u64
         photo: shop.Photo { number, width: PHOTO_WIDTH, height: item.height, color: item.color }
+        other_photos: extra_photos(number)
     }
 }
 
 pub fn catalog() -> shop.Catalog {
-    shop.Catalog { products: [product_at(i) for i in 0..CATALOG_SIZE], photo_count: PHOTO_ITEMS.len() }
+    shop.Catalog { products: [product_at(i) for i in 0..CATALOG_SIZE], photo_count: PHOTO_ITEMS.len() + EXTRA_PHOTOS.len() }
 }

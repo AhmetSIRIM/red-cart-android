@@ -2,7 +2,8 @@
 
 All photos in `app/src/main/assets/dummy-data/product-photos` are in the public domain under
 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). They were cropped, made smaller and
-compressed again. Names and prices in the app are invented.
+compressed again. The photos from 100 on show an object of an earlier photo from another side; the museum
+offers them on the same page. Names and prices in the app are invented.
 
 | File | Original | Author or collection |
 |---|---|---|
@@ -106,3 +107,43 @@ compressed again. Names and prices in the app are invented.
 | 97 | [Ring](https://clevelandart.org/art/1944.68) | The Cleveland Museum of Art |
 | 98 | [Diviner's Bag (Apo Ifa)](https://clevelandart.org/art/1993.234) | The Cleveland Museum of Art |
 | 99 | [Woman's Bridal Dress, Tabard](https://clevelandart.org/art/2005.135.3) | The Cleveland Museum of Art |
+| 100 | [Jug with Pewter Lid](https://clevelandart.org/art/1974.42) | The Cleveland Museum of Art |
+| 101 | [Jug with Pewter Lid](https://clevelandart.org/art/1974.42) | The Cleveland Museum of Art |
+| 102 | [Teapot with Chrysanthemums](https://clevelandart.org/art/2022.166) | The Cleveland Museum of Art |
+| 103 | [Teapot with Chrysanthemums](https://clevelandart.org/art/2022.166) | The Cleveland Museum of Art |
+| 104 | [Knitted Hunting Jacket](https://clevelandart.org/art/1931.62) | The Cleveland Museum of Art |
+| 105 | [Knitted Hunting Jacket](https://clevelandart.org/art/1931.62) | The Cleveland Museum of Art |
+| 106 | [Carved Lacquer Scroll Box](https://clevelandart.org/art/1969.32) | The Cleveland Museum of Art |
+| 107 | [Carved Lacquer Scroll Box](https://clevelandart.org/art/1969.32) | The Cleveland Museum of Art |
+| 108 | [Desk Chair with Swivel Mechanism](https://clevelandart.org/art/1964.298) | The Cleveland Museum of Art |
+| 109 | [Desk Chair with Swivel Mechanism](https://clevelandart.org/art/1964.298) | The Cleveland Museum of Art |
+| 110 | [Side Table](https://clevelandart.org/art/1964.229) | The Cleveland Museum of Art |
+| 111 | [Side Table](https://clevelandart.org/art/1964.229) | The Cleveland Museum of Art |
+| 112 | [Covered Sugar Bowl (Pot à sucre)](https://clevelandart.org/art/1944.225) | The Cleveland Museum of Art |
+| 113 | [Covered Sugar Bowl (Pot à sucre)](https://clevelandart.org/art/1944.225) | The Cleveland Museum of Art |
+| 114 | ["Pony" Wisteria Lamp](https://clevelandart.org/art/2018.261) | The Cleveland Museum of Art |
+| 115 | ["Pony" Wisteria Lamp](https://clevelandart.org/art/2018.261) | The Cleveland Museum of Art |
+| 116 | [Side Chair](https://clevelandart.org/art/1982.4) | The Cleveland Museum of Art |
+| 117 | [Side Chair](https://clevelandart.org/art/1982.4) | The Cleveland Museum of Art |
+| 118 | [Storage Bag](https://clevelandart.org/art/1937.850) | The Cleveland Museum of Art |
+| 119 | [Storage Bag](https://clevelandart.org/art/1937.850) | The Cleveland Museum of Art |
+| 120 | [Jug](https://clevelandart.org/art/1974.43) | The Cleveland Museum of Art |
+| 121 | [Jug](https://clevelandart.org/art/1974.43) | The Cleveland Museum of Art |
+| 122 | [Clock](https://clevelandart.org/art/1951.550) | The Cleveland Museum of Art |
+| 123 | [Clock](https://clevelandart.org/art/1951.550) | The Cleveland Museum of Art |
+| 124 | [Teapot with Bamboo](https://clevelandart.org/art/2022.203) | The Cleveland Museum of Art |
+| 125 | [Teapot with Bamboo](https://clevelandart.org/art/2022.203) | The Cleveland Museum of Art |
+| 126 | [Jar-shaped Basket](https://clevelandart.org/art/1917.466) | The Cleveland Museum of Art |
+| 127 | [Jar-shaped Basket](https://clevelandart.org/art/1917.466) | The Cleveland Museum of Art |
+| 128 | [Box](https://clevelandart.org/art/1916.638) | The Cleveland Museum of Art |
+| 129 | [Box](https://clevelandart.org/art/1916.638) | The Cleveland Museum of Art |
+| 130 | [Spider and Web Table Lamp](https://clevelandart.org/art/2018.277) | The Cleveland Museum of Art |
+| 131 | [Spider and Web Table Lamp](https://clevelandart.org/art/2018.277) | The Cleveland Museum of Art |
+| 132 | [Chair](https://clevelandart.org/art/1982.5) | The Cleveland Museum of Art |
+| 133 | [Chair](https://clevelandart.org/art/1982.5) | The Cleveland Museum of Art |
+| 134 | [Punch Bowl](https://clevelandart.org/art/1938.331) | The Cleveland Museum of Art |
+| 135 | [Punch Bowl](https://clevelandart.org/art/1938.331) | The Cleveland Museum of Art |
+| 136 | [Jug](https://clevelandart.org/art/1977.76) | The Cleveland Museum of Art |
+| 137 | [Jug](https://clevelandart.org/art/1977.76) | The Cleveland Museum of Art |
+| 138 | [Ladies Writing Desk](https://clevelandart.org/art/1942.40) | The Cleveland Museum of Art |
+| 139 | [Ladies Writing Desk](https://clevelandart.org/art/1942.40) | The Cleveland Museum of Art |
