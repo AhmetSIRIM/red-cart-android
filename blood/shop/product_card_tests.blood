@@ -1,43 +1,48 @@
 namespace shop
 
-priv fn screen_labels(scene: ui.Scene<Msg>) -> Vec<str> {
-    let nodes: Vec<ui.engine.A11yNode> = []
-    let removed: Vec<u64> = []
-    let bytes: Vec<u8> = []
-    let _ = scene.a11y.pack_full(mut nodes, mut removed, mut bytes)
-    let labels: Vec<str> = []
-    for node in nodes {
-        let from = node.label_at.to_u64()
-        labels.push(std.text.from_utf8_slice(bytes.view_of()[from..from + node.label_len.to_u64()]) ?? "")
+priv fn sample(summary: str) -> Product {
+    Product { name: "Trail Mug", summary: summary.clone(), price: 4999u64, sold: 240u64, photo: 0u64 }
+}
+
+priv fn laid_out(summary: str, sizes: TextSizes) -> CardLayout {
+    lay_out_card(sample(summary), 180.0, sizes, GlyphWidths.uniform(0.5))
+}
+
+test "a long summary is cut to two lines and ends in an ellipsis" {
+    let card = laid_out("Made to last for years, with parts you can replace at home without any tools", TextSizes {})
+    assert card.summary.len() == 2u64
+    assert card.summary[1].ends_with("…")
+}
+
+test "a short summary is shown as it is" {
+    let card = laid_out("Now in three sizes", TextSizes {})
+    assert card.summary == ["Now in three sizes"]
+}
+
+test "a card without a summary leaves no room for one" {
+    let without = laid_out("", TextSizes {})
+    let with = laid_out("Now in three sizes", TextSizes {})
+    assert with.height - without.height == TextSizes {}.small.height
+}
+
+test "larger text makes the card taller" {
+    let normal = TextSizes {}
+    let large = TextSizes { name: normal.name.resized(28.0), price: normal.price.resized(36.0), ..normal }
+    assert laid_out("Now in three sizes", large).height > laid_out("Now in three sizes", normal).height
+}
+
+test "the sold count moves to more lines when the price leaves too little room" {
+    let normal = TextSizes {}
+    let large = TextSizes { price: normal.price.resized(36.0), small: normal.small.resized(22.0), ..normal }
+    assert laid_out("", large).sold.len() > laid_out("", normal).sold.len()
+}
+
+test "a photo keeps its proportions on a narrow card, where it is cut at the sides" {
+    for photo: u64 in 0..PHOTO_ITEMS.len() {
+        let product = Product { name: "Trail Mug", summary: "", price: 9u64, sold: 0u64, photo }
+        let card = lay_out_card(product, 142.0, TextSizes {}, GlyphWidths.uniform(0.5))
+        let ratio = PHOTO_ITEMS[photo].height.to_f32() / PHOTO_WIDTH.to_f32()
+        assert std.f32.abs(card.photo_height / card.photo_width - ratio) < 0.001f32
+        assert card.photo_width >= 126.0 - 0.01f32
     }
-    labels
-}
-
-test "the first screen shows the product's name, maker and price" {
-    let scene = ui.Scene.open<Msg>(64u64, 400.0, 800.0)
-    let window = ui.Window.headless(ui.tokens.Theme.Light)
-    let _ = scene.step(Shop {}, mut window, ui.OutlineText {})
-    let labels = screen_labels(scene)
-    for expected in ["Trail Mug", "Red Cart Goods", "$18.00"] {
-        assert labels.contains(expected)
-    }
-}
-
-priv fn title_height(app: Shop) -> f32 {
-    let scene = ui.Scene.open<Msg>(64u64, 400.0, 800.0)
-    let window = ui.Window.headless(ui.tokens.Theme.Light)
-    let _ = scene.step(app, mut window, ui.OutlineText {})
-    let nodes: Vec<ui.engine.A11yNode> = []
-    let removed: Vec<u64> = []
-    let bytes: Vec<u8> = []
-    let _ = scene.a11y.pack_full(mut nodes, mut removed, mut bytes)
-    let title = ui.key("screen").child("product").child("name")
-    for node in nodes { if node.id == title.bits { return node.h } }
-    0.0
-}
-
-test "a larger title size makes the product's name taller" {
-    let normal = title_height(Shop {})
-    assert normal > 0.0
-    assert title_height(Shop { text_sizes: TextSizes { title: 40.0 } }) > normal
 }

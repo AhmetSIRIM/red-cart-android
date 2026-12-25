@@ -1,33 +1,62 @@
 namespace shop
 
+// TODO (Assumption): a tap on a card does nothing until there is a product screen to open.
 @derive(Copy, Eq) pub enum Msg { None }
 
-/// Text sizes by role. A host replaces them when the reader picks a larger system font.
-@derive(Copy, Eq, Show)
-pub struct TextSizes {
-    pub title: f32 = 20.0
-    pub price: f32 = 18.0
-    pub body: f32 = 14.0
-}
-
-@derive(Copy)
+// TODO (Assumption): only the light colors of CoolMall are used, also when the system is in dark mode.
 pub struct Shop {
     /// Space covered by system bars, the cutout and the keyboard, kept clear of content.
-    pub safe_area: ui.Insets = ui.Insets.all(0.0)
-    pub text_sizes: TextSizes = TextSizes {}
+    pub safe_area: ui.Insets
+    pub text_sizes: TextSizes
+    pub glyphs: GlyphWidths
+    pub feed: Feed
+    pub photos: PhotoStore
+}
+
+pub fn Shop.new(move glyphs: GlyphWidths) -> Shop {
+    Shop { safe_area: ui.Insets.all(0.0), text_sizes: TextSizes {}, glyphs: move glyphs, feed: Feed.new(), photos: PhotoStore.new() }
+}
+
+/// Lays the feed out again with the widths of the font that is really drawn.
+pub fn Shop.use_glyphs(mut s: Shop, move glyphs: GlyphWidths) {
+    s.glyphs = move glyphs
+    s.feed.fit(s.feed.width, s.text_sizes, s.glyphs)
+}
+
+/// The feed's scroll view, which a host asks for its scroll position.
+pub fn feed_scroll() -> ui.Id { ui.key("screen").child("feed") }
+
+/// What a host has to do after `Shop.show`.
+@derive(Copy)
+pub struct Shown {
+    pub redraw: bool
+    /// How far to scroll so that the same product stays at the top; not zero only after a refit.
+    pub scroll_by: f32
+}
+
+/// Fits the feed to a screen of [size] scrolled down by [offset]. A host calls this after every
+/// event, since `draw` cannot see the scroll position.
+pub fn Shop.show(mut s: Shop, size: ui.Size, offset: f32) -> Shown {
+    let width = size.w - s.safe_area.left - s.safe_area.right
+    let height = size.h - s.safe_area.top
+    if width == s.feed.width && s.text_sizes == s.feed.sizes {
+        return Shown { redraw: s.feed.show(offset, height, s.glyphs), scroll_by: 0.0 }
+    }
+    let anchor = s.feed.anchor_at(offset)
+    s.feed.fit(width, s.text_sizes, s.glyphs)
+    let kept = s.feed.offset_of(anchor) ?? offset
+    let _ = s.feed.show(kept, height, s.glyphs)
+    Shown { redraw: true, scroll_by: kept - offset }
 }
 
 impl ui.App<Msg> for Shop {
     fn draw(s: Shop, mut v: ui.View<Msg>) {
         let screen = v.style(ui.Style {
-            bg: .Some(ui.Theme.light().bg)
-            pad: ui.Insets {
-                left: s.safe_area.left + 16.0, top: s.safe_area.top + 16.0
-                right: s.safe_area.right + 16.0, bottom: s.safe_area.bottom + 16.0
-            }
+            bg: .Some(ui.Color.from_rgb(0xF1F4FAu32, 1.0))
+            pad: ui.Insets { left: s.safe_area.left, top: s.safe_area.top, right: s.safe_area.right, bottom: 0.0 }
         })
         v.col("screen", ui.Box { h: .Fill, style: screen }) { mut v =>
-            draw_product_card(Product { name: "Trail Mug", maker: "Red Cart Goods", price: "$18.00" }, s.text_sizes, mut v)
+            v.scroll("feed", ui.Box { h: .Fill, pad: ui.Insets { bottom: s.safe_area.bottom } }) { mut v => draw_feed(s.feed, s.photos, mut v) }
         }
     }
 

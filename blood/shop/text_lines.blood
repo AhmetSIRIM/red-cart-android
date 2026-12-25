@@ -1,0 +1,45 @@
+namespace shop
+
+/// A text size with the height one line of it takes.
+@derive(Copy, Eq, Show)
+pub struct LineSize {
+    pub size: f32
+    pub height: f32
+}
+
+/// The same proportions at another [size].
+pub fn LineSize.resized(l: LineSize, size: f32) -> LineSize {
+    LineSize { size, height: l.height * size / l.size }
+}
+
+/// Breaks [text] into lines no wider than [width]. When [max_lines] is not zero, text past the last
+/// line is cut and ends in an ellipsis.
+pub fn break_lines(text: str, size: f32, width: f32, max_lines: u16, glyphs: GlyphWidths) -> Vec<str> {
+    let doc = ui.tokens.RichDoc.new()
+    let style = ui.tokens.TextStyle {
+        size: ui.tokens.Pt64.from_f32(size), max_lines, overflow: .EllipsisEnd
+    }
+    let _ = doc.push_style(style)
+    let _ = doc.push_text(text, 0u16)
+    let laid = ui.tokens.RichLayout.new()
+    if ui.tokens.layout_rich(doc, ui.tokens.Pt64.from_f32(width).raw, glyphs, mut laid).is_err() {
+        // Only a text past 4 GB is refused, and it still shows, on one line.
+        return [text.clone()]
+    }
+    let bytes: [u8] = text
+    let lines: Vec<str> = []
+    for line in laid.lines {
+        let shown = ""
+        for i in line.run_start..line.run_start + line.run_len {
+            let run = laid.runs[i.to_u64()]
+            if run.is_ellipsis {
+                shown.push(ui.tokens.RICH_ELLIPSIS)
+            } else {
+                let from = run.byte_start.to_u64()
+                shown.push(std.text.from_utf8_lossy(bytes[from..from + run.byte_len.to_u64()]))
+            }
+        }
+        lines.push(move shown)
+    }
+    lines
+}

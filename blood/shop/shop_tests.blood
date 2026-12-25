@@ -1,0 +1,56 @@
+namespace shop
+
+priv fn screen_labels(app: Shop) -> Vec<str> {
+    let scene = ui.Scene.open<Msg>(512u64, 400.0, 800.0)
+    let window = ui.Window.headless(ui.tokens.Theme.Light)
+    let _ = scene.step(app, mut window, ui.OutlineText {})
+    let nodes: Vec<ui.engine.A11yNode> = []
+    let removed: Vec<u64> = []
+    let bytes: Vec<u8> = []
+    let _ = scene.a11y.pack_full(mut nodes, mut removed, mut bytes)
+    let labels: Vec<str> = []
+    for node in nodes {
+        let from = node.label_at.to_u64()
+        labels.push(std.text.from_utf8_slice(bytes.view_of()[from..from + node.label_len.to_u64()]) ?? "")
+    }
+    labels
+}
+
+test "the first screen shows the heading and reads each card out as one item" {
+    let app = Shop.new(GlyphWidths.uniform(0.5))
+    let _ = app.show(ui.Size { w: 400.0, h: 800.0 }, 0.0)
+    let labels = screen_labels(app)
+    assert labels.contains("All Products")
+    assert labels.contains("Quiet Electric Acoustic Guitar, Light and easy to clean, ¥1290.00, 0 Sold")
+    assert !labels.contains("Quiet Electric Acoustic Guitar")
+}
+
+test "a new width keeps the same product at the top" {
+    let app = Shop.new(GlyphWidths.uniform(0.5))
+    let wide = ui.Size { w: 800.0, h: 800.0 }
+    let _ = app.show(wide, 0.0)
+    let offset: f32 = 0.0
+    for step: u64 in 1..=40 {
+        offset = step.to_f32() * 500.0
+        let _ = app.show(wide, offset)
+    }
+    let loaded = app.feed.cards.len()
+    let .Some(before) = app.feed.anchor_at(offset) else { assert false; return }
+    let shown = app.show(ui.Size { w: 400.0, h: 800.0 }, offset)
+    let top = offset + shown.scroll_by
+    let card = app.feed.cards.view_of()[before.index]
+    assert shown.redraw
+    assert card.top <= top && card.top + card.layout.height > top
+    assert app.feed.cards.len() <= loaded + PAGE_SIZE
+}
+
+test "a scroll position past the end is repaired by showing the feed again" {
+    let app = Shop.new(GlyphWidths.uniform(0.5))
+    let size = ui.Size { w: 400.0, h: 800.0 }
+    let _ = app.show(size, 0.0)
+    while !app.feed.complete { let _ = app.show(size, app.feed.content_height() - size.h) }
+    let end = app.feed.content_height() - size.h
+    let _ = app.show(size, end + 5000.0)
+    assert app.show(size, end).redraw
+    assert app.feed.first_shown < app.feed.end_shown
+}

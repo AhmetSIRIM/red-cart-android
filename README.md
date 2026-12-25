@@ -9,4 +9,6 @@ missing on Android, not to build a shop.
 
 ## License
 
-[MIT](LICENSE). The files copied from Blood keep their own MIT license next to them.
+[MIT](LICENSE). The files copied from Blood keep their own MIT license next to them. The screens adapted from
+CoolMall are under [its MIT license](licenses/CoolMall.txt). The product photos are in the public
+domain: see [their sources](licenses/photos.md).

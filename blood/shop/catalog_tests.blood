@@ -1,0 +1,16 @@
+namespace shop
+
+test "a page always holds the same products" {
+    let first = catalog_page(4u64)
+    let again = catalog_page(4u64)
+    assert first.len() == PAGE_SIZE
+    for i in 0..first.len() {
+        assert first[i].name == again[i].name
+        assert first[i].price == again[i].price
+    }
+}
+
+test "pages past the end are empty" {
+    assert catalog_page(CATALOG_SIZE / PAGE_SIZE - 1u64).len() == PAGE_SIZE
+    assert catalog_page(CATALOG_SIZE / PAGE_SIZE).is_empty()
+}

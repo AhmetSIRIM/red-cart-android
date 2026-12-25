@@ -1,0 +1,47 @@
+namespace shop
+
+pub struct Product {
+    pub name: str
+    pub summary: str
+    pub price: u64
+    pub sold: u64
+    /// Index into `PHOTO_ITEMS`.
+    pub photo: u64
+}
+
+/// Enough products to scroll for a long time, so that slow scrolling and growing memory show.
+pub const CATALOG_SIZE: u64 = 3000u64
+pub const PAGE_SIZE: u64 = 10u64
+
+/// As many as share no factor with the number of photos, so that an item meets each of them.
+priv const VARIANTS: [str; 11] = [
+    "Quiet", "Trail", "Copper", "Everyday", "Folding", "Harbor", "Little", "Winter", "Bright", "Canvas", "Mellow"
+]
+priv const SUMMARIES: [str; 5] = [
+    "Light and easy to clean"
+    ""
+    "Made to last for years, with parts you can replace at home without any tools"
+    "Now in three sizes"
+    "Keeps its shape after every wash and dries overnight, so it is ready again in the morning"
+]
+
+/// The product at [index]: always the same one, so two runs of the app show the same list.
+/// Every photographed item comes back after a full round, each time as another variant at another price.
+priv fn product_at(index: u64) -> Product {
+    let photo = index % PHOTO_ITEMS.len()
+    let round = index / PHOTO_ITEMS.len()
+    Product {
+        name: "${VARIANTS[index % VARIANTS.len()]} ${PHOTO_ITEMS[photo].name}"
+        summary: SUMMARIES[index % SUMMARIES.len()].clone()
+        price: PHOTO_ITEMS[photo].price + round * 10u64
+        sold: index * 104729u64 % 9973u64
+        photo
+    }
+}
+
+/// The products of page [page], counted from zero; empty past the end of the catalog.
+pub fn catalog_page(page: u64) -> Vec<Product> {
+    let from = std.num.min(page * PAGE_SIZE, CATALOG_SIZE)
+    let to = std.num.min(from + PAGE_SIZE, CATALOG_SIZE)
+    [product_at(i) for i in from..to]
+}

@@ -1,0 +1,189 @@
+/// The endless two-column product list, laid out as CoolMall's home feed: see `licenses/CoolMall.txt`.
+namespace shop
+
+priv const FEED_PAD: f32 = 12.0
+priv const CARD_SPACING: f32 = 12.0
+priv const HEADING_PAD: f32 = 8.0
+priv const FOOTER_PAD: f32 = 20.0
+/// The next page loads once the last visible card is among this many at the end.
+priv const LOAD_AHEAD: u64 = 3u64
+/// How far past each edge of the screen cards are drawn, so that a scroll never shows a gap.
+priv const OVERDRAW: f32 = 240.0
+
+pub struct PlacedCard {
+    pub product: Product
+    pub layout: CardLayout
+    pub column: u64
+    pub top: f32
+}
+
+/// The products loaded so far, where each card sits, and which of them to draw.
+///
+/// Blood's own virtual list has one column, so the feed places its cards itself. A card goes to the
+/// shorter column, which also means that a later card never starts above an earlier one.
+// TODO (Assumption): pages come from the catalog at once, so the feed has no loading or error state.
+pub struct Feed {
+    pub cards: Vec<PlacedCard>
+    pub complete: bool
+    pub first_shown: u64
+    pub end_shown: u64
+    pub width: f32
+    column_ends: [f32; 2]
+    tallest: f32
+    /// The middle of the screen, in the feed's own coordinates.
+    middle: f32
+    next_page: u64
+    sizes: TextSizes
+}
+
+pub fn Feed.new() -> Feed {
+    Feed {
+        cards: [], complete: false, first_shown: 0u64, end_shown: 0u64, width: 0.0
+        column_ends: [0.0, 0.0], tallest: 0.0, middle: 0.0, next_page: 0u64, sizes: TextSizes {}
+    }
+}
+
+priv fn heading_height(sizes: TextSizes) -> f32 { 2.0 * HEADING_PAD + sizes.heading.height }
+
+priv fn footer_height(sizes: TextSizes) -> f32 { 2.0 * FOOTER_PAD + sizes.heading.height }
+
+pub fn Feed.card_width(f: Feed) -> f32 { std.num.max((f.width - 2.0 * FEED_PAD - CARD_SPACING) / 2.0, 1.0) }
+
+/// Height of everything loaded so far, footer included.
+pub fn Feed.content_height(f: Feed) -> f32 {
+    std.num.max(f.column_ends[0], f.column_ends[1]) + footer_height(f.sizes) + FEED_PAD
+}
+
+priv fn Feed.place(mut f: Feed, move product: Product, glyphs: GlyphWidths) {
+    let layout = lay_out_card(product, f.card_width(), f.sizes, glyphs)
+    let column = if f.column_ends[1] < f.column_ends[0] { 1u64 } else { 0u64 }
+    let top = f.column_ends[column]
+    f.column_ends[column] = top + layout.height + CARD_SPACING
+    f.tallest = std.num.max(f.tallest, layout.height)
+    f.cards.push(PlacedCard { product: move product, layout: move layout, column, top })
+}
+
+priv fn Feed.load_next_page(mut f: Feed, glyphs: GlyphWidths) {
+    let page = catalog_page(f.next_page)
+    f.complete = page.len() < PAGE_SIZE || (f.next_page + 1u64) * PAGE_SIZE >= CATALOG_SIZE
+    f.next_page += 1u64
+    for product in move page { f.place(move product, glyphs) }
+}
+
+/// Places every loaded card again for a new width or new text sizes.
+pub fn Feed.fit(mut f: Feed, width: f32, sizes: TextSizes, glyphs: GlyphWidths) {
+    f.width = width
+    f.sizes = sizes
+    let start = FEED_PAD + heading_height(sizes) + CARD_SPACING
+    f.column_ends = [start, start]
+    f.tallest = 0.0
+    let placed = std.mem.replace(mut f.cards, [])
+    for card in move placed { f.place(move card.product, glyphs) }
+}
+
+/// The first card in view at a scroll position, and what share of it is scrolled away.
+@derive(Copy)
+pub struct FeedAnchor { index: u64, hidden: f32 }
+
+/// None while the heading is still in view, since the feed then simply stays at its start.
+pub fn Feed.anchor_at(f: Feed, offset: f32) -> Option<FeedAnchor> {
+    if f.cards.is_empty() || offset <= f.cards.view_of()[0].top { return .None }
+    for i in f.first_shown..f.cards.len() {
+        let card = f.cards.view_of()[i]
+        if card.top + card.layout.height > offset { return .Some(FeedAnchor { index: i, hidden: (offset - card.top) / card.layout.height }) }
+    }
+    .None
+}
+
+/// Where to scroll to bring [anchor] back to the top.
+pub fn Feed.offset_of(f: Feed, anchor: Option<FeedAnchor>) -> Option<f32> {
+    let .Some(a) = anchor else { return .None }
+    let card = f.cards.view_of()[a.index]
+    .Some(card.top + a.hidden * card.layout.height)
+}
+
+/// Loads the pages needed to fill the screen at [offset] and picks the cards to draw.
+/// Returns whether the picture has to be drawn again.
+pub fn Feed.show(mut f: Feed, offset: f32, height: f32, glyphs: GlyphWidths) -> bool {
+    if f.width <= 0.0 || height <= 0.0 { return false }
+    let loaded = f.cards.len()
+    let bottom = offset + height
+    while !f.complete {
+        let visible = f.cards.view_of().partition_point({ card => card.top < bottom })
+        if visible + LOAD_AHEAD <= f.cards.len() { break }
+        f.load_next_page(glyphs)
+    }
+    f.middle = offset + height / 2.0
+    let from = offset - OVERDRAW - f.tallest
+    let to = bottom + OVERDRAW
+    let first = f.cards.view_of().partition_point({ card => card.top < from })
+    let end = f.cards.view_of().partition_point({ card => card.top < to })
+    let changed = f.cards.len() != loaded || first != f.first_shown || end != f.end_shown
+    f.first_shown = first
+    f.end_shown = end
+    changed
+}
+
+/// The photos of the drawn cards, those closest to the middle of the screen first, as many as fit
+/// in [limit] bytes once open.
+pub fn Feed.wanted_photos(f: Feed, limit: u64) -> Vec<u64> {
+    let near: Vec<(f32, u64)> = []
+    for i in f.first_shown..f.end_shown {
+        let card = f.cards.view_of()[i]
+        near.push((std.f32.abs(card.top + card.layout.photo_height / 2.0 - f.middle), card.product.photo))
+    }
+    near.sort_by_key({ entry => (entry.0 * 16.0).to_u64() })
+    let wanted: Vec<u64> = []
+    let total: u64 = 0u64
+    for entry in near {
+        total += photo_bytes(entry.1)
+        if total > limit { break }
+        wanted.push(entry.1)
+    }
+    wanted
+}
+
+priv fn draw_heading<Msg>(sizes: TextSizes, mut v: ui.View<Msg>) {
+    let bar = v.style(ui.Style { radius: 2.0, bg: .Some(ui.Color.from_rgb(0x465CFFu32, 1.0)) })
+    let text = v.style(ui.Style {
+        color: .Some(ui.Color.from_rgb(0x181818u32, 1.0)), font: ui.Font.sized(sizes.heading.size, ui.FACE_BOLD)
+    })
+    v.row("heading", ui.Box { h: .Fixed(heading_height(sizes)), gap: 8.0, align: .Center }) { mut v =>
+        v.rect("bar", ui.Box { w: .Fixed(4.0), h: .Fixed(20.0), style: bar })
+        v.text("text", "All Products", text)
+    }
+}
+
+/// A line, a dot and a line once everything is loaded.
+priv fn draw_footer<Msg>(f: Feed, mut v: ui.View<Msg>) {
+    let faint = ui.Color.from_rgb(0xCAC4D0u32, 0.8)
+    let line = v.style(ui.Style { bg: .Some(faint) })
+    let dot = v.style(ui.Style { radius: 2.0, bg: .Some(faint) })
+    v.row("footer", ui.Box { h: .Fixed(footer_height(f.sizes)), gap: 8.0, align: .Center, pad: ui.Insets.xy(32.0, 0.0) }) { mut v =>
+        if f.complete {
+            v.rect("left", ui.Box { h: .Fixed(0.5), style: line })
+            v.rect("dot", ui.Box { w: .Fixed(4.0), h: .Fixed(4.0), style: dot })
+            v.rect("right", ui.Box { h: .Fixed(0.5), style: line })
+        }
+    }
+}
+
+/// Declares the feed's content, to be put inside a scroll view.
+///
+/// Cards come in catalog order and not column by column, so a screen reader reads them in that order.
+pub fn draw_feed<Msg>(f: Feed, photos: PhotoStore, mut v: ui.View<Msg>) {
+    let card_width = f.card_width()
+    let wide = ui.Sizing.Fixed(std.num.max(f.width - FEED_PAD, 1.0))
+    v.stack("content", ui.Box { h: .Fixed(f.content_height()) }) { mut v =>
+        v.col("top", ui.Box { w: wide, pad: ui.Insets { left: FEED_PAD, top: FEED_PAD } }) { mut v => draw_heading(f.sizes, mut v) }
+        for i in f.first_shown..f.end_shown {
+            let card = f.cards.view_of()[i]
+            let left = FEED_PAD + card.column.to_f32() * (card_width + CARD_SPACING)
+            v.col_ix(i, ui.Box { w: .Fixed(left + card_width), pad: ui.Insets { left, top: card.top } }) { mut v =>
+                draw_product_card(card.product, card.layout, f.sizes, photos.image_of(card.product.photo), mut v)
+            }
+        }
+        let end = f.content_height() - FEED_PAD - footer_height(f.sizes)
+        v.col("bottom", ui.Box { w: wide, pad: ui.Insets { left: FEED_PAD, top: end } }) { mut v => draw_footer(f, mut v) }
+    }
+}

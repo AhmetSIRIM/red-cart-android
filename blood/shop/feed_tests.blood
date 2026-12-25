@@ -1,0 +1,71 @@
+namespace shop
+
+priv const WIDTH: f32 = 400.0
+priv const HEIGHT: f32 = 800.0
+
+priv fn opened() -> Feed {
+    let feed = Feed.new()
+    let glyphs = GlyphWidths.uniform(0.5)
+    feed.fit(WIDTH, TextSizes {}, glyphs)
+    let _ = feed.show(0.0, HEIGHT, glyphs)
+    feed
+}
+
+test "each card goes to the shorter column" {
+    let feed = opened()
+    let ends: [f32; 2] = [feed.cards[0].top, feed.cards[0].top]
+    for card in feed.cards {
+        let shorter = if ends[1] < ends[0] { 1u64 } else { 0u64 }
+        assert card.column == shorter
+        assert card.top == ends[shorter]
+        ends[shorter] = card.top + card.layout.height + CARD_SPACING
+    }
+}
+
+test "scrolling near the end loads the next page" {
+    let feed = opened()
+    let glyphs = GlyphWidths.uniform(0.5)
+    let before = feed.cards.len()
+    let changed = feed.show(feed.content_height() - HEIGHT, HEIGHT, glyphs)
+    assert changed
+    assert feed.cards.len() > before
+}
+
+test "staying in place asks for no new drawing" {
+    let feed = opened()
+    assert !feed.show(0.0, HEIGHT, GlyphWidths.uniform(0.5))
+}
+
+test "scrolling to the bottom again and again loads every product and then stops" {
+    let feed = opened()
+    let glyphs = GlyphWidths.uniform(0.5)
+    while !feed.complete { let _ = feed.show(feed.content_height() - HEIGHT, HEIGHT, glyphs) }
+    assert feed.cards.len() == CATALOG_SIZE
+    let _ = feed.show(feed.content_height() - HEIGHT, HEIGHT, glyphs)
+    assert feed.cards.len() == CATALOG_SIZE
+    assert feed.end_shown == CATALOG_SIZE
+    assert feed.end_shown - feed.first_shown < 30u64
+}
+
+test "every card on the screen is among the drawn ones" {
+    let feed = opened()
+    let glyphs = GlyphWidths.uniform(0.5)
+    for step: u64 in 0..200 {
+        let offset = step.to_f32() * 137.0
+        let _ = feed.show(offset, HEIGHT, glyphs)
+        for i in 0..feed.cards.len() {
+            let card = feed.cards.view_of()[i]
+            let on_screen = card.top < offset + HEIGHT && card.top + card.layout.height > offset
+            if on_screen { assert i >= feed.first_shown && i < feed.end_shown }
+        }
+    }
+}
+
+test "a new width places the same products again" {
+    let feed = opened()
+    let before = feed.cards.len()
+    feed.fit(800.0, TextSizes {}, GlyphWidths.uniform(0.5))
+    assert feed.cards.len() == before
+    assert feed.cards[1].top == feed.cards[0].top
+    assert feed.card_width() == 382.0
+}
