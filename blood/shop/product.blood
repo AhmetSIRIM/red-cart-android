@@ -8,6 +8,17 @@ pub struct Product {
     /// The photo on the card, and the first one on the product's own screen.
     pub photo: Photo
     pub other_photos: Vec<Photo> = []
+    /// What the reader chooses from before buying.
+    pub specs: Vec<Spec> = []
+}
+
+/// One version of a product, such as a size.
+pub struct Spec {
+    pub name: str
+    pub price: u64
+    /// How many are left.
+    pub stock: u64
+    pub photo: Photo
 }
 
 /// All photos of the product, the one on its card first.
