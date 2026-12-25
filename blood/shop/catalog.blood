@@ -11,3 +11,46 @@ pub struct Product {
     // TODO (Assumption): a plain color stands in for the photo until real images are added.
     pub photo_color: u32
 }
+
+/// Enough products to scroll for a long time, so that slow scrolling and growing memory show.
+pub const CATALOG_SIZE: u64 = 3000u64
+pub const PAGE_SIZE: u64 = 10u64
+
+priv const QUALITIES: [str; 12] = [
+    "Quiet", "Trail", "Copper", "Everyday", "Folding", "Harbor", "Little", "Winter", "Bright", "Canvas", "Double", "Mellow"
+]
+priv const KINDS: [str; 11] = [
+    "Mug", "Backpack", "Desk Lamp", "Water Bottle", "Wool Blanket", "Kitchen Scale", "Travel Speaker"
+    "Notebook", "Rain Jacket", "Wall Clock", "Picnic Basket with Leather Straps"
+]
+priv const SUMMARIES: [str; 5] = [
+    "Light and easy to clean"
+    ""
+    "Made to last for years, with parts you can replace at home without any tools"
+    "Now in three sizes"
+    "Keeps its shape after every wash and dries overnight, so it is ready again in the morning"
+]
+priv const PHOTO_RATIOS: [f32; 7] = [1.0, 1.35, 0.8, 1.2, 0.65, 1.0, 1.5]
+priv const PHOTO_COLORS: [u32; 9] = [
+    0xF4D8CDu32, 0xCFE3D4u32, 0xD5DDF0u32, 0xF2E5BFu32, 0xE3D3EAu32, 0xCDE6EAu32, 0xEBCFD6u32, 0xDDE5C6u32, 0xE4DCD2u32
+]
+
+/// The product at [index]: always the same one, so two runs of the app show the same list.
+/// The lists above have lengths with no common factor, so neighbors differ and repeats are far apart.
+priv fn product_at(index: u64) -> Product {
+    Product {
+        name: "${QUALITIES[index % QUALITIES.len()]} ${KINDS[index % KINDS.len()]}"
+        summary: SUMMARIES[index % SUMMARIES.len()].clone()
+        price: 9u64 + index * 7919u64 % 4990u64
+        sold: index * 104729u64 % 9973u64
+        photo_ratio: PHOTO_RATIOS[index % PHOTO_RATIOS.len()]
+        photo_color: PHOTO_COLORS[index % PHOTO_COLORS.len()]
+    }
+}
+
+/// The products of page [page], counted from zero; empty past the end of the catalog.
+pub fn catalog_page(page: u64) -> Vec<Product> {
+    let from = std.num.min(page * PAGE_SIZE, CATALOG_SIZE)
+    let to = std.num.min(from + PAGE_SIZE, CATALOG_SIZE)
+    [product_at(i) for i in from..to]
+}
