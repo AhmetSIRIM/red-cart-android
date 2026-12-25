@@ -30,6 +30,8 @@ pub struct Feed {
     pub width: f32
     column_ends: [f32; 2]
     tallest: f32
+    /// The middle of the screen, in the feed's own coordinates.
+    middle: f32
     next_page: u64
     sizes: TextSizes
 }
@@ -37,7 +39,7 @@ pub struct Feed {
 pub fn Feed.new() -> Feed {
     Feed {
         cards: [], complete: false, first_shown: 0u64, end_shown: 0u64, width: 0.0
-        column_ends: [0.0, 0.0], tallest: 0.0, next_page: 0u64, sizes: TextSizes {}
+        column_ends: [0.0, 0.0], tallest: 0.0, middle: 0.0, next_page: 0u64, sizes: TextSizes {}
     }
 }
 
@@ -111,6 +113,7 @@ pub fn Feed.show(mut f: Feed, offset: f32, height: f32, glyphs: GlyphWidths) -> 
         if visible + LOAD_AHEAD <= f.cards.len() { break }
         f.load_next_page(glyphs)
     }
+    f.middle = offset + height / 2.0
     let from = offset - OVERDRAW - f.tallest
     let to = bottom + OVERDRAW
     let first = f.cards.view_of().partition_point({ card => card.top < from })
@@ -119,6 +122,25 @@ pub fn Feed.show(mut f: Feed, offset: f32, height: f32, glyphs: GlyphWidths) -> 
     f.first_shown = first
     f.end_shown = end
     changed
+}
+
+/// The photos of the drawn cards, those closest to the middle of the screen first, as many as fit
+/// in [limit] bytes once open.
+pub fn Feed.wanted_photos(f: Feed, limit: u64) -> Vec<u64> {
+    let near: Vec<(f32, u64)> = []
+    for i in f.first_shown..f.end_shown {
+        let card = f.cards.view_of()[i]
+        near.push((std.f32.abs(card.top + card.layout.photo_height / 2.0 - f.middle), card.product.photo))
+    }
+    near.sort_by_key({ entry => (entry.0 * 16.0).to_u64() })
+    let wanted: Vec<u64> = []
+    let total: u64 = 0u64
+    for entry in near {
+        total += photo_bytes(entry.1)
+        if total > limit { break }
+        wanted.push(entry.1)
+    }
+    wanted
 }
 
 priv fn draw_heading<Msg>(sizes: TextSizes, mut v: ui.View<Msg>) {
@@ -149,7 +171,7 @@ priv fn draw_footer<Msg>(f: Feed, mut v: ui.View<Msg>) {
 /// Declares the feed's content, to be put inside a scroll view.
 ///
 /// Cards come in catalog order and not column by column, so a screen reader reads them in that order.
-pub fn draw_feed<Msg>(f: Feed, mut v: ui.View<Msg>) {
+pub fn draw_feed<Msg>(f: Feed, photos: PhotoStore, mut v: ui.View<Msg>) {
     let card_width = f.card_width()
     let wide = ui.Sizing.Fixed(std.num.max(f.width - FEED_PAD, 1.0))
     v.stack("content", ui.Box { h: .Fixed(f.content_height()) }) { mut v =>
@@ -158,7 +180,7 @@ pub fn draw_feed<Msg>(f: Feed, mut v: ui.View<Msg>) {
             let card = f.cards.view_of()[i]
             let left = FEED_PAD + card.column.to_f32() * (card_width + CARD_SPACING)
             v.col_ix(i, ui.Box { w: .Fixed(left + card_width), pad: ui.Insets { left, top: card.top } }) { mut v =>
-                draw_product_card(card.product, card.layout, f.sizes, mut v)
+                draw_product_card(card.product, card.layout, f.sizes, photos.image_of(card.product.photo), mut v)
             }
         }
         let end = f.content_height() - FEED_PAD - footer_height(f.sizes)

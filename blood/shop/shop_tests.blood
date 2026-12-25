@@ -21,8 +21,8 @@ test "the first screen shows the heading and reads each card out as one item" {
     let _ = app.show(ui.Size { w: 400.0, h: 800.0 }, 0.0)
     let labels = screen_labels(app)
     assert labels.contains("All Products")
-    assert labels.contains("Quiet Mug, Light and easy to clean, ¥9.00, 0 Sold")
-    assert !labels.contains("Quiet Mug")
+    assert labels.contains("Quiet Electric Acoustic Guitar, Light and easy to clean, ¥1290.00, 0 Sold")
+    assert !labels.contains("Quiet Electric Acoustic Guitar")
 }
 
 test "a new width keeps the same product at the top" {

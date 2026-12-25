@@ -1,7 +1,7 @@
 namespace shop
 
 priv fn sample(summary: str) -> Product {
-    Product { name: "Trail Mug", summary: summary.clone(), price: 4999u64, sold: 240u64, photo_ratio: 1.0, photo_color: 0u32 }
+    Product { name: "Trail Mug", summary: summary.clone(), price: 4999u64, sold: 240u64, photo: 0u64 }
 }
 
 priv fn laid_out(summary: str, sizes: TextSizes) -> CardLayout {
@@ -35,4 +35,14 @@ test "the sold count moves to more lines when the price leaves too little room" 
     let normal = TextSizes {}
     let large = TextSizes { price: normal.price.resized(36.0), small: normal.small.resized(22.0), ..normal }
     assert laid_out("", large).sold.len() > laid_out("", normal).sold.len()
+}
+
+test "a photo keeps its proportions on a narrow card, where it is cut at the sides" {
+    for photo: u64 in 0..PHOTO_ITEMS.len() {
+        let product = Product { name: "Trail Mug", summary: "", price: 9u64, sold: 0u64, photo }
+        let card = lay_out_card(product, 142.0, TextSizes {}, GlyphWidths.uniform(0.5))
+        let ratio = PHOTO_ITEMS[photo].height.to_f32() / PHOTO_WIDTH.to_f32()
+        assert std.f32.abs(card.photo_height / card.photo_width - ratio) < 0.001f32
+        assert card.photo_width >= 126.0 - 0.01f32
+    }
 }

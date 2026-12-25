@@ -1,0 +1,68 @@
+namespace shop
+
+/// Every photo counts as delivered; the content does not matter to the tests that use this.
+priv fn delivered() -> PhotoStore {
+    let store = PhotoStore.new()
+    for photo: u64 in 0..PHOTO_ITEMS.len() { assert store.add_file(photo, []) }
+    store
+}
+
+test "every photo opens at the size the catalog says" {
+    provide { std.sys.Host } {
+        try {
+            let store = PhotoStore.new()
+            for photo: u64 in 0..PHOTO_ITEMS.len() {
+                let number = if photo < 10u64 { "0${photo}" } else { "${photo}" }
+                let file = std.sys.Fs.read("../app/src/main/assets/photos/${number}.jpg")?
+                assert store.add_file(photo, file.view_of())
+                assert store.decode(photo) is .Some(_)
+            }
+        } catch { std.sys.IoError { .. } => { assert false } }
+    }
+}
+
+test "a file that is not a photo does not open" {
+    let store = delivered()
+    assert store.decode(0u64) is .None
+}
+
+test "a file for an unknown item and a second file for the same photo are refused" {
+    let store = PhotoStore.new()
+    assert !store.add_file(PHOTO_ITEMS.len(), [])
+    assert store.add_file(7u64, [])
+    assert !store.add_file(7u64, [])
+}
+
+test "photos open in the wanted order, and only once their file is there" {
+    let store = PhotoStore.new()
+    let wanted: [u64; 2] = [5, 3]
+    assert store.next_to_open(wanted) is .None
+    let _ = store.add_file(3u64, [])
+    assert store.next_to_open(wanted) == .Some(3u64)
+    let _ = store.add_file(5u64, [])
+    assert store.next_to_open(wanted) == .Some(5u64)
+    store.broken(5u64)
+    assert store.next_to_open(wanted) == .Some(3u64)
+}
+
+test "open photos never pass the limit, however far the feed scrolls" {
+    let glyphs = GlyphWidths.uniform(0.5)
+    let feed = Feed.new()
+    feed.fit(400.0, TextSizes {}, glyphs)
+    let store = delivered()
+    for step: u64 in 0..300 {
+        let _ = feed.show(step.to_f32() * 211.0, 800.0, glyphs)
+        let wanted = feed.wanted_photos(OPEN_PHOTO_BYTES)
+        while store.next_to_open(wanted.view_of()) is .Some(photo) {
+            while store.next_to_close(photo, wanted.view_of()) is .Some(other) { store.closed(other) }
+            store.opened(photo, ui.ImageId { raw: photo.to_u32() + 1u32 })
+            assert store.open_bytes <= OPEN_PHOTO_BYTES
+        }
+        for i in feed.first_shown..feed.end_shown {
+            let card = feed.cards.view_of()[i]
+            let top = step.to_f32() * 211.0
+            let on_screen = card.top < top + 800.0 && card.top + card.layout.height > top
+            if on_screen { assert !store.image_of(card.product.photo).is_none() }
+        }
+    }
+}

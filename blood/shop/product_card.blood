@@ -26,6 +26,8 @@ pub struct CardLayout {
     pub price_width: f32
     pub sold: Vec<str>
     pub photo_height: f32
+    /// Wider than the card when the photo would be too low; its sides are then cut off.
+    pub photo_width: f32
     pub height: f32
 }
 
@@ -45,11 +47,13 @@ pub fn lay_out_card(product: Product, width: f32, sizes: TextSizes, glyphs: Glyp
     // The yen sign is as wide as a digit.
     let price_width = line_width("0.00", detail, 400u16, glyphs) + line_width(price, sizes.price.size, 700u16, glyphs) + CURRENCY_GAP + PRICE_MARGIN
     let sold = break_lines("${product.sold} Sold", sizes.small.size, std.num.max(inner - price_width, 1.0), 0u16, glyphs)
-    let photo_height = std.num.max(inner * product.photo_ratio, MIN_PHOTO_HEIGHT)
+    let ratio = PHOTO_ITEMS[product.photo].height.to_f32() / PHOTO_WIDTH.to_f32()
+    let photo_height = std.num.max(inner * ratio, MIN_PHOTO_HEIGHT)
     let price_row = std.num.max(sizes.price.height, sold.len().to_f32() * sizes.small.height)
     let texts = name.len().to_f32() * sizes.name.height + summary.len().to_f32() * sizes.small.height
     CardLayout {
         name, summary, price, price_width, sold, photo_height
+        photo_width: photo_height / ratio
         height: 2.0 * CARD_PAD + photo_height + CARD_GAP + texts + CARD_GAP + price_row
     }
 }
@@ -69,13 +73,16 @@ priv fn spoken_text(product: Product) -> str {
     "${product.name}, ${summary}¥${product.price}.00, ${product.sold} Sold"
 }
 
-pub fn draw_product_card<Msg>(product: Product, card: CardLayout, sizes: TextSizes, mut v: ui.View<Msg>) {
+/// Draws the card with [image] as its photo, or with the photo's average color while [image] is none.
+pub fn draw_product_card<Msg>(product: Product, card: CardLayout, sizes: TextSizes, image: ui.ImageId, mut v: ui.View<Msg>) {
     let ink = ui.Color.from_rgb(0x181818u32, 1.0)
     let red = ui.Color.from_rgb(0xFF2B2Bu32, 1.0)
     let surface = v.style(ui.Style {
         radius: 12.0, bg: .Some(ui.Color.from_rgb(0xFFFFFFu32, 1.0)), pad: ui.Insets.all(CARD_PAD)
     })
-    let photo = v.style(ui.Style { radius: 8.0, bg: .Some(ui.Color.from_rgb(product.photo_color, 1.0)) })
+    let photo = v.style(ui.Style {
+        radius: 8.0, clip_children: true, bg: .Some(ui.Color.from_rgb(PHOTO_ITEMS[product.photo].color, 1.0))
+    })
     let name = v.style(ui.Style { color: .Some(ink), font: ui.Font.sized(sizes.name.size, ui.FACE_REGULAR) })
     let summary = v.style(ui.Style {
         color: .Some(ui.Color.from_rgb(0xB2B2B2u32, 1.0)), font: ui.Font.sized(sizes.small.size, ui.FACE_REGULAR)
@@ -89,7 +96,9 @@ pub fn draw_product_card<Msg>(product: Product, card: CardLayout, sizes: TextSiz
     let hidden = v.style(ui.Style { color: .Some(ui.Color.clear()), font: ui.Font.sized(1.0, ui.FACE_REGULAR) })
     v.stack("card", ui.Box { h: .Fixed(card.height) }) { mut v =>
         v.col("picture", ui.Box { h: .Fixed(card.height), gap: CARD_GAP, style: surface }) { mut v =>
-            v.rect("photo", ui.Box { h: .Fixed(card.photo_height), style: photo })
+            v.row("photo", ui.Box { h: .Fixed(card.photo_height), justify: .Center, style: photo }) { mut v =>
+                if !image.is_none() { v.image("image", ui.Size { w: card.photo_width, h: card.photo_height }, image) }
+            }
             v.col("texts", ui.Box {}) { mut v =>
                 draw_lines(card.name, "name", sizes.name.height, .Fill, name, mut v)
                 draw_lines(card.summary, "summary", sizes.small.height, .Fill, summary, mut v)

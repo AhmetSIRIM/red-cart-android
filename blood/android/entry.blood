@@ -44,6 +44,9 @@ priv fn host_glyph_widths(handle: u64) -> Option<shop.GlyphWidths> needs { ui.Wi
     })
 }
 
+/// Android's log, under the tag `RedCart`.
+extern service AndroidLog { fn warn(text: [u8]) = "red_cart_log_warn"; }
+
 extern service ViewBridge { fn register(vm: u64) -> i32 = "blood_android_register_view"; }
 
 @export("JNI_OnLoad")
@@ -72,8 +75,36 @@ priv fn fit_feed(mut session: Session, now_ns: u64) {
     if shown.redraw { session.surface.inner.window.invalidate() }
 }
 
+/// Opens the one photo that is wanted most and closes the ones in its way. One at a time, because
+/// opening takes a while and the next frame should not wait for a whole screen of them.
+priv fn open_next_photo(mut session: Session, handle: u64) needs { ui.WindowHost, AndroidLog } {
+    let wanted = session.app.feed.wanted_photos(shop.OPEN_PHOTO_BYTES)
+    let .Some(photo) = session.app.photos.next_to_open(wanted.view_of()) else { return }
+    session.surface.inner.window.invalidate()
+    let .Some(pixels) = session.app.photos.decode(photo) else {
+        AndroidLog.warn("photo ${photo} is not an image of the expected size")
+        session.app.photos.broken(photo)
+        return
+    }
+    while session.app.photos.next_to_close(photo, wanted.view_of()) is .Some(other) {
+        if ui.WindowHost.release_image(handle, session.app.photos.image_of(other).raw.to_u64()) == 0u64 {
+            AndroidLog.warn("the host did not release photo ${other}")
+        }
+        session.app.photos.closed(other)
+    }
+    let image = ui.ImageId {
+        raw: ui.WindowHost.image(handle, 0u64, pixels.pixels.view_of(), pixels.w.to_u64(), pixels.h.to_u64()).to_u32()
+    }
+    if image.is_none() {
+        AndroidLog.warn("the host refused photo ${photo}")
+        session.app.photos.broken(photo)
+    } else {
+        session.app.photos.opened(photo, image)
+    }
+}
+
 @export("blood_android_event")
-pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, reduce_motion: bool, text: [u8]) -> u32 needs { ui.WindowHost } {
+pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, reduce_motion: bool, text: [u8]) -> u32 needs { ui.WindowHost, AndroidLog } {
     let _ = reduce_motion
     std.hot.with_box_mut<Session, u32>(handle) { mut session =>
         let ev = ui.engine.HostEvent { kind, mods, a, b, t_ns: now_ns }
@@ -88,6 +119,13 @@ pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, red
         } else if kind == ui.android.EV_TEXT_SCALE {
             session.app.text_sizes = scaled_text_sizes(text)
             session.surface.inner.window.invalidate()
+        } else if kind == ui.android.EV_EXTERNAL {
+            // MainActivity sends each photo file with its number.
+            if a >= 0 && session.app.photos.add_file(a.to_u64(), text) {
+                session.surface.inner.window.invalidate()
+            } else {
+                AndroidLog.warn("a photo file with the number ${a} was not expected")
+            }
         } else if kind == ui.android.EV_ACCESS {
             session.screen_reader_on = session.surface.reader_enabled(ev)
             session.reader_tree.clear()
@@ -106,6 +144,7 @@ pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, red
             session.surface.frame(session.app, handle)
             // Layout moves a scroll that is past the end of the content, so other cards may be in view.
             fit_feed(mut session, now_ns)
+            open_next_photo(mut session, handle)
             if session.screen_reader_on {
                 let extra_actions: Vec<ui.android.ReaderAction> = []
                 session.reader_tree = session.surface.project_reader(extra_actions.view_of())
@@ -115,7 +154,8 @@ pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, red
     }
 }
 
-/// Zero bytes: the shop has no state to restore yet.
+/// Zero bytes: nothing is saved.
+// TODO (Assumption): the feed may start from the top again after a rotation, which recreates the activity.
 @export("blood_android_snapshot")
 pub fn snapshot(handle: u64, mut out: [u8]) -> u64 {
     let _ = (handle, out.len())

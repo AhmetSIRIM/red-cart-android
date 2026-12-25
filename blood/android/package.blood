@@ -20,6 +20,7 @@ Package {
             "blood_android_snapshot"
             "blood_android_reader"
             "blood_android_register_view"
+            "red_cart_log_warn"
             "JNI_OnLoad"
         ]
         common: Link {
@@ -29,6 +30,7 @@ Package {
                 "native/android/host/vulkan_text_android.c"
                 "native/android/host/text_android.c"
                 "native/android/host/text_atlas_android.c"
+                "native/red_cart_log.c"
             ]
             include_dirs: ["native/android"]
             c_flags: ["-std=c23", "-DBLOOD_ANDROID_VIEW"]
