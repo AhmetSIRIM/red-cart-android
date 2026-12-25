@@ -16,7 +16,7 @@ jobs:
   blood:
     name: Blood
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
     defaults:
       run:
         working-directory: blood
@@ -27,7 +27,7 @@ jobs:
           persist-credentials: false
       # Without a `version` input, the action installs the workspace's `toolchain` pin.
       - name: Set up Blood
-        uses: anomalyco/blood/.github/actions/setup-blood@v0.0.22
+        uses: anomalyco/blood/.github/actions/setup-blood@v0.0.23
         with:
           working-directory: blood
       # `blood check` refuses to download packages; a clean runner has none yet.
@@ -41,14 +41,14 @@ jobs:
   android:
     name: Android
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Set up Blood
-        uses: anomalyco/blood/.github/actions/setup-blood@v0.0.22
+        uses: anomalyco/blood/.github/actions/setup-blood@v0.0.23
         with:
           working-directory: blood
       - name: Set up JDK
