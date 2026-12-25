@@ -225,6 +225,9 @@ pub fn draw_product_screen<Msg>(open: OpenProduct, s: ProductScreen, glyphs: Gly
     let ratio = PHOTO_ITEMS[product.photo].height.to_f32() / PHOTO_WIDTH.to_f32()
     let wide = std.num.max(s.width - 2.0 * SCREEN_PAD, 1.0)
     let title = v.style(ui.Style { bg: .Some(s.palette.card), radii: .Some(ui.CornerRadii.new(12.0, 12.0, 0.0, 0.0)), pad: ui.Insets.all(SCREEN_PAD) })
+    let shade = v.style(ui.Style {
+        gradient: .Some(ui.Gradient { from: s.palette.bar.with_alpha(0.7), to: s.palette.bar.with_alpha(0.0), vertical: true })
+    })
     v.stack("product", ui.Box { h: .Fill }) { mut v =>
         v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
             draw_picture("photo", product, s.width, s.width, ui.CornerRadii.zero(), s.image, mut v)
@@ -238,6 +241,8 @@ pub fn draw_product_screen<Msg>(open: OpenProduct, s: ProductScreen, glyphs: Gly
             }
             v.rect("end", ui.Box { h: .Fixed(END_SPACE) })
         }
+        // Keeps the clock and the battery readable over any photo.
+        v.rect("status-bar-shade", ui.Box { h: .Fixed(s.safe_area.top * 1.5), style: shade })
         draw_top_bar(s, open.offset, move back, mut v)
         draw_action_bar(s, glyphs, mut v)
     }
