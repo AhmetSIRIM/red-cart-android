@@ -9,6 +9,8 @@ pub struct Palette {
     pub divider: ui.Color
     pub outline: ui.Color
     pub secondary: ui.Color
+    /// A small area set off from the card it lies on.
+    pub inset: ui.Color
     /// Behind the buttons over a photo, once the photo has scrolled away.
     pub bar: ui.Color
 }
@@ -21,6 +23,7 @@ pub fn Palette.light() -> Palette {
         divider: ui.Color.from_rgb(0xCAC4D0u32, 0.8)
         outline: ui.Color.from_rgb(0xEEEEEEu32, 1.0)
         secondary: ui.Color.from_rgb(0x333333u32, 1.0)
+        inset: ui.Color.from_rgb(0xF8F8F8u32, 1.0)
         bar: ui.Color.from_rgb(0xFFFFFFu32, 1.0)
     }
 }
@@ -33,6 +36,7 @@ pub fn Palette.dark() -> Palette {
         divider: ui.Color.from_rgb(0x49454Fu32, 0.8)
         outline: ui.Color.from_rgb(0x242424u32, 1.0)
         secondary: ui.Color.from_rgb(0xA3A3A3u32, 1.0)
+        inset: ui.Color.from_rgb(0x222222u32, 1.0)
         bar: ui.Color.from_rgb(0x000000u32, 1.0)
     }
 }

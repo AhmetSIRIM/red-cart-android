@@ -18,6 +18,7 @@ pub struct OpenProduct {
     pub product: Product
     pub offset: f32
     pub gallery: Gallery = Gallery {}
+    pub picker: SpecPicker = SpecPicker {}
 }
 
 /// How solid the top bar is at a scroll position.
@@ -26,6 +27,7 @@ pub fn bar_opacity(offset: f32) -> f32 { std.num.clamp(offset / BAR_FADE, 0.0, 1
 /// What the screen is drawn with.
 pub struct ProductScreen {
     pub width: f32
+    pub height: f32
     pub safe_area: ui.Insets
     pub sizes: TextSizes
     pub palette: Palette
@@ -53,7 +55,7 @@ priv fn draw_paragraph<Msg>(key: str, text: str, line: LineSize, weight: u16, fa
     }
 }
 
-priv fn draw_info<Msg>(product: Product, s: ProductScreen, glyphs: GlyphWidths, mut v: ui.View<Msg>) {
+priv fn draw_info<Msg>(product: Product, chosen: Option<u64>, s: ProductScreen, glyphs: GlyphWidths, move pick: Msg, mut v: ui.View<Msg>) {
     let sizes = s.sizes
     let palette = s.palette
     let inner = std.num.max(s.width - 4.0 * SCREEN_PAD, 1.0)
@@ -80,12 +82,20 @@ priv fn draw_info<Msg>(product: Product, s: ProductScreen, glyphs: GlyphWidths, 
             draw_paragraph("summary", product.summary, sizes.body, 400u16, ui.FACE_REGULAR, palette.ink.with_alpha(0.7), inner, glyphs, mut v)
         }
         v.rect("space-3", ui.Box { h: .Fixed(12.0) })
-        v.row("choice", ui.Box { align: .Center, justify: .SpaceBetween, style: choice }) { mut v =>
-            v.row("label", ui.Box { w: .Hug, gap: 4.0, align: .Center }) { mut v =>
-                draw_icon(.Box, "icon", 20.0, palette.ink.with_alpha(0.6), mut v)
-                v.text("text", "Select Spec", choice_text)
+        let choice_label = match chosen { .Some(index) => "Selected: ${product.specs[index].name}", .None => "Select Spec" }
+        // Both icons, the gap and the padding take the rest of the row.
+        let choice_lines = break_lines(choice_label, sizes.body.size, 400u16, std.num.max(inner - 72.0, 1.0), 0u16, glyphs)
+        let touch = touch_style(8.0, palette.ink.with_alpha(0.08), mut v)
+        v.stack("choice", ui.Box {}) { mut v =>
+            v.row("picture", ui.Box { align: .Center, justify: .SpaceBetween, style: choice }) { mut v =>
+                v.row("label", ui.Box { w: .Hug, gap: 4.0, align: .Center }) { mut v =>
+                    draw_icon(.Box, "icon", 20.0, palette.ink.with_alpha(0.6), mut v)
+                    draw_lines(choice_lines, "text", sizes.body.height, .Hug, choice_text, mut v)
+                }
+                draw_icon(.Forward, "arrow", 16.0, palette.ink.with_alpha(0.4), mut v)
             }
-            draw_icon(.Forward, "arrow", 16.0, palette.ink.with_alpha(0.4), mut v)
+            v.decorative()
+            v.button_box("open", choice_label, .Fill, .Fill, touch, move pick)
         }
     }
 }
@@ -173,7 +183,14 @@ pub fn action_text_share(width: f32, sizes: TextSizes, glyphs: GlyphWidths) -> f
     std.num.clamp(std.num.min(share, (room - SHORTCUT_WIDTH) / (service + buttons)), 0.1, 1.0)
 }
 
-priv fn draw_action_bar<Msg>(s: ProductScreen, glyphs: GlyphWidths, mut v: ui.View<Msg>) {
+/// A see-through button over the text drawn before it.
+priv fn draw_touch<Msg>(label: str, height: f32, move pressed: Msg, mut v: ui.View<Msg>) {
+    v.decorative()
+    let touch = touch_style(8.0, ui.Color.from_rgb(0u32, 0.12), mut v)
+    v.button_box("button", label, .Fill, .Fixed(height), touch, move pressed)
+}
+
+priv fn draw_action_bar<Msg>(s: ProductScreen, glyphs: GlyphWidths, pick: || -> Msg, mut v: ui.View<Msg>) {
     let share = action_text_share(s.width, s.sizes, glyphs)
     let small = s.sizes.small.resized(s.sizes.small.size * share)
     let body = s.sizes.body.resized(s.sizes.body.size * share)
@@ -198,16 +215,23 @@ priv fn draw_action_bar<Msg>(s: ProductScreen, glyphs: GlyphWidths, mut v: ui.Vi
                     draw_shortcut("cart", .Cart, "Cart", small.size, s.palette, mut v)
                 }
                 v.row("buy", ui.Box { w: .Hug, gap: 16.0 }) { mut v =>
-                    v.row("add", ui.Box { w: .Hug, h: .Fixed(height), align: .Center, style: bordered }) { mut v => v.text("text", "Add to Cart", bordered_text) }
-                    v.row("now", ui.Box { w: .Hug, h: .Fixed(height), align: .Center, style: filled }) { mut v => v.text("text", "Buy Now", filled_text) }
+                    v.stack("add", ui.Box { w: .Hug, h: .Fixed(height) }) { mut v =>
+                        v.row("face", ui.Box { w: .Hug, h: .Fixed(height), align: .Center, style: bordered }) { mut v => v.text("text", "Add to Cart", bordered_text) }
+                        draw_touch("Add to Cart", height, pick(), mut v)
+                    }
+                    v.stack("now", ui.Box { w: .Hug, h: .Fixed(height) }) { mut v =>
+                        v.row("face", ui.Box { w: .Hug, h: .Fixed(height), align: .Center, style: filled }) { mut v => v.text("text", "Buy Now", filled_text) }
+                        draw_touch("Buy Now", height, pick(), mut v)
+                    }
                 }
             }
         }
     }
 }
 
-/// Declares the whole screen. A tap on the arrow sends [back], and a finger on the photos sends [drag].
-pub fn draw_product_screen<Msg>(open: OpenProduct, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, move back: Msg, drag: |ui.DragEvent| -> Msg, mut v: ui.View<Msg>) {
+/// Declares the whole screen. A tap on the arrow sends [back], a finger on the photos sends
+/// [drag], and whatever opens the choice of versions sends [pick].
+pub fn draw_product_screen<Msg>(open: OpenProduct, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, move back: Msg, drag: |ui.DragEvent| -> Msg, pick: || -> Msg, mut v: ui.View<Msg>) {
     let product = open.product
     let ratio = product.photo.ratio()
     let wide = std.num.max(s.width - 2.0 * SCREEN_PAD, 1.0)
@@ -219,7 +243,7 @@ pub fn draw_product_screen<Msg>(open: OpenProduct, photos: PhotoStore, s: Produc
         v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
             draw_gallery(open, photos, s.width, drag, mut v)
             v.col("cards", ui.Box { gap: SCREEN_PAD, pad: ui.Insets.all(SCREEN_PAD) }) { mut v =>
-                draw_info(product, s, glyphs, mut v)
+                draw_info(product, open.picker.chosen, s, glyphs, pick(), mut v)
                 draw_delivery(s, glyphs, mut v)
                 v.col("details", ui.Box {}) { mut v =>
                     v.col("title", ui.Box { style: title }) { mut v => draw_title("Product Details", s.sizes.heading.height, s.sizes, s.palette, mut v) }
@@ -231,6 +255,6 @@ pub fn draw_product_screen<Msg>(open: OpenProduct, photos: PhotoStore, s: Produc
         // Keeps the clock and the battery readable over any photo.
         v.rect("status-bar-shade", ui.Box { h: .Fixed(s.safe_area.top * 1.5), style: shade })
         draw_top_bar(s, open.offset, move back, mut v)
-        draw_action_bar(s, glyphs, mut v)
+        draw_action_bar(s, glyphs, pick, mut v)
     }
 }

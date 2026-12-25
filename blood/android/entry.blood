@@ -101,6 +101,16 @@ priv fn turn_photo(mut session: Session, ev: ui.engine.HostEvent, label: [u8]) -
     true
 }
 
+/// Whether the pressed button lies on something that scrolls.
+priv fn presses_scrolled(session: Session) -> bool {
+    let id = session.surface.inner.window.pressed()
+    while session.surface.inner.window.a11y.node(id) is .Some(node) {
+        if node.role is .ScrollView { return true }
+        id = node.parent
+    }
+    false
+}
+
 /// Tells the feed what part of it is on the screen, and asks for a new frame when that changes the picture.
 priv fn fit_feed(mut session: Session, now_ns: u64) {
     let scroll = shop.feed_scroll()
@@ -187,17 +197,17 @@ pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, red
         } else if kind == ui.android.EV_ACCESS_ACTION {
             if !turn_photo(mut session, ev, text) { let _ = session.surface.scroll_page(ev) }
         } else if kind <= ui.engine.EV_KEY_UP {
-            let on_product = session.app.product_shown
+            let page = (session.app.product_shown, session.app.open_picker() is .Some(_))
             session.app.now_ns = now_ns
             if session.fling.drops(ev) {
                 stop_fling = ui.android.REQ_STOP_FLING
             } else {
                 ui.android.route(mut session.surface.inner.window, mut session.app, ev)
             }
-            if session.app.product_shown != on_product { session.fling.page_changed() }
-            // Taking the press back leaves only the stop. The product screen has no buttons that
-            // scroll, so there every touch on a button is a real tap.
-            if !on_product && session.fling.stopped_by(ev) {
+            if (session.app.product_shown, session.app.open_picker() is .Some(_)) != page { session.fling.page_changed() }
+            // Taking the press back leaves only the stop. A button that stands still, such as those of
+            // the action bar, was meant to be pressed.
+            if session.fling.stopped_by(ev) && presses_scrolled(session) {
                 let release = ui.engine.HostEvent { kind: ui.engine.EV_BLUR, mods: 0u32, a: 0i32, b: 0i32, t_ns: now_ns }
                 ui.android.route(mut session.surface.inner.window, mut session.app, release)
             }
@@ -223,9 +233,10 @@ pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, red
         let state = session.app.saved_state(session.surface.inner.window.scroll_of(shop.feed_scroll()))
         let dirty = state != session.saved_state
         session.saved_state = move state
+        let pull = if kind == ui.engine.EV_DOWN && session.app.open_picker() is .Some(picker) && picker.is_pulled() { ui.android.REQ_CAPTURE } else { 0u32 }
         // Lets Android send Back here instead of leaving the app.
         let back = if session.app.product_shown { ui.android.REQ_BACK } else { 0u32 }
-        session.surface.requests(0u32, dirty) | back | stop_fling
+        session.surface.requests(0u32, dirty) | back | stop_fling | pull
     }
 }
 

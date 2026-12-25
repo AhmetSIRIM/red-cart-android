@@ -7,6 +7,8 @@ pub enum Msg {
     Close
     /// A finger on the photos of the open product.
     DragPhotos { event: ui.DragEvent }
+    /// Something in the sheet that chooses a version of the open product.
+    Picker { msg: PickerMsg }
 }
 
 pub struct Shop {
@@ -20,6 +22,7 @@ pub struct Shop {
     /// The product opened last. It stays after closing, because it is still seen sliding away.
     pub product: Option<OpenProduct>
     pub product_shown: bool
+    height: f32
     /// The time of the event a host is passing on, for the speed of a finger.
     pub now_ns: u64
     /// Where to scroll the product screen before it is first drawn.
@@ -31,7 +34,7 @@ pub struct Shop {
 
 pub fn Shop.new(move catalog: Catalog, move glyphs: GlyphWidths) -> Shop {
     let photos = PhotoStore.new(catalog.photo_count)
-    Shop { safe_area: ui.Insets.all(0.0), text_sizes: TextSizes {}, palette: Palette.light(), glyphs: move glyphs, feed: Feed.new(move catalog), photos: move photos, product: .None, product_shown: false, now_ns: 0u64, start_offset: .None, restored: .None, glyphs_changed: false }
+    Shop { safe_area: ui.Insets.all(0.0), text_sizes: TextSizes {}, palette: Palette.light(), glyphs: move glyphs, feed: Feed.new(move catalog), photos: move photos, product: .None, product_shown: false, height: 0.0, now_ns: 0u64, start_offset: .None, restored: .None, glyphs_changed: false }
 }
 
 /// Uses the widths of the font that is really drawn, from the next `Shop.show` on.
@@ -41,12 +44,12 @@ pub fn Shop.use_glyphs(mut s: Shop, move glyphs: GlyphWidths) {
 }
 
 /// The feed's scroll view, which a host asks for its scroll position.
-pub fn feed_scroll() -> ui.Id { ui.key("screen").child("feed-slot").child("feed-page").child("feed") }
+pub fn feed_scroll() -> ui.Id { ui.key("window").child("screen").child("feed-slot").child("feed-page").child("feed") }
 
 /// The scroll view of the product screen, while there is one.
 pub fn Shop.product_scroll(s: Shop) -> Option<ui.Id> {
     if !s.product_shown { return .None }
-    .Some(ui.key("screen").child("product-slot").child("product-page").child("product").child("scroll"))
+    .Some(ui.key("window").child("screen").child("product-slot").child("product-page").child("product").child("scroll"))
 }
 
 pub fn Shop.open_product(mut s: Shop, index: u64) {
@@ -74,6 +77,16 @@ pub fn Shop.photo_beside(s: Shop, forward: bool) -> Option<u64> {
     let page = open.gallery.page
     if forward { return if page < open.product.other_photos.len() { .Some(page + 1u64) } else { .None } }
     if page > 0u64 { .Some(page - 1u64) } else { .None }
+}
+
+priv fn Shop.set_picker(mut s: Shop, picker: SpecPicker) {
+    let .Some(open) = std.mem.replace(mut s.product, .None) else { return }
+    s.product = .Some(OpenProduct { picker, ..open })
+}
+
+/// The sheet over the product screen, while it is up.
+pub fn Shop.open_picker(s: Shop) -> Option<SpecPicker> {
+    if s.product_shown && s.product is .Some(open) && open.picker.shown { .Some(open.picker) } else { .None }
 }
 
 priv fn Shop.drag_photos(mut s: Shop, event: ui.DragEvent) {
@@ -115,8 +128,8 @@ pub fn Shop.wanted_photos(s: Shop, limit: u64) -> Vec<Photo> {
 
 /// One place takes a number and a fraction. The feed's place comes first, then the open product's.
 priv const PLACE_BYTES: u64 = 8u64
-/// After the product's place comes the number of the photo it shows.
-priv const PRODUCT_BYTES: u64 = PLACE_BYTES + 4u64
+/// After the product's place come the number of the photo it shows and the choice of a version.
+priv const PRODUCT_BYTES: u64 = PLACE_BYTES + 8u64
 priv const AT_THE_TOP: u32 = 0xFFFFFFFFu32
 
 priv fn push_word(mut bytes: Vec<u8>, word: u32) {
@@ -130,7 +143,7 @@ priv fn push_place(mut bytes: Vec<u8>, number: u32, fraction: f32) {
 
 /// Where the reader is in the feed, for `Shop.restore`. It names the card and not the offset, because
 /// a rotation or a new text size gives every card another place. An open product comes with its
-/// scroll position and the photo it shows. Empty at the top of the feed with nothing open.
+/// scroll position, the photo it shows and the choice of a version. Empty at the top of the feed with nothing open.
 pub fn Shop.saved_state(s: Shop, offset: f32) -> Vec<u8> {
     let anchor = if s.restored is .Some(_) { s.restored } else { s.feed.anchor_at(offset) }
     let bytes: Vec<u8> = []
@@ -141,6 +154,7 @@ pub fn Shop.saved_state(s: Shop, offset: f32) -> Vec<u8> {
     if s.product_shown && s.product is .Some(open) {
         push_place(mut bytes, open.index.to_u32(), s.start_offset ?? open.offset)
         push_word(mut bytes, open.gallery.page.to_u32())
+        push_word(mut bytes, open.picker.packed())
     }
     bytes
 }
@@ -159,8 +173,11 @@ pub fn Shop.restore(mut s: Shop, state: [u8]) -> bool {
         if product >= s.feed.catalog.products.len() || !(offset >= 0.0 && std.f32.is_finite(offset)) { return false }
         let page = std.bytes.load_u32_le(state, 2u64 * PLACE_BYTES).to_u64()
         if page > s.feed.catalog.products[product].other_photos.len() { return false }
+        let word = std.bytes.load_u32_le(state, 2u64 * PLACE_BYTES + 4u64)
+        let .Some(picker) = SpecPicker.unpacked(word, s.feed.catalog.products[product].specs.view_of()) else { return false }
         s.open_product(product)
         s.show_photo(page)
+        s.set_picker(picker)
         s.start_offset = .Some(offset)
     }
     if number != AT_THE_TOP { s.restored = .Some(FeedAnchor { index, hidden }) }
@@ -178,6 +195,7 @@ pub struct Shown {
 /// Fits the feed to a screen of [size] scrolled down by [offset]. A host calls this after every
 /// event, since `draw` cannot see the scroll position.
 pub fn Shop.show(mut s: Shop, size: ui.Size, offset: f32) -> Shown {
+    s.height = size.h
     let width = size.w - s.safe_area.left - s.safe_area.right
     let height = size.h - s.safe_area.top
     // Until the window has a size there is nothing to lay out.
@@ -194,11 +212,10 @@ pub fn Shop.show(mut s: Shop, size: ui.Size, offset: f32) -> Shown {
     Shown { redraw: true, scroll_by: kept - offset }
 }
 
-priv fn draw_product_page(s: Shop, open: OpenProduct, width: f32, entered: f32, mut v: ui.View<Msg>) {
-    let screen = ProductScreen {
-        width, safe_area: s.safe_area, sizes: s.text_sizes, palette: s.palette, entered
+priv fn product_screen(s: Shop, width: f32, entered: f32) -> ProductScreen {
+    ProductScreen {
+        width, height: s.height, safe_area: s.safe_area, sizes: s.text_sizes, palette: s.palette, entered
     }
-    draw_product_screen(open, s.photos, screen, s.glyphs, Msg.Close, { event => Msg.DragPhotos { event } }, mut v)
 }
 
 impl ui.App<Msg> for Shop {
@@ -213,22 +230,30 @@ impl ui.App<Msg> for Shop {
         })
         let feed_page = v.style(ui.Style { pad: ui.Insets { top: s.safe_area.top } })
         if s.product_shown { v.key(.Escape, ui.Mods {}, Msg.Close) }
-        v.stack("screen", ui.Box { h: .Fill, style: screen }) { mut v =>
-            if slid < 1.0 {
-                v.row("feed-slot", ui.Box { w: .Fixed(width * (1.0 - slid)), h: .Fill, justify: .End }) { mut v =>
-                    v.col("feed-page", ui.Box { w: .Fixed(width), h: .Fill, style: feed_page }) { mut v =>
-                        v.scroll("feed", ui.Box { h: .Fill, pad: ui.Insets { bottom: s.safe_area.bottom } }) { mut v =>
-                            draw_feed(s.feed, s.photos, s.palette, { index => Msg.Open { index } }, mut v)
+        v.stack("window", ui.Box { h: .Fill }) { mut v =>
+            v.stack("screen", ui.Box { h: .Fill, style: screen }) { mut v =>
+                if slid < 1.0 {
+                    v.row("feed-slot", ui.Box { w: .Fixed(width * (1.0 - slid)), h: .Fill, justify: .End }) { mut v =>
+                        v.col("feed-page", ui.Box { w: .Fixed(width), h: .Fill, style: feed_page }) { mut v =>
+                            v.scroll("feed", ui.Box { h: .Fill, pad: ui.Insets { bottom: s.safe_area.bottom } }) { mut v =>
+                                draw_feed(s.feed, s.photos, s.palette, { index => Msg.Open { index } }, mut v)
+                            }
+                        }
+                    }
+                }
+                if (slid > 0.0 || s.product_shown) && s.product is .Some(open) {
+                    // It starts at zero, since the first draw of a visit still has the page off the screen.
+                    let entered = v.spring("entered", if slid > 0.0 { 1.0 } else { 0.0 }, ui.motion.DRIFT)
+                    v.row("product-slot", ui.Box { h: .Fill, pad: ui.Insets { left: width * (1.0 - slid) } }) { mut v =>
+                        v.col("product-page", ui.Box { w: .Fixed(width), h: .Fill }) { mut v =>
+                            draw_product_screen(open, s.photos, product_screen(s, width, entered), s.glyphs, Msg.Close, { event => Msg.DragPhotos { event } }, { => Msg.Picker { msg: .Open } }, mut v)
                         }
                     }
                 }
             }
-            if (slid > 0.0 || s.product_shown) && s.product is .Some(open) {
-                // It starts at zero, since the first draw of a visit still has the page off the screen.
-                let entered = v.spring("entered", if slid > 0.0 { 1.0 } else { 0.0 }, ui.motion.DRIFT)
-                v.row("product-slot", ui.Box { h: .Fill, pad: ui.Insets { left: width * (1.0 - slid) } }) { mut v =>
-                    v.col("product-page", ui.Box { w: .Fixed(width), h: .Fill }) { mut v => draw_product_page(s, open, width, entered, mut v) }
-                }
+            if s.product_shown && s.product is .Some(open) {
+                // Beside the page and not on it, so that its shade also reaches the edges the page keeps free.
+                draw_spec_picker(open.product, open.picker, s.photos, product_screen(s, width, 1.0), s.glyphs, { msg => Msg.Picker { msg } }, mut v)
             }
         }
     }
@@ -239,6 +264,12 @@ impl ui.App<Msg> for Shop {
             .Open { index } => { if !s.product_shown { s.open_product(index) } }
             .Close => s.product_shown = false
             .DragPhotos { event } => s.drag_photos(event)
+            .Picker { msg } => {
+                let .Some(open) = s.product else { return }
+                let picker = open.picker
+                picker.on(msg, open.product.specs.view_of(), s.now_ns)
+                s.set_picker(picker)
+            }
         }
     }
 }
