@@ -37,11 +37,11 @@ device before, and get its products from us:
 
   Why: pull request checks do not run them, so a mistake would only show up at night.
 
-- Before relying on a new device test, we recommend seeing it fail on a purposely broken app and pass 20 times
+- Before relying on a new device test, we recommend seeing it fail on a purposely broken app and pass 5 times
   in a row on the working one.
 
-  Why: we are trying out a pre-alpha language, which is hard enough without flaky tests. This gives every
-  test the same standard. We chose 20 ourselves, after one test failed for the first time in the 19th round.
+  Why: we are trying out a pre-alpha language, which is hard enough without flaky tests. More rounds slow us
+  down and find little: most flaky tests failed within the first 3. We chose 5 ourselves.
 
 - Run the tests marked "CoolMall" on both apps: same products, same device, release builds.
 
