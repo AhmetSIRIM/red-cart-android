@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.res.Configuration
 import android.os.Bundle
 import android.view.View
+import androidx.core.view.WindowCompat
 import kotlin.concurrent.thread
 import org.bloodlang.ui.BloodView
 
@@ -11,8 +12,13 @@ import org.bloodlang.ui.BloodView
 class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Blood says how much the bars and the keyboard cover. Older Android versions would also shrink the
+        // window, and the shop would make room for them twice.
+        WindowCompat.enableEdgeToEdge(window)
         // A theme change recreates the activity, so this is never out of date.
         val darkMode = resources.configuration.isInDarkMode()
+        // Blood sets the color of the icons in the status bar only.
+        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = !darkMode
         val shop = BloodView(this, BloodView.Blending.SRGB).apply {
             // A stable id lets Android hand the saved state back to this view.
             id = R.id.shop_view

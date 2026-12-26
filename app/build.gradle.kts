@@ -102,3 +102,7 @@ androidComponents {
         variant.sources.jniLibs?.addGeneratedSourceDirectory(buildBlood, BuildBloodLibrary::outputDirectory)
     }
 }
+
+dependencies {
+    implementation(libs.androidx.core)
+}
