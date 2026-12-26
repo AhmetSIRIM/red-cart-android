@@ -50,13 +50,23 @@ struct Pagination { total: u64, size: u64, page: u64 }
 struct GoodsPage { list: Vec<Goods>, pagination: Pagination }
 
 @derive(std.Json)
-struct Detail { goodsInfo: Goods, coupon: Vec<Banner> = [], comment: Vec<Banner> = [] }
+struct GoodsComment { id: u64, goodsId: u64, content: str, starCount: u64, pics: Vec<str>, nickName: str, createTime: str }
+
+@derive(std.Json)
+struct CommentPage { list: Vec<GoodsComment>, pagination: Pagination }
+
+@derive(std.Json)
+struct Detail { goodsInfo: Goods, coupon: Vec<Banner> = [], comment: Vec<GoodsComment> }
 
 @derive(std.Json, Copy)
 struct PageRequest { page: u64 = 1u64, size: u64 = PAGE_SIZE }
 
 @derive(std.Json, Copy)
 struct SpecRequest { goodsId: u64 }
+
+/// Here CoolMall sends the product as text.
+@derive(std.Json)
+struct CommentRequest { goodsId: str, page: u64 = 1u64, size: u64 = PAGE_SIZE }
 
 @derive(std.Json)
 struct Answer<T> { code: u64 = SUCCESS, message: str = "success", data: T }
@@ -92,12 +102,32 @@ priv fn goods_between(catalog: shop.Catalog, start: u64, end: u64) -> Vec<Goods>
     [goods_at(catalog, index) for index: u64 in std.num.min(start, last)..last]
 }
 
+/// The comments of the product at [index] from [start] up to, but not including, [end], as far as they go.
+priv fn comments_between(catalog: shop.Catalog, index: u64, start: u64, end: u64) -> Vec<GoodsComment> {
+    let product = catalog.products[index]
+    let last = std.num.min(end, product.comments.len())
+    let found: Vec<GoodsComment> = []
+    for turn: u64 in std.num.min(start, last)..last {
+        let place = product.comments[turn]
+        let comment = catalog.comments[place]
+        found.push(GoodsComment {
+            id: place + 1u64, goodsId: index + 1u64, content: comment.text.clone(), starCount: comment.stars
+            pics: [photo_address(photo) for photo in comment.photos(product)]
+            nickName: comment.author.clone(), createTime: comment.written.clone()
+        })
+    }
+    found
+}
+
 /// The place of the product that the query names with [key].
 priv fn asked_product(req: http.Request, key: str, catalog: shop.Catalog) -> Option<u64> {
-    let id = try {
-        let query = std.text.from_utf8(req.query().to_vec())?
-        std.num.parse_u64(http.Form.get_cloned(http.Form.parse(query), key) ?? "")?
-    } catch {
+    let query = try { std.text.from_utf8(req.query().to_vec())? } catch { std.Malformed { .. } => return .None }
+    place_of(http.Form.get_cloned(http.Form.parse(query), key) ?? "", catalog)
+}
+
+/// The place of the product that CoolMall calls [name].
+priv fn place_of(name: str, catalog: shop.Catalog) -> Option<u64> {
+    let id = try { std.num.parse_u64(name)? } catch {
         std.Malformed { .. } => return .None
         std.Overflow { .. } => return .None
     }
@@ -122,6 +152,7 @@ layer ProductServer: http.App needs { std.sys.Fs } {
         b.add(.Get, "/app/goods/info/info", 3)?
         b.add(.Post, "/app/goods/spec/list", 4)?
         b.add(.Get, "/photo/{file}", 5)?
+        b.add(.Post, "/app/goods/comment/page", 6)?
     }
 
     fn handle(mut req: http.Request) -> http.Response {
@@ -135,7 +166,7 @@ layer ProductServer: http.App needs { std.sys.Fs } {
                 answer(GoodsPage { list: goods_between(catalog, start, start + asked.size), pagination })
             }
             2 => if asked_product(req, "goodsId", catalog) is .Some(index) {
-                answer(Detail { goodsInfo: goods_at(catalog, index) })
+                answer(Detail { goodsInfo: goods_at(catalog, index), comment: comments_between(catalog, index, 0u64, shop.FIRST_COMMENTS) })
             } else { http.Response.status(404u16) }
             3 => if asked_product(req, "id", catalog) is .Some(index) {
                 answer(goods_at(catalog, index))
@@ -144,6 +175,13 @@ layer ProductServer: http.App needs { std.sys.Fs } {
                 let asked = try { req.json<SpecRequest>()? } catch { http.Answered { answer: refusal } => return refusal }
                 if asked.goodsId < 1u64 || asked.goodsId > catalog.products.len() { return http.Response.status(404u16) }
                 answer(goods_at(catalog, asked.goodsId - 1u64).specs.clone())
+            }
+            6 => {
+                let asked = try { req.json<CommentRequest>()? } catch { http.Answered { answer: refusal } => return refusal }
+                let .Some(index) = place_of(asked.goodsId, catalog) else { return http.Response.status(404u16) }
+                let start = std.num.max(asked.page, 1u64) * asked.size - asked.size
+                let pagination = Pagination { total: catalog.products[index].comments.len(), size: asked.size, page: asked.page }
+                answer(CommentPage { list: comments_between(catalog, index, start, start + asked.size), pagination })
             }
             _ => photo_answer(req.param(0) ?? "", catalog)
         }

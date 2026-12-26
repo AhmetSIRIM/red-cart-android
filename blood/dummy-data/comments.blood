@@ -1,0 +1,27 @@
+namespace dummy_data
+
+/// Every product takes some of these. No buyer behind them is real.
+priv fn comments() -> Vec<shop.Comment> {
+    [
+        shop.Comment { author: "Mila", stars: 5u64, text: "Exactly as in the photos. It feels solid, and it was well packed.", written: "2026-12-18 19:42", photo_count: 3u64 }
+        shop.Comment { author: "Tom B.", stars: 4u64, text: "Good for the price. The color is a little darker than I expected.", written: "2026-12-15 08:10" }
+        shop.Comment { author: "Reader of small print", stars: 5u64, text: "I compared it with two others before I bought it. This one is heavier, better finished, and the only one that came with a manual I could follow. After a month of daily use there is nothing I would change.", written: "2026-12-11 21:03", photo_count: 1u64 }
+        shop.Comment { author: "Aylin", stars: 3u64, text: "It does what it should. The box arrived with a dent.", written: "2026-12-09 12:27", photo_count: 1u64 }
+        shop.Comment { author: "J. Okafor", stars: 5u64, text: "A gift for my sister. She has not put it down since.", written: "2026-12-02 17:55" }
+        shop.Comment { author: "Noor", stars: 2u64, text: "Smaller than I thought. Please read the size before you order.", written: "2026-11-30 10:14" }
+        shop.Comment { author: "Carlos", stars: 5u64, text: "Second one I buy.", written: "2026-11-24 22:31", photo_count: 2u64 }
+        shop.Comment { author: "Ines", stars: 4u64, text: "", written: "2026-11-19 07:48" }
+        shop.Comment { author: "Quiet neighbor", stars: 5u64, text: "Arrived a day early, and looks even better in the evening light.", written: "2026-11-12 18:20", photo_count: 1u64 }
+        shop.Comment { author: "Petra", stars: 1u64, text: "Mine came broken. The exchange was quick and friendly, so one star is for the parcel, not for the people.", written: "2026-11-06 15:39", photo_count: 1u64 }
+        shop.Comment { author: "Sam", stars: 5u64, text: "Simple and good.", written: "2026-10-28 09:02" }
+        shop.Comment { author: "Hiro", stars: 4u64, text: "Easy to clean, as promised.", written: "2026-10-21 13:16", photo_count: 1u64 }
+    ]
+}
+
+/// The comments of the product at this place, from the newest to the oldest. Every seventh product has none yet.
+priv fn comments_of(index: u64, all: u64) -> Vec<u64> {
+    if index % 7u64 == 5u64 { return [] }
+    let count = 1u64 + index * 5u64 % all
+    let first = index * 3u64 % (all - count + 1u64)
+    [place for place: u64 in first..first + count]
+}
