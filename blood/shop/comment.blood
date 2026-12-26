@@ -3,6 +3,7 @@ namespace shop
 /// What a buyer says about a product.
 @derive(Eq)
 pub struct Comment {
+    pub id: u64
     pub author: str
     /// From one to five.
     pub stars: u64

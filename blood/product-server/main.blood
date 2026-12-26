@@ -83,21 +83,16 @@ priv fn photo_file(number: u64) -> str { if number < 10u64 { "0${number}.jpg" } 
 
 priv fn photo_address(photo: shop.Photo) -> str { "$ADDRESS/photo/${photo_file(photo.number)}" }
 
-/// The product at [index]. CoolMall counts from one.
+/// The product at [index].
 priv fn goods_at(catalog: shop.Catalog, index: u64) -> Goods {
     let product = catalog.products[index]
-    let id = index + 1u64
     let photos: Vec<str> = [photo_address(photo) for photo in product.photos()]
-    let specs: Vec<GoodsSpec> = []
-    for place: u64 in 0..product.specs.len() {
-        let spec = product.specs[place]
-        specs.push(GoodsSpec {
-            id: id * 10u64 + place, goodsId: id, name: spec.name.clone()
-            price: spec.price, stock: spec.stock, images: [photo_address(spec.photo)]
-        })
-    }
+    let specs: Vec<GoodsSpec> = [GoodsSpec {
+        id: spec.id, goodsId: product.id, name: spec.name.clone()
+        price: spec.price, stock: spec.stock, images: [photo_address(spec.photo)]
+    } for spec in product.specs]
     Goods {
-        id, title: product.name.clone(), subTitle: product.summary.clone(), mainPic: photo_address(product.photo)
+        id: product.id, title: product.name.clone(), subTitle: product.summary.clone(), mainPic: photo_address(product.photo)
         pics: photos.clone(), contentPics: photos, price: product.price, sold: product.sold, specs
     }
 }
@@ -117,7 +112,7 @@ priv fn comments_between(catalog: shop.Catalog, index: u64, start: u64, end: u64
         let place = product.comments[turn]
         let comment = catalog.comments[place]
         found.push(GoodsComment {
-            id: place + 1u64, goodsId: index + 1u64, content: comment.text.clone(), starCount: comment.stars
+            id: comment.id, goodsId: product.id, content: comment.text.clone(), starCount: comment.stars
             pics: [photo_address(photo) for photo in comment.photos(product)]
             nickName: comment.author.clone(), createTime: comment.written.clone()
         })
@@ -131,7 +126,7 @@ priv fn coupons_at(catalog: shop.Catalog, index: u64) -> Vec<GoodsCoupon> {
     for place in catalog.products[index].coupons {
         let coupon = catalog.coupons[place]
         found.push(GoodsCoupon {
-            id: place + 1u64, title: coupon.title.clone(), description: coupon.instructions.clone(), amount: coupon.amount
+            id: coupon.id, title: coupon.title.clone(), description: coupon.instructions.clone(), amount: coupon.amount
             endTime: coupon.valid_until.clone(), condition: CouponCondition { fullAmount: coupon.least_total }
         })
     }

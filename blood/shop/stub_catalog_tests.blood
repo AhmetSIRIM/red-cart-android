@@ -6,20 +6,21 @@ priv fn stub_photo(number: u64) -> Photo {
     Photo { number, width: 400u64, height: 260u64 + number * 137u64 % 340u64, color: 0x808080u32 }
 }
 
-priv fn stub_spec(name: str, price: u64, stock: u64) -> Spec {
-    Spec { name: name.clone(), price, stock, photo: stub_photo(0u64) }
+priv fn stub_spec(id: u64, name: str, price: u64, stock: u64) -> Spec {
+    Spec { id, name: name.clone(), price, stock, photo: stub_photo(0u64) }
 }
 
 priv fn stub_product(index: u64) -> Product {
+    let id = index + 1u64
     Product {
-        name: "Mug ${index}"
+        id, name: "Mug ${index}"
         summary: if index % 2u64 == 0u64 { "Easy to clean" } else { "" }
         price: 1290u64 + index
         sold: index
         photo: stub_photo(index % STUB_PHOTOS)
         // Every third product has three photos, the others one.
         other_photos: if index % 3u64 == 0u64 { [stub_photo((index + 1u64) % STUB_PHOTOS), stub_photo((index + 2u64) % STUB_PHOTOS)] } else { [] }
-        specs: [stub_spec("Small", 1190u64, 3u64), stub_spec("Large", 1590u64, 8u64), stub_spec("Gift Box", 1690u64, 0u64)]
+        specs: [stub_spec(id * 10u64, "Small", 1190u64, 3u64), stub_spec(id * 10u64 + 1u64, "Large", 1590u64, 8u64), stub_spec(id * 10u64 + 2u64, "Gift Box", 1690u64, 0u64)]
         // Every fourth product has no comment.
         comments: if index % 4u64 == 0u64 { [] } else { [0u64, 1u64, 2u64, 3u64] }
         coupons: if index % 4u64 == 0u64 { [] } else { [0u64, 1u64] }
@@ -27,12 +28,12 @@ priv fn stub_product(index: u64) -> Product {
 }
 
 priv fn stub_comment(index: u64) -> Comment {
-    Comment { author: "Buyer ${index}", stars: index + 1u64, text: if index == 1u64 { "" } else { "Fine" }, written: "2026-01-0${index + 1u64} 10:00", photo_count: index }
+    Comment { id: index + 1u64, author: "Buyer ${index}", stars: index + 1u64, text: if index == 1u64 { "" } else { "Fine" }, written: "2026-01-0${index + 1u64} 10:00", photo_count: index }
 }
 
 priv fn stub_coupon(index: u64) -> Coupon {
-    if index == 0u64 { return Coupon { title: "Summer", instructions: "Not for money", amount: 20u64, least_total: 200u64, valid_until: "2030-01-01" } }
-    Coupon { title: "Winter", instructions: "Once per order", amount: 50u64, least_total: 400u64, valid_until: "2030-02-01" }
+    if index == 0u64 { return Coupon { id: 1u64, title: "Summer", instructions: "Not for money", amount: 20u64, least_total: 200u64, valid_until: "2030-01-01" } }
+    Coupon { id: 2u64, title: "Winter", instructions: "Once per order", amount: 50u64, least_total: 400u64, valid_until: "2030-02-01" }
 }
 
 /// Canned products for the tests of this package.
