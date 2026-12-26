@@ -66,6 +66,19 @@ class GestureTest {
         shop.waitFor("Ring twice")
     }
 
+    /** Android may shrink the window for the keyboard, and Blood tells its height. Only one of them may count. */
+    @Test
+    fun thePageMakesRoomForTheKeyboardOnlyOnce() {
+        shop.start()
+        shop.openJug()
+        shop.startOrder()
+        shop.write("Order Remark", "Ring twice") {
+            // The title leaves the screen when the page makes too much room.
+            shop.waitFor("Confirm Order")
+            assertTrue("the remark lies behind something", shop.showsALine("Ring twice"))
+        }
+    }
+
     @Test
     fun aPullOnItsTopClosesTheSheet() {
         shop.start()
