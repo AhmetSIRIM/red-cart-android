@@ -234,20 +234,16 @@ priv fn send_requests(mut session: Session) needs { ServerBridge } {
     session.surface.inner.window.invalidate()
 }
 
-/// What of the shop is in front.
+/// What a touch meets.
 @derive(Copy, Eq)
-priv struct Page {
-    product: bool
-    cart: bool
-    comments: bool
+priv struct Front {
+    page: Option<shop.Page>
+    /// Tells apart the pages of an order as well.
+    scroll: Option<ui.Id>
     sheet: bool
-    /// The page of an order, or `ui.Id.none()`.
-    order: ui.Id
 }
 
-priv fn page(app: shop.Shop) -> Page {
-    Page { product: app.product_shown, cart: app.cart_shown, comments: app.comments_shown, sheet: app.sheet_shown(), order: app.order_scroll() ?? ui.Id.none() }
-}
+priv fn front(app: shop.Shop) -> Front { Front { page: app.pages.front(), scroll: app.page_scroll(), sheet: app.sheet_shown() } }
 
 /// Whether the pressed button lies on something that scrolls.
 priv fn presses_scrolled(session: Session) -> bool {
@@ -276,55 +272,19 @@ priv fn Session.scroll_to(mut session: Session, scroll: ui.Id, offset: f32, now_
     session.surface.inner.window.invalidate()
 }
 
-/// Tells the product screen where it is scrolled to, and first scrolls a newly opened one to its start
-/// or a restored one to its old place.
-priv fn fit_product(mut session: Session, now_ns: u64) {
-    let .Some(scroll) = session.app.product_scroll() else { return }
-    if session.app.take_start_offset() is .Some(start) {
-        session.scroll_to(scroll, start, now_ns)
-    }
-    if session.app.product_scrolled(session.surface.inner.window.scroll_of(scroll)) {
-        session.surface.inner.window.invalidate()
-    }
+/// Scrolls a page that comes up to where it starts, and tells the shop what part of it is on the screen.
+priv fn fit_page(mut session: Session, now_ns: u64) {
+    let .Some(scroll) = session.app.page_scroll() else { return }
+    if session.app.take_page_start() is .Some(start) { session.scroll_to(scroll, start, now_ns) }
+    if session.app.page_scrolled(session.surface.inner.window.scroll_of(scroll)) { session.surface.inner.window.invalidate() }
 }
 
-/// Scrolls the cart to where it starts, and tells it what part of it is on the screen.
-priv fn fit_cart(mut session: Session, now_ns: u64) {
-    let .Some(scroll) = session.app.cart_scroll() else { return }
-    if session.app.take_cart_start() is .Some(start) {
-        session.scroll_to(scroll, start, now_ns)
-    }
-    if session.app.cart_scrolled(session.surface.inner.window.scroll_of(scroll)) {
-        session.surface.inner.window.invalidate()
-    }
-}
-
-/// Scrolls the comments to where they start, and tells the shop how far the reader is.
-priv fn fit_comments(mut session: Session, now_ns: u64) {
-    let .Some(scroll) = session.app.comments_scroll() else { return }
-    if session.app.take_comments_start() is .Some(start) {
-        session.scroll_to(scroll, start, now_ns)
-    }
-    session.app.comments_scrolled(session.surface.inner.window.scroll_of(scroll))
-}
-
-/// Lets the shop ask for more comments before the reader gets to the end. Only right after a layout, since an older one
-/// does not know the comments that came last.
-priv fn look_for_comments_end(mut session: Session) {
-    let .Some(end) = session.app.comments_end() else { return }
+/// Lets the shop ask for the rest of a list before the reader gets to its end. Only right after a layout, since an older
+/// one does not know what came last.
+priv fn look_for_list_end(mut session: Session) {
+    let .Some(end) = session.app.list_end() else { return }
     let window = session.surface.inner.window
-    if window.rect_of(end) is .Some(rect) && rect.y < 2.0 * window.vp().h { session.app.near_comments_end() }
-}
-
-/// Scrolls the page of an order to where it starts, and tells the shop what part of it is on the screen.
-priv fn fit_order(mut session: Session, now_ns: u64) {
-    let .Some(scroll) = session.app.order_scroll() else { return }
-    if session.app.take_order_start() is .Some(start) {
-        session.scroll_to(scroll, start, now_ns)
-    }
-    if session.app.order_scrolled(session.surface.inner.window.scroll_of(scroll)) {
-        session.surface.inner.window.invalidate()
-    }
+    if window.rect_of(end) is .Some(rect) && rect.y < 2.0 * window.vp().h { session.app.near_list_end() }
 }
 
 /// Far below the end of any order, for a scroll that the next layout moves back to the end.
@@ -375,7 +335,7 @@ priv fn take_edit(mut session: Session, ev: ui.engine.HostEvent, data: [u8]) -> 
         session.app.write_remark(editor.value, editor.selection, editor.height - EDITOR_PAD)
         session.surface.inner.window.invalidate()
         // A field that grows would do so behind the bar below it.
-        if ev.kind == ui.android.EV_EDITOR_HEIGHT && session.app.order_scroll() is .Some(scroll) { session.scroll_to(scroll, PAST_THE_END, ev.t_ns) }
+        if ev.kind == ui.android.EV_EDITOR_HEIGHT && session.app.page_scroll() is .Some(scroll) { session.scroll_to(scroll, PAST_THE_END, ev.t_ns) }
     }
     true
 }
@@ -425,7 +385,7 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
             if ui.android.Edges.decode(text) is .Some(edges) {
                 let covered = edges.combined()
                 // The field is the last thing on its page, so its end is what the keyboard would cover.
-                if covered.bottom > session.app.safe_area.bottom && written_field(session) is .Some(_) && session.app.order_scroll() is .Some(scroll) {
+                if covered.bottom > session.app.safe_area.bottom && written_field(session) is .Some(_) && session.app.page_scroll() is .Some(scroll) {
                     session.scroll_to(scroll, PAST_THE_END, now_ns)
                 }
                 session.app.safe_area = ui.Insets {
@@ -462,7 +422,7 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
             if !turn_photo(mut session, ev, text) && !replace_remark(mut session, ev, text) { let _ = session.surface.scroll_page(ev) }
         } else if take_edit(mut session, ev, text) {
         } else if kind <= ui.engine.EV_KEY_UP {
-            let before = page(session.app)
+            let before = front(session.app)
             session.app.now_ns = now_ns
             session.app.clock = local_seconds()
             if session.fling.drops(ev) {
@@ -470,7 +430,7 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
             } else {
                 ui.android.route(mut session.surface.inner.window, mut session.app, ev)
             }
-            if page(session.app) != before { session.fling.page_changed() }
+            if front(session.app) != before { session.fling.page_changed() }
             // Taking the press back leaves only the stop. A button that stands still, such as those of
             // the action bar, was meant to be pressed.
             if session.fling.stopped_by(ev) && presses_scrolled(session) {
@@ -484,21 +444,15 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
             session.surface.inner.window.invalidate()
         }
         fit_feed(mut session, now_ns)
-        fit_product(mut session, now_ns)
-        fit_cart(mut session, now_ns)
-        fit_comments(mut session, now_ns)
-        fit_order(mut session, now_ns)
+        fit_page(mut session, now_ns)
         if kind == ui.engine.EV_TICK {
             session.surface.step(session.app, handle)
             if written_field(session) is .Some(field) { let _ = session.surface.overlay(field) }
             session.surface.show(handle)
             // Layout moves a scroll that is past the end of the content, so other cards may be in view.
             fit_feed(mut session, now_ns)
-            fit_product(mut session, now_ns)
-            fit_cart(mut session, now_ns)
-            fit_comments(mut session, now_ns)
-            fit_order(mut session, now_ns)
-            look_for_comments_end(mut session)
+            fit_page(mut session, now_ns)
+            look_for_list_end(mut session)
             open_next_photo(mut session, handle)
             if session.screen_reader_on {
                 let actions = reader_actions(session.app)
@@ -513,7 +467,7 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
         session.saved_state = move state
         let pull = if kind == ui.engine.EV_DOWN && session.app.sheet_pulled() { ui.android.REQ_CAPTURE } else { 0u32 }
         // Lets Android send Back here instead of leaving the app.
-        let back = if session.app.product_shown { ui.android.REQ_BACK } else { 0u32 }
+        let back = if session.app.pages.front() is .Some(_) { ui.android.REQ_BACK } else { 0u32 }
         session.editor_state = editor_state(session)
         // Any number but zero opens the keyboard.
         let editor_bytes = if !session.editor_state.is_empty() { shop.MOST_REMARK_BYTES.to_u32() } else { 0u32 }

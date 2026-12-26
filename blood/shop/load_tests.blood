@@ -40,13 +40,13 @@ test "a product says that it is loading, then that it failed, and a retry brings
     let app = started_shop(PHONE)
     let cmds = ui.Cmds.new<Msg>()
     app.on(Msg.Open { index: 3u64 }, mut cmds)
-    assert screen_labels(app).contains("Loading...") && app.product_scroll() is .None
+    assert screen_labels(app).contains("Loading...") && app.page_scroll() is .None
     fail_requests(mut app)
     assert has_failed(app)
     app.on(Msg.RetryProduct, mut cmds)
     assert !has_failed(app)
     serve(mut app)
-    assert screen_labels(app).contains("Mug 3") && app.product_scroll() is .Some(_)
+    assert screen_labels(app).contains("Mug 3") && app.page_scroll() is .Some(_)
 }
 
 test "a product the server no longer has fails like any other" {
@@ -62,7 +62,7 @@ test "an answer for a product the reader has left changes nothing" {
     let cmds = ui.Cmds.new<Msg>()
     app.on(Msg.Open { index: 3u64 }, mut cmds)
     let _ = app.take_requests()
-    app.on(Msg.Close, mut cmds)
+    app.on(Msg.Close { page: .Product }, mut cmds)
     assert !app.take_answer(stub_answer(.ProductPage { id: 4u64 }))
     app.on(Msg.Open { index: 5u64 }, mut cmds)
     assert !app.take_answer(stub_answer(.ProductPage { id: 4u64 }))
@@ -85,14 +85,14 @@ test "the comments say that they are loading, then that they failed, and a retry
     let cmds = ui.Cmds.new<Msg>()
     app.on(Msg.OpenComments, mut cmds)
     let labels = screen_labels(app)
-    assert labels.contains("Product Reviews") && labels.contains("Loading...") && app.comments_scroll() is .None
+    assert labels.contains("Product Reviews") && labels.contains("Loading...") && app.page_scroll() is .None
     fail_requests(mut app)
     assert has_failed(app)
     app.on(Msg.RetryComments, mut cmds)
     serve(mut app)
     assert !has_failed(app) && app.comment_list.comments.len() == 3u64
-    app.near_comments_end()
-    app.near_comments_end()
+    app.near_list_end()
+    app.near_list_end()
     fail_requests(mut app)
     assert screen_labels(app).contains("Load Failed, Click to Retry") && app.comment_list.comments.len() == 3u64
     app.on(Msg.RetryComments, mut cmds)
@@ -105,9 +105,9 @@ test "comments on a product the reader has left change nothing" {
     let cmds = ui.Cmds.new<Msg>()
     app.on(Msg.OpenComments, mut cmds)
     let late = stub_answer(app.take_requests()[0])
-    app.on(Msg.CloseComments, mut cmds)
+    app.on(Msg.Close { page: .Comments }, mut cmds)
     assert !app.take_answer(Answer { request: late.request, outcome: .Failed { reason: "" } })
-    app.on(Msg.Close, mut cmds)
+    app.on(Msg.Close { page: .Product }, mut cmds)
     app.open_product(3u64)
     serve(mut app)
     app.on(Msg.OpenComments, mut cmds)
@@ -121,7 +121,7 @@ test "a product that has not arrived is asked for again after Android recreates 
     for _i: u64 in 0..2 {
         let again = new_shop()
         assert again.restore(app.saved_state(0.0).view_of())
-        assert again.product_shown && again.take_requests().contains(.ProductPage { id: 5u64 })
+        assert again.shows(.Product) && again.take_requests().contains(.ProductPage { id: 5u64 })
         fail_requests(mut app)
     }
 }
@@ -132,7 +132,7 @@ test "comments that were on their way are asked for again after Android recreate
     app.on(Msg.OpenComments, mut cmds)
     let again = new_shop()
     assert again.restore(app.saved_state(0.0).view_of())
-    assert again.comments_shown && again.take_requests().contains(.CommentPage { product: 2u64, page: 1u64 })
+    assert again.shows(.Comments) && again.take_requests().contains(.CommentPage { product: 2u64, page: 1u64 })
 }
 
 test "too many comments are not saved, and then load again from the first" {
@@ -142,7 +142,7 @@ test "too many comments are not saved, and then load again from the first" {
     let long = Comment { text: "Fine. ".repeat(20000u64), ..stub_comment(0u64) }
     let _ = app.take_requests()
     assert app.take_answer(Answer { request: .CommentPage { product: 2u64, page: 1u64 }, outcome: .CommentPage { comments: [long], is_last: true } })
-    app.comments_scrolled(500.0)
+    let _ = app.page_scrolled(500.0)
     let state = app.saved_state(0.0)
     assert state.len() < 10000u64
     let again = new_shop()
@@ -159,7 +159,7 @@ test "a product with too much text is not saved, and loads again" {
     assert state.len() < 10000u64
     let again = new_shop()
     assert again.restore(state.view_of())
-    assert again.product_shown && again.take_requests().contains(.ProductPage { id: 1u64 })
+    assert again.shows(.Product) && again.take_requests().contains(.ProductPage { id: 1u64 })
 }
 
 test "the retry page fits a low screen and the largest text" {
@@ -174,7 +174,7 @@ test "the retry page fits a low screen and the largest text" {
 /// Opens the cart of [app].
 priv fn open_cart_of(mut app: Shop) {
     let cmds = ui.Cmds.new<Msg>()
-    app.on(Msg.Cart { msg: .Open }, mut cmds)
+    app.on(Msg.OpenCart, mut cmds)
 }
 
 test "an open cart learns new prices and leaves out what is gone" {
@@ -205,10 +205,10 @@ test "without a server the cart stays as it is, and the next opening asks again"
     fail_requests(mut app)
     assert app.cart.saved() == before && app.take_requests().is_empty()
     let cmds = ui.Cmds.new<Msg>()
-    app.on(Msg.Cart { msg: .Close }, mut cmds)
+    app.on(Msg.Close { page: .Cart }, mut cmds)
     assert !app.take_answer(Answer { request: .CartProduct { id: 2u64 }, outcome: .Gone })
     open_cart_of(mut app)
-    app.on(Msg.Cart { msg: .Close }, mut cmds)
+    app.on(Msg.Close { page: .Cart }, mut cmds)
     assert !app.take_answer(Answer { request: .CartProduct { id: 2u64 }, outcome: .Gone })
     assert app.cart.saved() == before
 }

@@ -287,14 +287,17 @@ priv fn draw_empty_cart<Msg>(s: ProductScreen, mut v: ui.View<Msg>) {
     }
 }
 
-/// Declares the whole screen, of whose lines only those near the scroll position [offset] are drawn.
-pub fn draw_cart_screen<Msg>(cart: Cart, offset: f32, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, send: |CartMsg| -> Msg, mut v: ui.View<Msg>) {
+/// The scroll view below the item that holds the screen.
+pub fn cart_scroll_in(screen: ui.Id) -> ui.Id { screen.child("cart").child("scroll") }
+
+/// Declares the whole screen, of whose lines only those near the scroll position [offset] are drawn. The arrow sends [back].
+pub fn draw_cart_screen<Msg>(cart: Cart, offset: f32, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, move back: Msg, send: |CartMsg| -> Msg, mut v: ui.View<Msg>) {
     let page = v.style(ui.Style { bg: .Some(s.palette.page) })
     v.col("cart", ui.Box { h: .Fill, style: page }) { mut v =>
         let mode: Option<BarAction<Msg>> = if cart.is_empty() { .None } else {
             .Some(BarAction { label: if cart.deleting { "Done" } else { "Edit" }, pressed: send(.SwitchMode) })
         }
-        draw_page_bar("Cart", s, send(.Close), move mode, mut v)
+        draw_page_bar("Cart", s, move back, move mode, mut v)
         if cart.is_empty() { draw_empty_cart(s, mut v); return }
         v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
             let cards = lay_out_cart(cart, s.width, s.sizes, glyphs)

@@ -51,6 +51,18 @@ pub fn PhotoStore.next_to_open(s: PhotoStore, wanted: [Photo]) -> Option<Photo> 
     .None
 }
 
+/// Each of [photos] once, as many as fit in [limit] bytes.
+priv fn first_photos(photos: Vec<Photo>, limit: u64) -> Vec<Photo> {
+    let wanted: Vec<Photo> = []
+    let bytes: u64 = 0u64
+    for photo in photos {
+        if holds(wanted.view_of(), photo.number) || bytes + photo.bytes() > limit { continue }
+        wanted.push(photo)
+        bytes += photo.bytes()
+    }
+    wanted
+}
+
 priv fn holds(photos: [Photo], number: u64) -> bool {
     for each in photos { if each.number == number { return true } }
     false

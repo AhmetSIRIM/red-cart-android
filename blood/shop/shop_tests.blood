@@ -81,7 +81,7 @@ test "a new shop goes back to the saved product, also on a wider screen and with
 
 test "the place survives when Android asks for it again before the first layout" {
     let app = new_shop()
-    let state = pack_saved(SAVED_PLACE, SavedPlace { anchor: .Some(FeedAnchor { index: 296u64, hidden: 0.5 }), product: .None })
+    let state = pack_saved(SAVED_PLACE, SavedPlace { anchor: .Some(FeedAnchor { index: 296u64, hidden: 0.5 }) })
     assert app.restore(state.view_of())
     let _ = app.show(ui.Size { w: 0.0, h: 0.0 }, 0.0)
     assert app.saved_state(0.0) == state
@@ -92,13 +92,13 @@ test "a saved place that makes no sense is refused" {
     let short: [u8; 3] = [1, 2, 3]
     assert !app.restore(short)
     for hidden in [std.f32.NAN, -1.0, 2.0] {
-        assert !app.restore(pack_saved(SAVED_PLACE, SavedPlace { anchor: .Some(FeedAnchor { index: 1u64, hidden }), product: .None }).view_of())
+        assert !app.restore(pack_saved(SAVED_PLACE, SavedPlace { anchor: .Some(FeedAnchor { index: 1u64, hidden }) }).view_of())
     }
 }
 
 test "a saved place beyond the end of the feed leads to its last card" {
     let app = new_shop()
-    assert app.restore(pack_saved(SAVED_PLACE, SavedPlace { anchor: .Some(FeedAnchor { index: std.u64.MAX, hidden: 0.0 }), product: .None }).view_of())
+    assert app.restore(pack_saved(SAVED_PLACE, SavedPlace { anchor: .Some(FeedAnchor { index: std.u64.MAX, hidden: 0.0 }) }).view_of())
     serve(mut app)
     let offset = app.show(PHONE, 0.0).scroll_by
     assert app.feed.cards.len() == STUB_PRODUCTS && offset == app.feed.cards[STUB_PRODUCTS - 1u64].top
@@ -133,33 +133,33 @@ test "a second tap while a product opens changes nothing, and closing brings the
     app.on(Msg.Open { index: 4u64 }, mut cmds)
     serve(mut app)
     assert app.product is .Some(open) && open.product.id == 4u64
-    app.on(Msg.Close, mut cmds)
-    assert app.product_scroll() is .None
+    app.on(Msg.Close { page: .Product }, mut cmds)
+    assert app.page_scroll() is .None
     assert screen_labels(app).contains("All Products")
 }
 
 test "every visit to a product starts at its top" {
     let app = opened_shop(3u64)
-    assert app.take_start_offset() == .Some(0.0)
-    let _ = app.product_scrolled(300.0)
+    assert app.take_page_start() == .Some(0.0)
+    let _ = app.page_scrolled(300.0)
     app.open_product(4u64)
     serve(mut app)
-    assert app.take_start_offset() == .Some(0.0)
-    assert app.take_start_offset() is .None
+    assert app.take_page_start() == .Some(0.0)
+    assert app.take_page_start() is .None
 }
 
 test "the open product and its scroll position are saved, also with the feed at its top" {
     let app = opened_shop(7u64)
-    let _ = app.take_start_offset()
-    let _ = app.product_scrolled(120.0)
+    let _ = app.take_page_start()
+    let _ = app.page_scrolled(120.0)
     let again = new_shop()
     assert again.restore(app.saved_state(0.0).view_of())
     assert again.saved_state(0.0) == app.saved_state(0.0)
     assert again.product is .Some(open) && open.product.id == 8u64
-    assert again.take_start_offset() is .None
+    assert again.take_page_start() is .None
     let _ = again.show(PHONE, 0.0)
-    assert again.take_start_offset() == .Some(120.0)
-    assert again.take_start_offset() is .None
+    assert again.take_page_start() == .Some(120.0)
+    assert again.take_page_start() is .None
 }
 
 /// The open product of [app] as it is saved.
@@ -168,22 +168,22 @@ priv fn product_of(app: Shop) -> SavedProduct fails { std.NotFound } {
     saved
 }
 
-/// Whether a new shop goes back to [saved].
-priv fn takes_back(move saved: SavedProduct) -> bool {
+/// Whether a new shop goes back to [saved], with [over] on top of it.
+priv fn takes_back(move saved: SavedProduct, move over: Vec<SavedPage>) -> bool {
     let app = new_shop()
-    let taken = app.restore(pack_saved(SAVED_PLACE, SavedPlace { anchor: .None, product: .Some(saved) }).view_of())
-    assert app.product_shown == taken
+    let pages: Vec<SavedPage> = [SavedPage { content: .Product { product: saved }, offset: 0.0 }]
+    pages.append_move(move over)
+    let taken = app.restore(pack_saved(SAVED_PLACE, SavedPlace { anchor: .None, pages }).view_of())
+    assert app.shows(.Product) == taken
     taken
 }
 
-test "a saved product that cannot be drawn, or scrolled nowhere, is refused" {
+test "a saved product that cannot be drawn, or a page scrolled nowhere, is refused" {
     let app = opened_shop(1u64)
-    assert takes_back(product_of(app)?)
+    assert takes_back(product_of(app)?, [])
     let flat = Photo { height: 0u64, ..stub_photo(0u64) }
-    assert !takes_back(SavedProduct { product: Product { photo: flat, ..stub_product(1u64) }, ..product_of(app)? })
-    assert !takes_back(SavedProduct { offset: std.f32.INFINITY, ..product_of(app)? })
-    assert !takes_back(SavedProduct { order_offset: -1.0, ..product_of(app)? })
-    assert !takes_back(SavedProduct { over: .Cart { deleting: false, offset: std.f32.NAN }, ..product_of(app)? })
+    assert !takes_back(SavedProduct { product: Product { photo: flat, ..stub_product(1u64) }, ..product_of(app)? }, [])
+    for offset in [std.f32.INFINITY, -1.0, std.f32.NAN] { assert !takes_back(product_of(app)?, [SavedPage { content: .Cart, offset }]) }
 }
 
 test "the photo of the open product is wanted first, and only once" {
@@ -211,7 +211,7 @@ test "the shown photo of the open product is saved, and a photo it does not have
     assert again.restore(state.view_of())
     assert again.product is .Some(open) && open.gallery.page == 1u64
     assert again.wanted_photos(OPEN_PHOTO_BYTES)[0] == stub_product(3u64).other_photos[0]
-    assert !takes_back(SavedProduct { photo: 3u64, ..product_of(app)? })
+    assert !takes_back(SavedProduct { photo: 3u64, ..product_of(app)? }, [])
 }
 
 test "a screen reader finds the photos only when there are several, and can go to each of them" {
@@ -230,9 +230,9 @@ test "a screen reader finds the photos only when there are several, and can go t
 test "the top bar turns solid as the product screen scrolls" {
     let app = opened_shop(0u64)
     assert bar_opacity(0.0) == 0.0 && bar_opacity(5000.0) == 1.0
-    assert app.product_scrolled(40.0)
-    assert app.product_scrolled(500.0)
-    assert !app.product_scrolled(900.0)
+    assert app.page_scrolled(40.0)
+    assert app.page_scrolled(500.0)
+    assert !app.page_scrolled(900.0)
 }
 
 test "the texts of the action bar shrink only when they do not fit" {
@@ -253,4 +253,15 @@ test "the product screen shows the price of the chosen version" {
     app.on(Msg.Picker { msg: .Choose { index: 1u64 } }, mut cmds)
     let labels = screen_labels(app)
     assert labels.contains("¥1590.00") && !labels.contains("¥1291.00")
+}
+
+test "a tap that reaches a page behind changes nothing" {
+    let app = opened_shop(1u64)
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.OpenCart, mut cmds)
+    app.on(Msg.Close { page: .Product }, mut cmds)
+    app.on(Msg.Picker { msg: .Open }, mut cmds)
+    app.on(Msg.Open { index: 5u64 }, mut cmds)
+    assert app.pages.shown() == [Page.Product, Page.Cart]
+    assert app.open_picker() is .None && app.product is .Some(open) && open.product.id == 2u64
 }

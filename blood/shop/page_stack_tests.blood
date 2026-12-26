@@ -1,0 +1,48 @@
+namespace shop
+
+test "Back leads from page to page, and at last to the feed" {
+    let pages = PageStack.new()
+    assert pages.front() is .None
+    pages.open(.Cart)
+    pages.open(.Product)
+    pages.open(.Order)
+    assert pages.shown() == [Page.Cart, Page.Product, Page.Order]
+    pages.close_front()
+    pages.close_front()
+    assert pages.front() == .Some(.Cart) && !pages.holds(.Product)
+    pages.close_front()
+    pages.close_front()
+    assert pages.front() is .None
+}
+
+test "a page that is already open comes to the front by closing what lies over it" {
+    let pages = PageStack.new()
+    pages.open(.Product)
+    pages.open(.Cart)
+    pages.open(.Order)
+    pages.open(.Product)
+    assert pages.shown() == [Page.Product]
+    // The cart and the order are still above the product while they slide away.
+    assert [layer.page for layer in pages.layers] == [Page.Comments, Page.Product, Page.Cart, Page.Order]
+}
+
+test "a page that opens again while it slides away comes back over all others, at its start" {
+    let pages = PageStack.new()
+    pages.open(.Cart)
+    pages.scrolled(.Cart, 300.0)
+    pages.close_front()
+    // It is seen where it was, for as long as it slides.
+    assert pages.offset_of(.Cart) == 300.0
+    pages.open(.Product)
+    pages.open(.Cart)
+    assert pages.shown() == [Page.Product, Page.Cart] && pages.offset_of(.Cart) == 0.0
+}
+
+test "a host is told once where to scroll a page" {
+    let pages = PageStack.new()
+    pages.open(.Comments)
+    pages.scroll(.Comments, 120.0)
+    assert pages.offset_of(.Comments) == 120.0
+    assert pages.take_start(.Comments) == .Some(120.0) && pages.take_start(.Comments) is .None
+    assert pages.offset_of(.Comments) == 120.0
+}

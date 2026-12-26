@@ -178,6 +178,9 @@ priv fn draw_comment_card<Msg>(key: str, comment: Comment, product: Product, pho
     }
 }
 
+/// The scroll view below the item that holds the screen.
+pub fn comment_scroll_in(screen: ui.Id) -> ui.Id { screen.child("comment-screen").child("scroll") }
+
 /// Declares the whole screen. The arrow sends [back], and whatever stands in for comments that did not come sends [retry].
 pub fn draw_comment_screen<Msg>(product: Product, list: CommentList, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, move back: Msg, move retry: Msg, mut v: ui.View<Msg>) {
     let page = v.style(ui.Style { bg: .Some(s.palette.page) })

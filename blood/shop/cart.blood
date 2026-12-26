@@ -3,8 +3,6 @@ namespace shop
 
 @derive(Copy, Eq)
 pub enum CartMsg {
-    Open
-    Close
     /// A tap on the round mark of the line at this place.
     Select { index: u64 }
     SelectAll
@@ -129,10 +127,15 @@ priv fn Cart.set_quantity(mut c: Cart, index: u64, quantity: u64) {
     c.lines[index].quantity = quantity
 }
 
-/// Carries out what happens to the lines. Whoever holds the cart shows and hides its screen.
+/// Nothing is selected, and the reader is there to buy.
+pub fn Cart.start_over(mut c: Cart) {
+    c.deleting = false
+    c.select_every(false)
+}
+
+/// Carries out what happens to the lines. Whoever holds the cart opens other pages.
 pub fn Cart.on(mut c: Cart, msg: CartMsg) {
     match msg {
-        .Open => { c.deleting = false; c.select_every(false) }
         .Select { index } => {
             if index >= c.lines.len() { return }
             c.lines[index].selected = !c.lines[index].selected
@@ -153,10 +156,9 @@ pub fn Cart.on(mut c: Cart, msg: CartMsg) {
             let kept: Vec<CartLine> = []
             for line in c.lines { if !line.leaving { kept.push(line.clone()) } }
             c.lines = move kept
-            c.deleting = false
-            c.select_every(false)
+            c.start_over()
         }
-        .Close | .Visit { .. } | .Checkout => {}
+        .Visit { .. } | .Checkout => {}
     }
 }
 

@@ -1,0 +1,103 @@
+/// Which pages lie over the feed, and where each of them is scrolled to.
+namespace shop
+
+/// Every page that can lie over the feed. Each is there at most once.
+@derive(Copy, Eq, Show)
+pub enum Page { Product, Comments, Cart, Order }
+
+priv const PAGES: [Page; 4] = [.Product, .Comments, .Cart, .Order]
+
+/// The name of a page among the items on the screen.
+pub fn Page.key(page: Page) -> str { match page { .Product => "product", .Comments => "comments", .Cart => "cart", .Order => "order" } }
+
+/// The item that holds everything a page draws.
+priv fn page_root(page: Page) -> ui.Id {
+    let key = page.key()
+    ui.key("window").child("screen").child("$key-slot").child("$key-page")
+}
+
+/// How far something is scrolled.
+@derive(Copy, Eq)
+pub struct ScrollPlace {
+    priv offset: f32 = 0.0
+    /// Where a host still has to scroll it to.
+    priv start: Option<f32> = .None
+}
+
+/// The place [offset], for something that comes up now.
+pub fn ScrollPlace.starting(offset: f32) -> ScrollPlace { ScrollPlace { offset, start: .Some(offset) } }
+
+@derive(Copy, Eq)
+priv struct Layer {
+    page: Page
+    shown: bool = false
+    place: ScrollPlace = ScrollPlace {}
+}
+
+pub struct PageStack {
+    /// Every page, the lowest first. A closed one keeps its place among them, because it is still seen sliding away.
+    priv layers: Vec<Layer>
+}
+
+pub fn PageStack.new() -> PageStack { PageStack { layers: [Layer { page } for page in PAGES] } }
+
+/// The page that nothing lies over, or none when that is the feed.
+pub fn PageStack.front(p: PageStack) -> Option<Page> {
+    let front: Option<Page> = .None
+    for page in p.shown() { front = .Some(page) }
+    front
+}
+
+/// The open pages, the lowest first.
+pub fn PageStack.shown(p: PageStack) -> Vec<Page> { [layer.page for layer in p.layers if layer.shown] }
+
+pub fn PageStack.holds(p: PageStack, page: Page) -> bool {
+    for layer in p.layers { if layer.page == page { return layer.shown } }
+    false
+}
+
+/// Brings [page] to the front, scrolled to its start. When it is already open, whatever lies over it closes instead.
+pub fn PageStack.open(mut p: PageStack, page: Page) {
+    if !p.holds(page) {
+        p.layers = [layer for layer in p.layers if layer.page != page]
+        p.layers.push(Layer { page })
+    }
+    let is_over = false
+    for layer in mut p.layers {
+        if layer.page == page {
+            layer.shown = true
+            is_over = true
+        } else if is_over {
+            layer.shown = false
+        }
+    }
+    p.scroll(page, 0.0)
+}
+
+pub fn PageStack.close_front(mut p: PageStack) {
+    let .Some(front) = p.front() else { return }
+    for layer in mut p.layers { if layer.page == front { layer.shown = false } }
+}
+
+/// Lets a host scroll [page] to [offset].
+pub fn PageStack.scroll(mut p: PageStack, page: Page, offset: f32) {
+    for layer in mut p.layers { if layer.page == page { layer.place = ScrollPlace.starting(offset) } }
+}
+
+/// Where to scroll [page], once each time it comes up.
+pub fn PageStack.take_start(mut p: PageStack, page: Page) -> Option<f32> {
+    let start: Option<f32> = .None
+    for layer in mut p.layers { if layer.page == page { start = std.mem.replace(mut layer.place.start, .None) } }
+    start
+}
+
+/// Takes where a host has scrolled [page] to.
+pub fn PageStack.scrolled(mut p: PageStack, page: Page, offset: f32) {
+    for layer in mut p.layers { if layer.page == page { layer.place.offset = offset } }
+}
+
+/// How far [page] is scrolled, or will be once a host has brought it to its start.
+pub fn PageStack.offset_of(p: PageStack, page: Page) -> f32 {
+    for layer in p.layers { if layer.page == page { return layer.place.offset } }
+    0.0
+}

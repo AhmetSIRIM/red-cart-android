@@ -43,7 +43,7 @@ test "buying now leads through the order to its details" {
     assert paid.contains("Pending Shipment") && !paid.contains("Pay Now")
     assert paid.contains("Payment Method: WeChat Pay") && paid.contains("Payment Time: 2026-12-26 10:20:34")
     order_step(mut app, .Back)
-    assert !app.order_shown && app.product_shown
+    assert !app.shows(.Order) && app.shows(.Product)
 }
 
 test "a double tap neither submits an order nor pays it" {
@@ -63,14 +63,14 @@ test "only what was ordered leaves the cart" {
     let cmds = ui.Cmds.new<Msg>()
     let _ = add_stub(mut app.cart, 1u64, 0u64, 2u64)
     let _ = add_stub(mut app.cart, 1u64, 1u64, 1u64)
-    app.on(Msg.Cart { msg: .Open }, mut cmds)
+    app.on(Msg.OpenCart, mut cmds)
     app.on(Msg.Cart { msg: .Checkout }, mut cmds)
-    assert !app.order_shown
+    assert !app.shows(.Order)
     app.on(Msg.Cart { msg: .Select { index: 0u64 } }, mut cmds)
     app.on(Msg.Cart { msg: .Checkout }, mut cmds)
-    assert app.order_shown && app.cart.lines.len() == 2u64
+    assert app.shows(.Order) && app.cart.lines.len() == 2u64
     order_step(mut app, .Back)
-    assert app.cart_shown && app.cart.lines.len() == 2u64
+    assert app.shows(.Cart) && app.cart.lines.len() == 2u64
     app.on(Msg.Cart { msg: .Checkout }, mut cmds)
     order_step(mut app, .Submit)
     assert app.cart.lines.len() == 1u64 && app.cart.lines[0].spec.name == "Large"
@@ -78,13 +78,12 @@ test "only what was ordered leaves the cart" {
 
 test "a coupon counts only for an order that is large enough, and is spent once" {
     let app = opened_shop(1u64)
-    let cmds = ui.Cmds.new<Msg>()
     app.order = .Some(Order { lines: [stub_order_line(1u64, 0u64, 1u64, 300u64)] })
-    app.order_shown = true
+    app.pages.open(.Order)
     order_step(mut app, .Coupon { msg: .Open })
     assert !app.sheet_shown()
-    app.on(Msg.Coupon { msg: .Receive { index: 0u64 } }, mut cmds)
-    app.on(Msg.Coupon { msg: .Receive { index: 1u64 } }, mut cmds)
+    app.wallet.receive(stub_coupon(0u64))
+    app.wallet.receive(stub_coupon(1u64))
     order_step(mut app, .Coupon { msg: .Open })
     assert app.sheet_shown()
     let labels = screen_labels(app)
@@ -104,11 +103,11 @@ test "a coupon counts only for an order that is large enough, and is spent once"
 test "a tap on the page behind an order that slides in changes nothing" {
     let app = ordering_shop()
     let cmds = ui.Cmds.new<Msg>()
-    app.on(Msg.Close, mut cmds)
+    app.on(Msg.Close { page: .Product }, mut cmds)
     app.on(Msg.OpenComments, mut cmds)
-    app.on(Msg.Cart { msg: .Open }, mut cmds)
+    app.on(Msg.OpenCart, mut cmds)
     app.on(Msg.Coupon { msg: .Open }, mut cmds)
-    assert app.product_shown && !app.comments_shown && !app.cart_shown && !app.coupon_sheet.sheet.shown
+    assert app.shows(.Product) && !app.shows(.Comments) && !app.shows(.Cart) && !app.coupon_sheet.sheet.shown
 }
 
 test "a coupon never takes off more than the order costs" {
@@ -171,10 +170,10 @@ test "a saved order that makes no sense is refused" {
 test "an order too long for Android to keep is left out of what is saved" {
     let app = opened_shop(1u64)
     app.order = .Some(Order { lines: [stub_order_line(i, 0u64, 1u64, 1190u64) for i: u64 in 0..=MOST_SAVED_LINES] })
-    app.order_shown = true
+    app.pages.open(.Order)
     let again = new_shop()
     assert again.restore(app.saved_state(0.0).view_of())
-    assert again.product_shown && !again.order_shown
+    assert again.shows(.Product) && !again.shows(.Order)
 }
 
 test "a remark that is too long ends after a whole character" {
@@ -199,10 +198,10 @@ test "a remark that a service sends as a whole replaces the text and tells the e
 test "a long order draws only what is near the screen" {
     let app = opened_shop(1u64)
     app.order = .Some(Order { lines: [stub_order_line(i, 0u64, 1u64, 1190u64) for i: u64 in 0..60] })
-    app.order_shown = true
+    app.pages.open(.Order)
     let top = screen_labels(app)
     assert top.contains("Mug 0") && !top.contains("Mug 40")
-    assert app.order_scrolled(40.0 * 170.0)
+    assert app.page_scrolled(40.0 * 170.0)
     let below = screen_labels(app)
     assert !below.contains("Mug 0") && below.contains("Mug 40")
 }
