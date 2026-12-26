@@ -223,3 +223,29 @@ test "a cart that is open when Android recreates the activity is checked once it
     assert again.restore_cart(app.cart.saved().view_of()) is .Some(_)
     assert again.take_requests().contains(.CartProduct { id: 2u64 })
 }
+
+/// Gives [app] the first page of the feed and nothing else, as without a connection to the server.
+priv fn serve_first_page(mut app: Shop, size: ui.Size) {
+    for _ in 0..3 {
+        for request in app.take_requests() { let _ = app.take_answer(if request == .Home { stub_answer(request) } else { failed(request) }) }
+        let _ = app.show(size, 0.0)
+    }
+}
+
+test "without a server the products there are come back after Android recreates the activity" {
+    let app = new_shop()
+    serve_first_page(mut app, PHONE)
+    for card: u64 in [0u64, 6u64] {
+        let offset = app.feed.cards[card].top + 10.0
+        let _ = app.show(PHONE, offset)
+        let again = new_shop()
+        assert again.restore(app.saved_state(offset).view_of())
+        for request in again.take_requests() { let _ = again.take_answer(if request == .Home { stub_answer(request) } else { failed(request) }) }
+        let shown = again.show(PHONE, 0.0)
+        let start = shown.scroll_by
+        for request in again.take_requests() { let _ = again.take_answer(failed(request)) }
+        start += again.show(PHONE, start).scroll_by
+        assert !has_failed(again) && screen_labels(again).contains("All Products")
+        assert std.f32.abs(start - offset) < 1.0
+    }
+}

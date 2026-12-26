@@ -27,8 +27,8 @@ pub struct PlacedCard {
 pub struct Feed {
     pub cards: Vec<PlacedCard>
     pub pages: Pages
-    /// How many cards there have to be before any are shown, so that the reader comes back to the right one.
-    priv awaited: u64
+    /// The card that the reader is to come back to, until they have.
+    priv awaited: Option<u64>
     pub first_shown: u64
     pub end_shown: u64
     pub width: f32
@@ -43,7 +43,7 @@ pub struct Feed {
 
 pub fn Feed.new() -> Feed {
     Feed {
-        cards: [], pages: Pages {}, awaited: 1u64, first_shown: 0u64, end_shown: 0u64, width: 0.0
+        cards: [], pages: Pages {}, awaited: .None, first_shown: 0u64, end_shown: 0u64, width: 0.0
         column_ends: [0.0, 0.0], tallest: 0.0, middle: 0.0, bottom: 0.0, sizes: TextSizes {}
     }
 }
@@ -67,10 +67,20 @@ priv fn Feed.place(mut f: Feed, move product: Product, glyphs: GlyphWidths) {
 }
 
 /// Whether there is nothing to show yet.
-pub fn Feed.is_waiting(f: Feed) -> bool { f.cards.len() < f.awaited && f.pages.state != .Complete }
+pub fn Feed.is_waiting(f: Feed) -> bool {
+    if f.pages.state == .Complete { return false }
+    let .Some(index) = f.awaited else { return f.cards.is_empty() }
+    if index >= f.cards.len() { return true }
+    // With less than a screen below the card, a layout pulls the scroll to it back up, so a page more has to be there.
+    // When that page does not come, the products there are do better than none.
+    f.pages.state != .Failed && f.cards.len() - index <= PAGE_SIZE
+}
 
-/// Shows nothing before the card at [index] is there, or the last one.
-pub fn Feed.await_card(mut f: Feed, index: u64) { f.awaited = std.num.min(index, std.u64.MAX - 1u64) + 1u64 }
+/// Shows nothing before the reader can come back to the card at [index], or to the last one.
+pub fn Feed.await_card(mut f: Feed, index: u64) { f.awaited = .Some(index) }
+
+/// Ends that wait, since the reader is back.
+pub fn Feed.stop_waiting(mut f: Feed) { f.awaited = .None }
 
 /// The page to ask the server for, when the reader needs one that has not been asked for yet.
 pub fn Feed.next_request(mut f: Feed) -> Option<Request> {
@@ -107,7 +117,8 @@ pub fn Feed.anchor_at(f: Feed, offset: f32) -> Option<FeedAnchor> {
     if f.cards.is_empty() || offset <= f.cards.view_of()[0].top { return .None }
     for i in f.first_shown..f.cards.len() {
         let card = f.cards.view_of()[i]
-        if card.top + card.layout.height > offset { return .Some(FeedAnchor { index: i, hidden: (offset - card.top) / card.layout.height }) }
+        // In the space above a card nothing of it is scrolled away.
+        if card.top + card.layout.height > offset { return .Some(FeedAnchor { index: i, hidden: std.num.max(offset - card.top, 0.0) / card.layout.height }) }
     }
     .None
 }

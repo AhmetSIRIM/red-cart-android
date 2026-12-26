@@ -29,7 +29,10 @@ pub fn Shop.show(mut s: Shop, size: ui.Size, offset: f32) -> Shown {
     let goes_back = s.restored is .Some(_) && !s.feed.is_waiting()
     if is_fitted && !goes_back { return Shown { redraw: s.feed.show(offset, height), scroll_by: 0.0 } }
     let anchor = if goes_back { s.restored } else { s.feed.anchor_at(offset) }
-    if goes_back { s.restored = .None }
+    if goes_back {
+        s.restored = .None
+        s.feed.stop_waiting()
+    }
     s.glyphs_changed = false
     s.feed.fit(width, s.text_sizes, s.glyphs)
     let kept = s.feed.offset_of(anchor) ?? offset
