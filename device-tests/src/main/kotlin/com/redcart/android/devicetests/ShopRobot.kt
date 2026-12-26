@@ -27,6 +27,7 @@ import org.junit.rules.ExternalResource
 class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val device = UiDevice.getInstance(instrumentation)
+    private val frames = FrameTimes(device, app)
     private lateinit var fontScale: String
     private lateinit var nightMode: String
 
@@ -116,6 +117,24 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
             configurator.waitForIdleTimeout = patience
         }
         error("\"$label\" did not come up")
+    }
+
+    /** Waits until no new frame has come for a while. */
+    fun waitForPhotos() {
+        val deadline = SystemClock.uptimeMillis() + TIMEOUT
+        do {
+            val start = System.nanoTime()
+            SystemClock.sleep(SETTLE)
+            check(SystemClock.uptimeMillis() < deadline) { "the page does not come to rest" }
+        } while (frames.shownSince(start).isNotEmpty())
+    }
+
+    /** Flings the page once, and returns the milliseconds between the frames that follow. */
+    fun frameGapsOfAFling(): List<Double> {
+        val start = System.nanoTime()
+        fling(device.displayWidth / 2f)
+        SystemClock.sleep(SETTLE)
+        return frames.shownSince(start).zipWithNext { one, next -> (next - one) / 1e6 }
     }
 
     fun waitFor(label: String): UiObject2 =
@@ -307,10 +326,10 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         const val TIMEOUT = 5_000L
         const val POLL = 50L
         const val STILL = 100L
+        const val SETTLE = 700L
 
         /** Small enough to compare quickly, and still shows whether anything moves. */
         const val REST_SCALE = 3
-
         const val MAX_SCROLLS = 3
         const val STATUS_BAR_DP = 52
         const val NAVIGATION_BAR_DP = 24
