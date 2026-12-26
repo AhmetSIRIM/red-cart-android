@@ -22,6 +22,12 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
+        // What users get, but the device tests may read its memory and replace its saved cart.
+        create("deviceTest") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            isProfileable = true
+        }
     }
 }
 
@@ -65,15 +71,25 @@ val bloodCompilerLock = gradle.sharedServices.registerIfAbsent("bloodCompilerLoc
     maxParallelUsages = 1
 }
 
+val bloodWorkspace = rootProject.layout.projectDirectory.dir("blood")
+val bloodCompiler = providers.gradleProperty("blood.executable")
+    .orElse(providers.systemProperty("user.home").map { "$it/.blood/bin/blood" })
+
+tasks.register<Exec>("testBlood") {
+    description = "Runs the unit tests written in Blood."
+    group = "verification"
+    usesService(bloodCompilerLock)
+    workingDir(bloodWorkspace)
+    commandLine(bloodCompiler.get(), "test", "shop/", "dummy-data/")
+}
+
 androidComponents {
     onVariants { variant ->
-        val blood = rootProject.layout.projectDirectory.dir("blood")
         val buildBlood = tasks.register<BuildBloodLibrary>("build${variant.name.replaceFirstChar(Char::uppercase)}BloodLibrary") {
             usesService(bloodCompilerLock)
-            workspaceDirectory = blood
-            sources.from(blood.asFileTree.matching { exclude(".blood/**") })
-            bloodExecutable = providers.gradleProperty("blood.executable")
-                .orElse(providers.systemProperty("user.home").map { "$it/.blood/bin/blood" })
+            workspaceDirectory = bloodWorkspace
+            sources.from(bloodWorkspace.asFileTree.matching { exclude(".blood/**") })
+            bloodExecutable = bloodCompiler
             ndkDirectory = sdkComponents.ndkDirectory
         }
         variant.sources.jniLibs?.addGeneratedSourceDirectory(buildBlood, BuildBloodLibrary::outputDirectory)

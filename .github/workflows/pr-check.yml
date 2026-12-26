@@ -65,7 +65,7 @@ jobs:
         run: scripts/install-ndk.sh
       # The release build also runs R8, which can remove code only the native side calls.
       - name: Build and lint
-        run: ./gradlew :app:assembleDebug :app:assembleRelease :app:lintDebug
+        run: ./gradlew :app:assembleDebug :app:assembleRelease :app:lintDebug :device-tests:assembleDeviceTest
 
   ci-gate:
     name: ci-gate

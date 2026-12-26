@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "red-cart-android"
-include(":app")
+include(":app", ":device-tests")
