@@ -1,0 +1,8 @@
+namespace product_server
+
+test "the recorded answers are what the server says now" {
+    provide { std.sys.Host, ProductServer } {
+        // "./gradlew :app:recordAnswers" records them again.
+        assert std.sys.Fs.read_text(RECORDED_ANSWERS)? == recorded_answers()?
+    }
+}

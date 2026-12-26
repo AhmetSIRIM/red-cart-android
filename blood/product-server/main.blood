@@ -97,8 +97,13 @@ layer ProductServer: http.App needs { std.sys.Fs } {
     }
 }
 
-pub fn main() fails { std.sys.IoError, http.RouteConflict } {
+/// Serves the products, or with "record" writes the answers for the device tests and ends.
+pub fn main() fails { std.sys.IoError, std.Malformed, http.RouteConflict } {
     provide { std.sys.Host, ProductServer } {
+        if std.os.args().contains("record") {
+            std.sys.Fs.write_atomic(RECORDED_ANSWERS, std.bytes.of_str(recorded_answers()?).view_of())?
+            return
+        }
         std.sys.Stdio.eprintln("The products are at $ADDRESS")
         http.serve(PORT)?
     }

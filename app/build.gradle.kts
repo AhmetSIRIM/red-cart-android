@@ -90,6 +90,13 @@ tasks.register<Exec>("serveProducts") {
     commandLine(bloodCompiler.get(), "run", "product-server/", "--release")
 }
 
+tasks.register<Exec>("recordAnswers") {
+    description = "Writes down what the product server answers, for the device tests."
+    group = "verification"
+    workingDir(bloodWorkspace)
+    commandLine(bloodCompiler.get(), "run", "product-server/", "--release", "--", "record")
+}
+
 androidComponents {
     onVariants { variant ->
         val buildBlood = tasks.register<BuildBloodLibrary>("build${variant.name.replaceFirstChar(Char::uppercase)}BloodLibrary") {
