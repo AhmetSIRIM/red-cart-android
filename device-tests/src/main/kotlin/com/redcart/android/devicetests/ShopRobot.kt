@@ -2,6 +2,8 @@ package com.redcart.android.devicetests
 
 import android.graphics.Rect
 import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.StaleObjectException
@@ -110,11 +112,42 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         error("\"$label\" does not come to rest")
     }
 
+    fun back() = device.pressBack()
+
     fun turnToLandscape() = device.setOrientationLandscape()
 
     fun turnToPortrait() = device.setOrientationPortrait()
 
     fun useDarkMode() { device.shell("cmd uimode night yes") }
+
+    /** Scrolls fast and puts the finger down again at once, on a product of the first column, while the page still moves. */
+    fun tapWhileScrolling() {
+        val x = device.displayWidth / 4f
+        fling(x)
+        SystemClock.sleep(50)
+        val tap = SystemClock.uptimeMillis()
+        touch(MotionEvent.ACTION_DOWN, x, device.displayHeight * 0.5f, tap, tap)
+        SystemClock.sleep(50)
+        touch(MotionEvent.ACTION_UP, x, device.displayHeight * 0.5f, tap, SystemClock.uptimeMillis())
+    }
+
+    /**
+     * Moves a finger up fast and lifts it, so that the page keeps moving.
+     *
+     * The events carry the times of an even movement. On a busy device a real delay before the finger
+     * leaves would read as a finger that stopped, and the page would stand still.
+     */
+    private fun fling(x: Float) {
+        val height = device.displayHeight
+        val start = SystemClock.uptimeMillis()
+        touch(MotionEvent.ACTION_DOWN, x, height * 0.7f, start, start)
+        for (step in 1..SWIPE_STEPS) {
+            val time = start + step * SWIPE_STEP_MILLIS
+            SystemClock.sleep((time - SystemClock.uptimeMillis()).coerceAtLeast(0))
+            touch(MotionEvent.ACTION_MOVE, x, height * (0.7f - 0.4f * step / SWIPE_STEPS), start, time)
+        }
+        touch(MotionEvent.ACTION_UP, x, height * 0.3f, start, start + SWIPE_STEPS * SWIPE_STEP_MILLIS)
+    }
 
     fun scrollDown() {
         val x = device.displayWidth / 2
@@ -126,6 +159,12 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
     fun scrollTo(label: String) {
         repeat(MAX_SCROLLS) { if (!turnsUp(label)) scrollDown() }
         waitFor(label)
+    }
+
+    /** Moves a finger from the middle of [label] down by [share] of the screen. */
+    fun pullDown(label: String, share: Double) {
+        val from = waitFor(label).visibleCenter
+        device.swipe(from.x, from.y, from.x, from.y + (device.displayHeight * share).toInt(), 20)
     }
 
     // Only within the app, since the system's bars have a "Back" as well.
@@ -146,11 +185,20 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         return null
     }
 
+    private fun touch(action: Int, x: Float, y: Float, downTime: Long, eventTime: Long) {
+        val event = MotionEvent.obtain(downTime, eventTime, action, x, y, 0)
+        event.source = InputDevice.SOURCE_TOUCHSCREEN
+        instrumentation.uiAutomation.injectInputEvent(event, false)
+        event.recycle()
+    }
+
     private companion object {
         const val TIMEOUT = 5_000L
         const val POLL = 50L
         const val STILL = 100L
         const val MAX_SCROLLS = 3
+        const val SWIPE_STEPS = 10
+        const val SWIPE_STEP_MILLIS = 10L
     }
 }
 
