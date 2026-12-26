@@ -1,0 +1,59 @@
+name: Nightly
+
+# Finds what the pull request check has no time for. It blocks no pull request.
+on:
+  schedule:
+    - cron: '0 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: true
+
+jobs:
+  device-tests:
+    name: ${{ matrix.device }}
+    # Only the x86_64 runners can run Android emulators. Android translates our arm64 code there.
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      # Every device tells its own story.
+      fail-fast: false
+      matrix:
+        device: [android11SmallPhone, android13Tablet]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Blood
+        uses: anomalyco/blood/.github/actions/setup-blood@v0.0.23
+        with:
+          working-directory: blood
+      - name: Set up JDK
+        uses: actions/setup-java@v6
+        with:
+          distribution: corretto
+          java-version: '21'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+      - name: Fetch packages
+        working-directory: blood
+        run: blood pkg fetch
+      - name: Install the NDK
+        run: scripts/install-ndk.sh
+      - name: Let the emulator use the processor directly
+        run: scripts/enable-kvm.sh
+      - name: Run the device tests
+        run: ./gradlew :device-tests:${{ matrix.device }}DeviceTestAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.device }}
+          path: |
+            device-tests/build/reports/androidTests/managedDevice
+            device-tests/build/outputs/managed_device_android_test_additional_output
