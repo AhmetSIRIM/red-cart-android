@@ -3,12 +3,12 @@ namespace shop
 
 /// Every page that can lie over the tabs. Each is there at most once.
 @derive(Copy, Eq, Show)
-pub enum Page { Product, Comments, Cart, Order }
+pub enum Page { Results, Product, Comments, Cart, Order }
 
-priv const PAGES: [Page; 4] = [.Product, .Comments, .Cart, .Order]
+priv const PAGES: [Page; 5] = [.Results, .Product, .Comments, .Cart, .Order]
 
 /// The name of a page among the items on the screen.
-pub fn Page.key(page: Page) -> str { match page { .Product => "product", .Comments => "comments", .Cart => "cart", .Order => "order" } }
+pub fn Page.key(page: Page) -> str { match page { .Results => "results", .Product => "product", .Comments => "comments", .Cart => "cart", .Order => "order" } }
 
 /// The item that holds everything a page draws.
 priv fn page_root(page: Page) -> ui.Id {

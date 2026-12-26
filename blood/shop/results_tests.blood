@@ -1,0 +1,248 @@
+namespace shop
+
+/// A shop on the page with the products that [query] asks for.
+priv fn shop_with_results(query: ProductQuery) -> Shop {
+    let app = started_shop(PHONE)
+    open_results(mut app, query.clone())
+    serve(mut app)
+    let _ = app.show(PHONE, 0.0)
+    let _ = app.page_scrolled(0.0)
+    serve(mut app)
+    app
+}
+
+priv fn tap_results(mut app: Shop, msg: ResultsMsg) {
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.Results { msg }, mut cmds)
+}
+
+/// What [app] asks for after [msg].
+priv fn asked_after(mut app: Shop, msg: ResultsMsg) -> ResultQuery {
+    tap_results(mut app, msg)
+    for request in app.take_requests() {
+        if request is .ResultPage { query, page } {
+            let _ = app.take_answer(stub_answer(request))
+            assert page == 1u64
+            return query.clone()
+        }
+    }
+    assert false
+    ResultQuery {}
+}
+
+test "the found products come page by page while the reader scrolls, and one of them opens" {
+    let app = shop_with_results(ProductQuery { types: [21u64] })
+    let labels = screen_labels(app)
+    assert labels.contains("Back") && labels.contains("Mug 0, Easy to clean, ¥1290.00, 0 Sold") && !labels.contains("All Products") && !labels.contains("Home")
+    assert app.results.found.cards.len() == PAGE_SIZE
+    let _ = app.page_scrolled(app.results.found.content_height() - PHONE.h)
+    assert app.take_requests() == [Request.ResultPage { query: app.results.query.clone(), page: 2u64 }]
+    assert app.take_answer(stub_answer(.ResultPage { query: app.results.query.clone(), page: 2u64 }))
+    let _ = app.page_scrolled(app.results.found.content_height() - PHONE.h)
+    serve(mut app)
+    assert app.results.found.cards.len() == STUB_RESULTS && app.results.found.pages.state == .Complete
+    tap_results(mut app, .Open { index: 12u64 })
+    serve(mut app)
+    assert app.pages.shown() == [Page.Results, Page.Product] && screen_labels(app).contains("Mug 12")
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.Close { page: .Product }, mut cmds)
+    assert app.pages.front() == .Some(.Results)
+}
+
+test "a key sorts up, then down, then not at all, and another key takes over" {
+    let app = shop_with_results(ProductQuery {})
+    let sortings: Vec<Sorting> = [asked_after(mut app, .Sort { key }).sorting for key in [SortKey.Sales, SortKey.Sales, SortKey.Price, SortKey.Price, SortKey.Price, SortKey.Sales, SortKey.All]]
+    assert sortings == [Sorting.FewestSold, Sorting.MostSold, Sorting.Cheapest, Sorting.Dearest, Sorting.Standard, Sorting.FewestSold, Sorting.Standard]
+}
+
+test "sorting starts again at the first product, and answers to the earlier question change nothing" {
+    let app = shop_with_results(ProductQuery {})
+    let earlier = app.results.query.clone()
+    let _ = app.page_scrolled(900.0)
+    let _ = app.take_requests()
+    tap_results(mut app, .Sort { key: .Sales })
+    assert screen_labels(app).contains("Loading...") && app.page_scroll() is .None
+    assert !app.take_answer(stub_answer(.ResultPage { query: earlier, page: 2u64 }))
+    serve(mut app)
+    assert app.take_page_start() == .Some(0.0) && app.results.found.cards[0].product.id == STUB_RESULTS
+}
+
+test "the first page of the earlier question is not the first page of the new one" {
+    let app = shop_with_results(ProductQuery {})
+    let earlier = app.results.query.clone()
+    tap_results(mut app, .Sort { key: .Sales })
+    let asked = app.take_requests()
+    assert asked == [Request.ResultPage { query: app.results.query.clone(), page: 1u64 }]
+    assert !app.take_answer(stub_answer(.ResultPage { query: earlier, page: 1u64 })) && app.results.found.is_waiting()
+    assert app.take_answer(stub_answer(asked[0]))
+    assert app.results.found.cards[0].product.id == STUB_RESULTS
+}
+
+test "an open page fits another width, with the same product at the top" {
+    let app = shop_with_results(ProductQuery {})
+    let _ = app.page_scrolled(app.results.found.offset_of(.Some(FeedAnchor { index: 4u64, hidden: 0.5 })) ?? 0.0)
+    let _ = app.show(ui.Size { w: 800.0, h: 400.0 }, 0.0)
+    assert app.results.found.width == 800.0
+    let at = app.results.found.anchor_at(app.take_page_start() ?? 0.0) ?? FeedAnchor { index: 0u64, hidden: 0.0 }
+    assert at.index == 4u64
+}
+
+test "tiles become rows and back, with the same product at the top" {
+    let app = shop_with_results(ProductQuery {})
+    let anchor = FeedAnchor { index: 6u64, hidden: 0.5 }
+    let _ = app.page_scrolled(app.results.found.offset_of(.Some(anchor)) ?? 0.0)
+    tap_results(mut app, .SwitchView)
+    assert app.results.found.shape == .Rows && screen_labels(app).contains("Show as tiles")
+    let start = app.take_page_start() ?? 0.0
+    let at = app.results.found.anchor_at(start) ?? FeedAnchor { index: 0u64, hidden: 0.0 }
+    assert at.index == anchor.index
+    for card in app.results.found.cards { assert card.column == 0u64 && card.layout.height >= ROW_PHOTO }
+    tap_results(mut app, .SwitchView)
+    assert app.results.found.shape == .Tiles && screen_labels(app).contains("Show as list")
+}
+
+test "nothing found and nothing arrived both say so and offer a retry" {
+    let app = shop_with_results(ProductQuery { keyword: "nothing" })
+    let labels = screen_labels(app)
+    assert labels.contains("No Data") && labels.contains("No content available") && labels.contains("Retry") && app.page_scroll() is .None
+    assert asked_after(mut app, .Retry).wanted.keyword == "nothing"
+    let broken = started_shop(PHONE)
+    open_results(mut broken, ProductQuery {})
+    assert screen_labels(broken).contains("Loading...")
+    fail_requests(mut broken)
+    assert has_failed(broken) && broken.take_requests().is_empty()
+    tap_results(mut broken, .Retry)
+    serve(mut broken)
+    assert !has_failed(broken) && broken.page_scroll() is .Some(_)
+}
+
+test "the keyword is looked for only when the reader says so, without spaces around it" {
+    let app = shop_with_results(ProductQuery { keyword: "lamp", types: [21u64] })
+    assert app.fields() == [Field.Results] && app.writing(.Results) is .Some(writing) && writing.text == "lamp"
+    app.write(.Results, " red mug ", ui.FieldSelection { anchor: 9u64, caret: 9u64 }, 0.0)
+    assert app.take_requests().is_empty() && app.results.query.wanted.keyword == "lamp"
+    let query = asked_after(mut app, .Search)
+    assert query.wanted == ProductQuery { keyword: "red mug", types: [21u64] }
+    app.write(.Results, "nothing", ui.FieldSelection {}, 0.0)
+    assert Field.Results.submit_button() is .Some(_)
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.Results { msg: .Search }, mut cmds)
+    // The keyboard goes away with the focus.
+    assert cmds.pop() is .Some(.Focus { key }) && key == ui.Id.none()
+    serve(mut app)
+    assert screen_labels(app).contains("No Data")
+}
+
+test "nobody writes on a page that lies below another one" {
+    let app = shop_with_results(ProductQuery { keyword: "lamp" })
+    app.open_product(5u64)
+    app.write(.Results, "mug", ui.FieldSelection {}, 0.0)
+    app.replace_writing(.Results, "mug")
+    assert app.fields().is_empty() && app.results.writing.text == "lamp"
+}
+
+test "a line has room for so much, never half a character, and nothing that breaks it" {
+    let app = shop_with_results(ProductQuery {})
+    let before = app.results.writing.revision
+    app.write(.Results, "é".repeat(MOST_KEYWORD_BYTES), ui.FieldSelection { anchor: 2u64 * MOST_KEYWORD_BYTES, caret: 2u64 * MOST_KEYWORD_BYTES }, 0.0)
+    let line = app.results.writing.clone()
+    assert line.text == "é".repeat(MOST_KEYWORD_BYTES / 2u64) && line.selection.caret == MOST_KEYWORD_BYTES && line.revision == before + 1u64
+    app.write(.Results, "a\nb", ui.FieldSelection {}, 0.0)
+    assert app.results.writing.text == "a b" && app.results.writing.revision == line.revision + 1u64
+    app.replace_writing(.Results, "mug")
+    assert app.results.writing.text == "mug" && app.results.writing.selection.caret == 3u64 && app.results.writing.revision == line.revision + 2u64
+    assert fitting_query(ProductQuery { keyword: "x".repeat(1000u64), types: [i for i: u64 in 0..1000] }).types.len() == MOST_TYPES
+}
+
+test "the page comes back after Android recreates the activity, with the same product at the top" {
+    let app = shop_with_results(ProductQuery { keyword: "mug", types: [21u64] })
+    tap_results(mut app, .Sort { key: .Price })
+    tap_results(mut app, .SwitchView)
+    serve(mut app)
+    let _ = app.page_scrolled(app.results.found.content_height() - PHONE.h)
+    serve(mut app)
+    app.write(.Results, "not sent", ui.FieldSelection {}, 0.0)
+    let offset = app.results.found.offset_of(.Some(FeedAnchor { index: 13u64, hidden: 0.25 })) ?? 0.0
+    let _ = app.page_scrolled(offset)
+    app.open_product(5u64)
+    serve(mut app)
+    let state = app.saved_state(0.0)
+    let again = new_shop()
+    assert again.restore(state.view_of()) && again.pages.shown() == [Page.Results, Page.Product]
+    let _ = again.show(ui.Size { w: 800.0, h: 400.0 }, 0.0)
+    serve(mut again)
+    let cmds = ui.Cmds.new<Msg>()
+    again.on(Msg.Close { page: .Product }, mut cmds)
+    assert again.results.query == app.results.query && again.results.writing.text == "not sent" && again.results.found.shape == .Rows
+    let start = again.take_page_start() ?? 0.0
+    let anchor = again.results.found.anchor_at(start) ?? FeedAnchor { index: 0u64, hidden: 0.0 }
+    assert anchor.index == 13u64 && std.f32.abs(anchor.hidden - 0.25) < 0.01
+}
+
+test "the page is kept below a product with too much text" {
+    let app = shop_with_results(ProductQuery { keyword: "mug" })
+    app.open_product(1u64)
+    let long = Comment { text: "Fine. ".repeat(100000u64), ..stub_comment(0u64) }
+    assert app.take_answer(Answer { request: .ProductPage { id: 1u64 }, outcome: .ProductPage { product: stub_product(0u64), coupons: [], first_comments: [long] } })
+    let state = app.saved_state(0.0)
+    let again = new_shop()
+    assert state.len() < 10000u64 && again.restore(state.view_of())
+    assert again.pages.shown() == [Page.Results, Page.Product] && again.results.query.wanted.keyword == "mug"
+}
+
+test "a saved page that makes no sense is refused" {
+    let good = SavedResults { query: ResultQuery {}, keyword: "", as_rows: false, anchor: .None }
+    let wrong: Vec<SavedResults> = [
+        SavedResults { query: ResultQuery { wanted: ProductQuery { keyword: "x".repeat(MOST_KEYWORD_BYTES + 1u64) } }, ..good.clone() }
+        SavedResults { query: ResultQuery { wanted: ProductQuery { types: [i for i: u64 in 0..=MOST_TYPES] } }, ..good.clone() }
+        SavedResults { query: ResultQuery { least_price: .Some(std.u64.MAX) }, ..good.clone() }
+        SavedResults { keyword: "x".repeat(MOST_KEYWORD_BYTES + 1u64), ..good.clone() }
+        SavedResults { keyword: "a\nb", ..good.clone() }
+        SavedResults { anchor: .Some(FeedAnchor { index: 0u64, hidden: std.f32.NAN }), ..good.clone() }
+    ]
+    for results in move wrong {
+        let app = new_shop()
+        assert !app.restore(pack_saved(SAVED_PLACE, SavedPlace { anchor: .None, pages: [SavedPage { content: .Results { results }, offset: 0.0 }] }).view_of())
+        assert app.pages.front() is .None
+    }
+}
+
+test "neither retry is behind the keyboard, also where the notice has to scroll" {
+    for keyword in ["mug", "nothing"] {
+        for size in [PHONE, ui.Size { w: 640.0, h: 360.0 }] {
+            let app = started_shop(size)
+            open_results(mut app, ProductQuery { keyword: keyword.clone() })
+            if keyword == "nothing" { serve(mut app) } else { fail_requests(mut app) }
+            let keyboard = size.h * 0.6
+            app.safe_area = ui.Insets { bottom: keyboard, ..ui.Insets.all(0.0) }
+            let scene = ui.Scene.open<Msg>(512u64, size.w, size.h)
+            let window = ui.Window.headless(ui.tokens.Theme.Light)
+            let _ = scene.step(app, mut window, ui.OutlineText {})
+            let scroll = page_root(.Results).child("results").child("notice").child("scroll")
+            let .Some(seen) = scene.rect_of(scroll) else { assert false; return }
+            let .Some(content) = scene.rect_of(scroll.child("content")) else { assert false; return }
+            let .Some(retry) = scene.rect_of(scroll.child("content").child("retry")) else { assert false; return }
+            assert seen.h > 0.0 && seen.y + seen.h <= size.h - keyboard + 0.5
+            assert retry.y >= seen.y && retry.y + retry.h <= content.y + content.h + 0.5
+            assert size.h < 500.0 || retry.y + retry.h <= seen.y + seen.h
+        }
+    }
+}
+
+test "on a narrow screen with large text the keys go on in another row" {
+    let screen = product_screen(started_shop(PHONE), 320.0, 1.0)
+    let large = ProductScreen { sizes: TextSizes { heading: LineSize { size: 28.0, height: 44.0 } }, ..screen }
+    assert pill_rows(large, GlyphWidths.uniform(0.5)).len() > 1u64
+    assert results_top_height(large, GlyphWidths.uniform(0.5)) > page_bar_height(large) + pill_height(large.sizes)
+}
+
+test "the place is accepted again wherever the reader stopped, also between two rows" {
+    let app = shop_with_results(ProductQuery {})
+    tap_results(mut app, .SwitchView)
+    for i: u64 in 0..200 {
+        let _ = app.page_scrolled(i.to_f32() * 5.0)
+        serve(mut app)
+        let again = new_shop()
+        assert again.restore(app.saved_state(0.0).view_of())
+    }
+}

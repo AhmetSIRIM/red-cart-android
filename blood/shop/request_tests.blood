@@ -2,7 +2,7 @@ namespace shop
 
 test "a request and an answer survive the way between two threads" {
     for request in [Request.Home, Request.FeedPage { page: 300u64 }, Request.CommentPage { product: 7u64, page: 2u64 }] {
-        assert Request.unpacked(request.packed().view_of()) == .Some(request)
+        assert Request.unpacked(request.packed().view_of()) == .Some(request.clone())
     }
     let answer = Answer { request: .FeedPage { page: 2u64 }, outcome: .Feed { products: [stub_product(1u64), stub_product(2u64)], is_last: true } }
     assert Answer.unpacked(answer.packed().view_of()) == .Some(answer)
@@ -17,4 +17,6 @@ test "only an answer with something in it lasts for the whole visit" {
     ] {
         assert Answer { request: .Home, outcome: outcome.clone() }.is_lasting() == is_lasting
     }
+    let found = Answer { request: .ResultPage { query: ResultQuery {}, page: 1u64 }, outcome: .Feed { products: [stub_product(1u64)], is_last: true } }
+    assert !found.is_lasting()
 }

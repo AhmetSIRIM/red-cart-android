@@ -19,9 +19,29 @@ pub fn question_of(request: shop.Request) -> Question {
         .FeedPage { page } => Question { target: FEED_PATH, body: std.json.encode(PageRequest { page }) }
         .ProductPage { id } => Question { target: "$DETAIL_PATH?goodsId=$id" }
         .CommentPage { product, page } => Question { target: COMMENTS_PATH, body: std.json.encode(CommentRequest { goodsId: "$product", page }) }
+        .ResultPage { query, page } => Question { target: FEED_PATH, body: std.json.encode(PageRequest.of(query, page)) }
         .CartProduct { id } => Question { target: "$PRODUCT_PATH?id=$id" }
         // CoolMall posts this one without a body.
         .Keywords => Question { target: KEYWORDS_PATH, body: "{}" }
+    }
+}
+
+/// The price as CoolMall sends it.
+priv fn price_text(price: Option<u64>) -> Option<str> { if price is .Some(amount) { .Some("$amount") } else { .None } }
+
+priv fn PageRequest.of(query: shop.ResultQuery, page: u64) -> PageRequest {
+    let (order, sort): (Option<str>, Option<str>) = match query.sorting {
+        .Standard => (.None, .None)
+        .FewestSold => (.Some(ORDER_BY_SALES), .Some(ASCENDING))
+        .MostSold => (.Some(ORDER_BY_SALES), .Some(DESCENDING))
+        .Cheapest => (.Some(ORDER_BY_PRICE), .Some(ASCENDING))
+        .Dearest => (.Some(ORDER_BY_PRICE), .Some(DESCENDING))
+    }
+    let wanted = query.wanted
+    PageRequest {
+        page, typeId: if wanted.types.is_empty() { .None } else { .Some(wanted.types.clone()) }
+        minPrice: price_text(query.least_price), maxPrice: price_text(query.most_price)
+        keyWord: if wanted.keyword.is_empty() { .None } else { .Some(wanted.keyword.clone()) }, order, sort
     }
 }
 
@@ -107,7 +127,7 @@ priv fn read(request: shop.Request, response: http.ClientResponse) -> shop.Outco
             let home = data_of<Home>(response)?
             .Feed { products: products_of(home.goods)?, is_last: home.goods.len() < shop.PAGE_SIZE }
         }
-        .FeedPage { .. } => {
+        .FeedPage { .. } | .ResultPage { .. } => {
             let page = data_of<GoodsPage>(response)?
             .Feed { products: products_of(page.list)?, is_last: page.pagination.is_last(page.list.len()) }
         }
@@ -152,5 +172,5 @@ pub fn fetch(address: str, request: shop.Request) -> shop.Answer needs { http.Cl
         http.ClientError.Request { kind, .. } => .Failed { reason: std.text.show(kind) }
         Unusable { what } => .Failed { reason: "the answer makes no sense: $what" }
     }
-    shop.Answer { request, outcome }
+    shop.Answer { request: request.clone(), outcome }
 }

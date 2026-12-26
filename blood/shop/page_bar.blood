@@ -10,6 +10,26 @@ pub struct BarAction<Msg> {
 
 pub fn page_bar_height(s: ProductScreen) -> f32 { s.safe_area.top + std.num.max(PAGE_BAR_HEIGHT, s.sizes.title.height + 16.0) }
 
+/// A see-through button with an icon, which sends [pressed].
+pub struct BarButton<Msg> {
+    key: str
+    icon: Icon
+    label: str
+    pressed: Msg
+}
+
+priv fn back_button<Msg>(move pressed: Msg) -> BarButton<Msg> { BarButton { key: "back", icon: .Back, label: "Back", pressed: move pressed } }
+
+priv fn draw_bar_button<Msg>(move button: BarButton<Msg>, ink: ui.Color, mut v: ui.View<Msg>) {
+    let BarButton { key, icon, label, pressed } = move button
+    let touch = touch_style(TOUCH_SIZE / 2.0, ink.with_alpha(0.08), mut v)
+    v.stack(key, ui.Box { w: .Fixed(TOUCH_SIZE), h: .Fixed(TOUCH_SIZE) }) { mut v =>
+        v.row("picture", ui.Box { h: .Fixed(TOUCH_SIZE), align: .Center, justify: .Center }) { mut v => draw_icon(icon, "icon", 24.0, ink, mut v) }
+        v.decorative()
+        v.button_box("button", label, .Fill, .Fill, touch, move pressed)
+    }
+}
+
 /// The top of a page. When it lies over another one, an arrow sends [back].
 pub fn draw_page_bar<Msg>(title: str, s: ProductScreen, move back: Option<Msg>, move action: Option<BarAction<Msg>>, mut v: ui.View<Msg>) {
     let palette = s.palette
@@ -20,13 +40,7 @@ pub fn draw_page_bar<Msg>(title: str, s: ProductScreen, move back: Option<Msg>, 
     v.stack("top", ui.Box { h: .Fixed(page_bar_height(s)), style: bar }) { mut v =>
         v.col("title-place", ui.Box { h: .Fill, justify: .Center }) { mut v => v.text_box("title", title, .Fill, .Fixed(s.sizes.title.height), title_style) }
         v.row("buttons", ui.Box { h: .Fill, align: .Center, justify: .SpaceBetween }) { mut v =>
-            v.stack("back", ui.Box { w: .Fixed(TOUCH_SIZE), h: .Fixed(TOUCH_SIZE) }) { mut v =>
-                if move back is .Some(back) {
-                    v.row("picture", ui.Box { h: .Fixed(TOUCH_SIZE), align: .Center, justify: .Center }) { mut v => draw_icon(.Back, "icon", 24.0, palette.ink, mut v) }
-                    v.decorative()
-                    v.button_box("button", "Back", .Fill, .Fill, touch, move back)
-                }
-            }
+            if move back is .Some(back) { draw_bar_button(back_button(move back), palette.ink, mut v) } else { v.rect("back", ui.Box { w: .Fixed(TOUCH_SIZE) }) }
             if move action is .Some(action) {
                 v.stack("action", ui.Box { w: .Hug, h: .Fixed(TOUCH_SIZE) }) { mut v =>
                     v.row("face", ui.Box { w: .Hug, min_w: TOUCH_SIZE, h: .Fixed(TOUCH_SIZE), align: .Center, justify: .Center, pad: ui.Insets.xy(12.0, 0.0) }) { mut v => v.text("text", action.label, action_style) }

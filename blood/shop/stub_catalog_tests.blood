@@ -68,17 +68,28 @@ priv fn stub_answer(request: Request) -> Answer {
         }
         // Two pages, of three comments and of one.
         .CommentPage { page, .. } => .CommentPage { comments: if page == 1u64 { [stub_comment(i) for i: u64 in 0..3] } else { [stub_comment(3u64)] }, is_last: page == 2u64 }
+        .ResultPage { query, page } => stub_results(query, page)
         .CartProduct { id } => .CartProduct { product: stub_product(id - 1u64) }
         .Keywords => .Keywords { keywords: ["Mug", "Jug", "Lamp"] }
     }
-    Answer { request, outcome }
+    Answer { request: request.clone(), outcome }
+}
+
+/// How many products a stub server finds. It finds nothing for the keyword "nothing".
+priv const STUB_RESULTS: u64 = 25u64
+
+/// The products of the feed, the last one first when they are sorted.
+priv fn stub_results(query: ResultQuery, page: u64) -> Outcome {
+    let count = if query.wanted.keyword == "nothing" { 0u64 } else { STUB_RESULTS }
+    let places: Vec<u64> = [i for i in std.num.min((page - 1u64) * PAGE_SIZE, count)..std.num.min(page * PAGE_SIZE, count)]
+    .Feed { products: [stub_product(if query.sorting == .Standard { i } else { count - 1u64 - i }) for i in places], is_last: page * PAGE_SIZE >= count }
 }
 
 priv fn stub_page(page: u64) -> Outcome {
     .Feed { products: [stub_product(i) for i in (page - 1u64) * PAGE_SIZE..page * PAGE_SIZE], is_last: page * PAGE_SIZE == STUB_PRODUCTS }
 }
 
-priv fn failed(request: Request) -> Answer { Answer { request, outcome: .Failed { reason: "no server" } } }
+priv fn failed(request: Request) -> Answer { Answer { request: request.clone(), outcome: .Failed { reason: "no server" } } }
 
 /// Answers everything [app] asks, and what it asks next.
 priv fn serve(mut app: Shop) {

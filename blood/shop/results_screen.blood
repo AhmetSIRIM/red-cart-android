@@ -1,0 +1,102 @@
+/// The page with found products, laid out as CoolMall's `GoodsCategoryScreen`: see `licenses/CoolMall.txt`.
+namespace shop
+
+priv const PILL_HEIGHT: f32 = 32.0
+priv const PILL_PAD: f32 = 16.0
+/// The side of each of the two arrows on a key that sorts.
+priv const ARROW: f32 = 8.0
+
+priv const SORT_KEYS: [SortKey; 3] = [.All, .Sales, .Price]
+
+priv fn sort_label(key: SortKey) -> str { match key { .All => "All", .Sales => "Sales", .Price => "Price" } }
+
+/// Everything on the page below the item that holds it.
+priv fn results_in(screen: ui.Id) -> ui.Id { screen.child("results") }
+
+pub fn results_scroll_in(screen: ui.Id) -> ui.Id { results_in(screen).child("scroll") }
+
+/// The item that holds the bar with the search field, below the same item.
+priv fn results_bars_in(screen: ui.Id) -> ui.Id { results_in(screen).child("bars") }
+
+priv fn pill_width(key: SortKey, sizes: TextSizes, glyphs: GlyphWidths) -> f32 {
+    2.0 * PILL_PAD + line_width(sort_label(key), sizes.heading.size, 400u16, glyphs) + 2.0 + (if key == .All { 0.0 } else { ARROW + SMALL_GAP / 2.0 })
+}
+
+/// Which pills stand side by side.
+priv fn pill_rows(s: ProductScreen, glyphs: GlyphWidths) -> Vec<Vec<u64>> {
+    flow_rows([pill_width(key, s.sizes, glyphs) for key in SORT_KEYS], s.width - 2.0 * SCREEN_PAD)
+}
+
+/// The height of a pill's touch area.
+priv fn pill_height(sizes: TextSizes) -> f32 { std.num.max(sizes.heading.height + 8.0, TOUCH_SIZE) }
+
+/// How high everything above the products is.
+priv fn results_top_height(s: ProductScreen, glyphs: GlyphWidths) -> f32 { page_bar_height(s) + pill_rows(s, glyphs).len().to_f32() * pill_height(s.sizes) }
+
+/// Two small arrows, one above the other.
+priv fn draw_arrows<Msg>(up: ui.Color, down: ui.Color, mut v: ui.View<Msg>) {
+    v.canvas("arrows", ui.Size { w: ARROW, h: 2.0 * ARROW }) { mut c, _time =>
+        c.tri_solid(ui.canvas.Pt.new(0.0, ARROW - 1.0), ui.canvas.Pt.new(ARROW / 2.0, 1.0), ui.canvas.Pt.new(ARROW, ARROW - 1.0), up, 0u32)
+        c.tri_solid(ui.canvas.Pt.new(0.0, ARROW + 1.0), ui.canvas.Pt.new(ARROW, ARROW + 1.0), ui.canvas.Pt.new(ARROW / 2.0, 2.0 * ARROW - 1.0), down, 0u32)
+    }
+}
+
+/// How [key] sorts now. Empty while another key does.
+priv fn spoken_order(key: SortKey, sorting: Sorting) -> str {
+    match key {
+        .All => ""
+        .Sales => match sorting { .FewestSold => "Fewest first", .MostSold => "Most first", .Standard | .Cheapest | .Dearest => "" }
+        .Price => match sorting { .Cheapest => "Lowest first", .Dearest => "Highest first", .Standard | .FewestSold | .MostSold => "" }
+    }
+}
+
+priv fn draw_sort_pill<Msg>(key: SortKey, sorting: Sorting, s: ProductScreen, glyphs: GlyphWidths, move pressed: Msg, mut v: ui.View<Msg>) {
+    let size = s.sizes.heading
+    let height = pill_height(s.sizes)
+    let is_chosen = if key == .All { sorting == .Standard } else { !spoken_order(key, sorting).is_empty() }
+    let color = if is_chosen { accent_color() } else { s.palette.ink }
+    let pale = s.palette.ink.with_alpha(0.4)
+    let face = v.style(ui.Style { corners: .Capsule, bg: .Some(if is_chosen { accent_color().with_alpha(0.1) } else { s.palette.page }) })
+    let text = text_style(color, size.size, ui.FACE_REGULAR, mut v)
+    let touch = touch_style(height / 2.0, s.palette.ink.with_alpha(0.08), mut v)
+    v.stack(sort_label(key), ui.Box { w: .Fixed(pill_width(key, s.sizes, glyphs)), h: .Fixed(height) }) { mut v =>
+        v.row("place", ui.Box { h: .Fixed(height), align: .Center }) { mut v =>
+            v.row("face", ui.Box { h: .Fixed(std.num.max(PILL_HEIGHT, size.height + 4.0)), gap: SMALL_GAP / 2.0, align: .Center, justify: .Center, style: face }) { mut v =>
+                v.text("text", sort_label(key), text)
+                if key != .All { draw_arrows(if sorting == .FewestSold && key == .Sales || sorting == .Cheapest && key == .Price { color } else { pale }, if sorting == .MostSold && key == .Sales || sorting == .Dearest && key == .Price { color } else { pale }, mut v) }
+            }
+        }
+        v.decorative()
+        v.button_box("button", sort_label(key), .Fill, .Fill, touch, move pressed)
+        v.describe(if is_chosen { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, spoken_order(key, sorting))
+    }
+}
+
+/// Declares the whole page.
+pub fn draw_results_screen<Msg>(results: Results, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, move back: Msg, send: |ResultsMsg| -> Msg, mut v: ui.View<Msg>) {
+    let found = results.found
+    let bars = v.style(ui.Style { bg: .Some(s.palette.card) })
+    let rows = pill_rows(s, glyphs)
+    let height = results_top_height(s, glyphs)
+    v.col("results", ui.Box { h: .Fill }) { mut v =>
+        v.col("bars", ui.Box { h: .Fixed(height), style: bars }) { mut v =>
+            let (icon, label) = if found.shape == .Rows { (Icon.Tiles, "Show as tiles") } else { (Icon.List, "Show as list") }
+            draw_search_bar(results.writing, s, move back, send(.Search), .Some(BarButton { key: "view", icon, label, pressed: send(.SwitchView) }), mut v)
+            for i: u64 in 0..rows.len() {
+                v.row("pills-$i", ui.Box { h: .Fixed(pill_height(s.sizes)), gap: SMALL_GAP, pad: ui.Insets.xy(SCREEN_PAD, 0.0) }) { mut v =>
+                    for place in rows[i] { draw_sort_pill(SORT_KEYS[place], results.query.sorting, s, glyphs, send(.Sort { key: SORT_KEYS[place] }), mut v) }
+                }
+            }
+        }
+        let room = s.height - height
+        if found.is_empty() {
+            draw_notice(.Box, "No Data", "No content available", room, s, glyphs, send(.Retry), mut v)
+        } else if found.is_waiting() {
+            draw_waiting(found.pages.state, room, s, glyphs, send(.Retry), mut v)
+        } else {
+            v.scroll("scroll", ui.Box { h: .Fill, pad: ui.Insets { bottom: s.safe_area.bottom } }) { mut v =>
+                draw_feed(found, photos, s.palette, glyphs, { index => send(.Open { index }) }, send(.Retry), mut v)
+            }
+        }
+    }
+}

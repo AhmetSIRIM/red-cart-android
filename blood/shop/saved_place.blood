@@ -12,6 +12,7 @@ priv enum SavedContent {
     Comments { list: CommentList }
     Cart
     Order { order: SavedOrder }
+    Results { results: SavedResults }
 }
 
 @derive(bind.Pack)
@@ -50,6 +51,8 @@ priv fn saved_page(s: Shop, page: Page) -> Option<SavedPage> {
             // They load again from the first.
             .None => return .Some(SavedPage { content: .Comments { list: CommentList {} }, offset: 0.0 })
         }
+        // Its cards know better than an offset where the reader is.
+        .Results => return .Some(SavedPage { content: .Results { results: saved_results(s) }, offset: 0.0 })
         .Cart => SavedContent.Cart
         .Order => {
             let .Some(order) = s.order else { return .None }
@@ -76,8 +79,9 @@ pub fn Shop.saved_state(s: Shop, offset: f32) -> Vec<u8> {
     if place.is_first() && s.cart.selected_count() == 0u64 { return [] }
     let state = pack_saved(SAVED_PLACE, place)
     if state.len() <= MOST_SAVED_BYTES { return state }
-    // Too much to keep, so the product is asked for again.
+    // Too much to keep, so the product is asked for again. What the reader looks for below it takes little room.
     let again: Vec<SavedPage> = []
+    for page in s.pages.shown() { if page == .Results && saved_page(s, page) is .Some(saved) { again.push(saved) } }
     if s.shows(.Product) && s.product is .Some(open) { again.push(SavedPage { content: .Awaited { id: open.product.id }, offset: 0.0 }) }
     pack_saved(SAVED_PLACE, SavedPlace { pages: again, ..place })
 }
@@ -91,6 +95,7 @@ priv fn restore_page(mut s: Shop, saved: SavedPage) -> bool {
         .Comments { list } => restore_comments(mut s, list)
         .Cart => { open_cart(mut s); true }
         .Order { order } => restore_order(mut s, order)
+        .Results { results } => restore_results(mut s, results)
     }
     if is_back && s.pages.front() is .Some(page) { s.pages.scroll(page, saved.offset) }
     is_back
@@ -101,7 +106,7 @@ priv fn restore_page(mut s: Shop, saved: SavedPage) -> bool {
 pub fn Shop.restore(mut s: Shop, state: [u8]) -> bool {
     let saved: Option<SavedPlace> = unpack_saved(SAVED_PLACE, state)
     let .Some(place) = saved else { return false }
-    if place.anchor is .Some(a) && !(a.hidden >= 0.0 && a.hidden <= 1.0) { return false }
+    if place.anchor is .Some(a) && !a.is_sound() { return false }
     if !is_length(place.cart_offset) || place.pages.len() > PAGES.len() { return false }
     for page in place.pages {
         if !restore_page(mut s, page) {

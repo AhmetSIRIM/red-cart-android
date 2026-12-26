@@ -37,6 +37,7 @@ pub fn Shop.show(mut s: Shop, size: ui.Size, offset: f32) -> Shown {
     s.feed.fit(width, s.text_sizes, s.glyphs)
     let kept = s.feed.offset_of(anchor) ?? offset
     let _ = s.feed.show(kept, height)
+    fit_results(mut s)
     Shown { redraw: true, scroll_by: kept - offset }
 }
 
@@ -44,7 +45,8 @@ priv fn draw_home_page(s: Shop, width: f32, mut v: ui.View<Msg>) {
     let page = v.style(ui.Style { pad: ui.Insets { top: s.safe_area.top } })
     v.col("home", ui.Box { h: .Fill, style: page }) { mut v =>
         if s.feed.is_waiting() {
-            draw_waiting(s.feed.pages.state, tab_screen(s, width), s.glyphs, Msg.RetryFeed, mut v)
+            let screen = tab_screen(s, width)
+            draw_waiting(s.feed.pages.state, screen.height - screen.safe_area.top, screen, s.glyphs, Msg.RetryFeed, mut v)
         } else {
             v.scroll("feed", ui.Box { h: .Fill }) { mut v =>
                 draw_feed(s.feed, s.photos, s.palette, s.glyphs, { index => Msg.Open { index } }, Msg.RetryFeed, mut v)

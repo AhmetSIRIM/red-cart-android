@@ -39,6 +39,11 @@ pub fn line_width(text: str, size: f32, weight: u16, glyphs: GlyphWidths) -> f32
     ui.tokens.Pt64.from_raw(ui.tokens.RichMeasurer.measure_text(glyphs, text, style)).to_f32()
 }
 
+priv fn card_price_width(price: str, sizes: TextSizes, glyphs: GlyphWidths) -> f32 {
+    // The yen sign is as wide as a digit.
+    line_width("0.00", sizes.price_detail.size, 400u16, glyphs) + line_width(price, sizes.price.size, 700u16, glyphs) + CURRENCY_GAP + PRICE_MARGIN
+}
+
 pub fn lay_out_card(product: Product, width: f32, sizes: TextSizes, glyphs: GlyphWidths) -> CardLayout {
     let inner = std.num.max(width - 2.0 * CARD_PAD, 1.0)
     let name = break_lines(product.name, sizes.name.size, 400u16, inner, 0u16, glyphs)
@@ -46,9 +51,7 @@ pub fn lay_out_card(product: Product, width: f32, sizes: TextSizes, glyphs: Glyp
         break_lines(product.summary, sizes.small.size, 400u16, inner, 2u16, glyphs)
     }
     let price = "${product.price}"
-    let detail = sizes.price_detail.size
-    // The yen sign is as wide as a digit.
-    let price_width = line_width("0.00", detail, 400u16, glyphs) + line_width(price, sizes.price.size, 700u16, glyphs) + CURRENCY_GAP + PRICE_MARGIN
+    let price_width = card_price_width(price, sizes, glyphs)
     let sold = break_lines("${product.sold} Sold", sizes.small.size, 400u16, std.num.max(inner - price_width, 1.0), 0u16, glyphs)
     let ratio = product.photo.ratio()
     let photo_height = std.num.max(inner * ratio, MIN_PHOTO_HEIGHT)

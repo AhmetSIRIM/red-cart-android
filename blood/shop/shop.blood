@@ -14,6 +14,8 @@ pub enum Msg {
     Picker { msg: PickerMsg }
     /// Something about the coupons of the open product.
     Coupon { msg: CouponMsg }
+    /// Something on the page with the found products.
+    Results { msg: ResultsMsg }
     OpenComments
     OpenCart
     Cart { msg: CartMsg }
@@ -48,6 +50,7 @@ pub struct Shop {
     pub coupon_sheet: CouponSheet
     pub wallet: CouponWallet
     pub comment_list: CommentList
+    pub results: Results
     pub cart: Cart
     /// The ids of the products in the open cart that the server still has to tell the price and the stock of. The first
     /// one has been asked for.
@@ -73,7 +76,7 @@ pub struct Shop {
 pub fn Shop.new(move address: Address, move glyphs: GlyphWidths) -> Shop {
     Shop {
         safe_area: ui.Insets.all(0.0), text_sizes: TextSizes {}, palette: Palette.light(), glyphs: move glyphs, address: move address, photos: PhotoStore.new()
-        tab: .Home, feed: Feed.new(), cart_tab: ScrollPlace {}, pages: PageStack.new(), search: Search {}, product: .None, arrival: .Here, coupon_sheet: CouponSheet {}, wallet: CouponWallet {}, comment_list: CommentList {}
+        tab: .Home, feed: Feed.new(), cart_tab: ScrollPlace {}, pages: PageStack.new(), search: Search {}, product: .None, arrival: .Here, coupon_sheet: CouponSheet {}, wallet: CouponWallet {}, comment_list: CommentList {}, results: Results.new(ResultQuery {})
         cart: Cart {}, unchecked: [], order: .None, order_turned_ns: 0u64, toast: Toast {}, height: 0.0, clock: 0i64, now_ns: 0u64
         restored: .None, is_resumed: false, glyphs_changed: false, outbox: []
     }
@@ -95,6 +98,7 @@ pub fn Shop.page_scroll(s: Shop) -> Option<ui.Id> {
     }
     let root = page_root(page)
     match page {
+        .Results => if s.results.shows_cards() { .Some(results_scroll_in(root)) } else { .None }
         .Product => if s.product is .None { .None } else { .Some(product_scroll_in(root)) }
         .Comments => if s.comment_list.is_waiting() { .None } else { .Some(comment_scroll_in(root)) }
         .Cart => if s.cart.is_empty() { .None } else { .Some(cart_scroll_in(root)) }
@@ -114,6 +118,8 @@ pub fn Shop.take_page_start(mut s: Shop) -> Option<f32> {
 /// Takes the scroll position of the page in front. Returns whether that changes the picture.
 pub fn Shop.page_scrolled(mut s: Shop, offset: f32) -> bool {
     let front = s.pages.front()
+    // More cards can come into view without a scroll as well.
+    if front == .Some(.Results) { return show_results(mut s, offset) }
     let before = match front { .Some(page) => s.pages.offset_of(page), .None => s.cart_tab.offset }
     // This is asked after every event, and most of them do not scroll.
     if s.feed.width <= 0.0 || offset == before { return false }
@@ -124,7 +130,7 @@ pub fn Shop.page_scrolled(mut s: Shop, offset: f32) -> bool {
     s.pages.scrolled(page, offset)
     match page {
         .Product => bar_opacity(before) != bar_opacity(offset)
-        .Comments => false
+        .Comments | .Results => false
         .Cart => brings_other_lines(s, product_screen(s, s.feed.width, 1.0), before, offset)
         .Order => order_changes(s, before, offset)
     }
@@ -136,7 +142,7 @@ pub fn Shop.list_end(s: Shop) -> Option<ui.Id> {
     let scroll = s.page_scroll()?
     match s.pages.front()? {
         .Comments => .Some(scroll.child("cards").child("footer"))
-        .Product | .Cart | .Order => .None
+        .Results | .Product | .Cart | .Order => .None
     }
 }
 
@@ -146,6 +152,7 @@ pub fn Shop.near_list_end(mut s: Shop) { if s.pages.front() == .Some(.Comments) 
 pub fn Shop.take_requests(mut s: Shop) -> Vec<Request> {
     let requests = std.mem.replace(mut s.outbox, [])
     if s.feed.next_request() is .Some(request) { requests.push(request) }
+    if next_result_request(mut s) is .Some(request) { requests.push(request) }
     requests
 }
 
@@ -157,6 +164,7 @@ pub fn Shop.take_answer(mut s: Shop, move answer: Answer) -> bool {
         .FeedPage { page } => take_feed_page(mut s, page, move outcome)
         .ProductPage { id } => take_product(mut s, id, move outcome)
         .CommentPage { product, page } => take_comment_page(mut s, product, page, move outcome)
+        .ResultPage { query, page } => take_result_page(mut s, query, page, move outcome)
         .CartProduct { id } => take_cart_product(mut s, id, move outcome)
         .Keywords => take_keywords(mut s, move outcome)
     }
@@ -172,7 +180,7 @@ pub fn Shop.sheet_shown(s: Shop) -> bool {
     match s.pages.front() {
         .Some(.Product) => s.coupon_sheet.sheet.shown || s.open_picker() is .Some(_)
         .Some(.Order) => s.order is .Some(order) && order.coupon_sheet.sheet.shown
-        .Some(.Comments) | .Some(.Cart) | .None => false
+        .Some(.Results) | .Some(.Comments) | .Some(.Cart) | .None => false
     }
 }
 
@@ -185,6 +193,7 @@ pub fn Shop.sheet_pulled(s: Shop) -> bool {
 pub fn Shop.wanted_photos(s: Shop, limit: u64) -> Vec<Photo> {
     match s.pages.front() {
         .None => tab_photos(s, limit)
+        .Some(.Results) => s.results.found.wanted_photos(limit)
         .Some(.Product) | .Some(.Comments) => product_photos(s, limit)
         .Some(.Cart) => photos_near_lines(s, product_screen(s, s.feed.width, 1.0), s.pages.offset_of(.Cart), limit)
         .Some(.Order) => order_page_photos(s, limit)
@@ -215,6 +224,7 @@ priv fn draw_page(s: Shop, page: Page, width: f32, slid: f32, mut v: ui.View<Msg
     let screen = product_screen(s, width, 1.0)
     let offset = s.pages.offset_of(page)
     match page {
+        .Results => draw_results_screen(s.results, s.photos, screen, s.glyphs, Msg.Close { page }, { msg => Msg.Results { msg } }, mut v)
         .Product => draw_product_page(s, width, slid, mut v)
         .Comments => {
             let .Some(open) = s.product else { return }
@@ -240,6 +250,7 @@ priv fn comes_from_front(s: Shop, msg: Msg) -> bool {
         .Cart { msg: .Deleted } | .HideToast => return true
         .Picker | .Coupon | .OpenComments | .OpenCart | .RetryProduct => .Some(.Product)
         .RetryComments => .Some(.Comments)
+        .Results => .Some(.Results)
         // A cart that slides away over the feed is not in front either.
         .Cart => if s.shows(.Cart) || s.tab != .Cart { .Some(.Cart) } else { .None }
         .Order => .Some(.Order)
@@ -281,7 +292,7 @@ impl ui.App<Msg> for Shop {
             match s.pages.front() {
                 .Some(.Product) => draw_product_sheets(s, width, mut v)
                 .Some(.Order) => draw_order_sheet(s, width, mut v)
-                .Some(.Comments) | .Some(.Cart) | .None => {}
+                .Some(.Results) | .Some(.Comments) | .Some(.Cart) | .None => {}
             }
             draw_toast(s.toast, product_screen(s, width, 1.0), s.glyphs, mut v)
         }
@@ -296,6 +307,7 @@ impl ui.App<Msg> for Shop {
             .DragPhotos { event } => drag_photos(mut s, event)
             .Picker { msg } => on_picker(mut s, msg, mut cmds)
             .Coupon { msg } => on_coupon(mut s, msg, mut cmds)
+            .Results { msg } => on_results(mut s, msg, mut cmds)
             .OpenComments => open_comments(mut s)
             .OpenCart => open_cart(mut s)
             .Cart { msg } => on_cart(mut s, msg, mut cmds)

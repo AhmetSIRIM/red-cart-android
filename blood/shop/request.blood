@@ -1,7 +1,7 @@
 /// What the shop asks its server for, and what comes back. A host carries both, away from the thread that draws.
 namespace shop
 
-@derive(Copy, Eq, Show, bind.Pack)
+@derive(Eq, Show, bind.Pack)
 pub enum Request {
     /// The first products of the feed.
     Home
@@ -14,6 +14,8 @@ pub enum Request {
     CartProduct { id: u64 }
     /// What the shop suggests to search for.
     Keywords
+    /// Products that the reader looks for.
+    ResultPage { query: ResultQuery, page: u64 }
 }
 
 @derive(Eq, bind.Pack)
@@ -50,10 +52,11 @@ pub fn Answer.packed(a: Answer) -> Vec<u8> { pack_saved(SENT_ANSWER, a) }
 pub fn Answer.unpacked(bytes: [u8]) -> Option<Answer> { unpack_saved(SENT_ANSWER, bytes) }
 
 /// Whether [a] holds as long as the reader stays in the shop. Asking again for something that is already on the
-/// screen would only make the reader wait. An answer without anything in it may be another one the next time.
+/// screen would only make the reader wait. An answer without anything in it may be another one the next time,
+/// and there is no end to what the reader can look for.
 pub fn Answer.is_lasting(a: Answer) -> bool {
     match a.outcome {
-        .Feed { products, .. } => !products.is_empty()
+        .Feed { products, .. } => !products.is_empty() && !(a.request is .ResultPage { .. })
         .Keywords { keywords } => !keywords.is_empty()
         .ProductPage { .. } | .CommentPage { .. } | .CartProduct { .. } | .Gone | .Failed { .. } => false
     }

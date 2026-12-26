@@ -56,20 +56,7 @@ priv fn tag_width(coupon: Coupon, sizes: TextSizes, glyphs: GlyphWidths) -> f32 
 
 /// Which coupons stand side by side, row by row.
 priv fn tag_rows(coupons: Vec<Coupon>, width: f32, sizes: TextSizes, glyphs: GlyphWidths) -> Vec<Vec<u64>> {
-    let rows: Vec<Vec<u64>> = []
-    let row: Vec<u64> = []
-    let used: f32 = 0.0
-    for i: u64 in 0..coupons.len() {
-        let wide = tag_width(coupons[i], sizes, glyphs)
-        if !row.is_empty() && used + SMALL_GAP + wide > width {
-            rows.push(std.mem.replace(mut row, []))
-            used = 0.0
-        }
-        used += (if row.is_empty() { 0.0 } else { SMALL_GAP }) + wide
-        row.push(i)
-    }
-    if !row.is_empty() { rows.push(row) }
-    rows
+    flow_rows([tag_width(coupon, sizes, glyphs) for coupon in coupons], width)
 }
 
 /// The tags, which are all one button, because each of them opens the same sheet.

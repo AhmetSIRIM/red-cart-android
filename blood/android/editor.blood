@@ -29,6 +29,7 @@ priv fn editor_for(app: shop.Shop, field: shop.Field) -> Option<ui.android.Edito
             placeholder: shop.REMARK_HINT, keyboard: .Message, action: .Newline
             height: writing.text_height + EDITOR_PAD, max_height: shop.PAST_THE_END, ..editor
         }
+        .Results => ui.android.Editor { placeholder: shop.SEARCH_HINT, action: .Search, ..editor }
     })
 }
 
@@ -46,8 +47,21 @@ priv fn uncover(mut session: Session, field: shop.Field, now_ns: u64) {
     if session.app.field_scroll(field) is .Some((scroll, offset)) { scroll_to(mut session, scroll, offset, now_ns) }
 }
 
+/// Presses the button that the special key of the keyboard stands for. [data] begins with the field and the revision that
+/// the key was meant for.
+priv fn press_submit_button(mut session: Session, data: [u8]) {
+    let .Some(field) = written_field(session) else { return }
+    let .Some(writing) = session.app.writing(field) else { return }
+    if data.len() < 16u64 || std.bytes.load_u64_le(data, 0u64) != field.id().bits || std.bytes.load_u64_le(data, 8u64) != writing.revision { return }
+    if field.submit_button() is .Some(id) { session.surface.inner.window.input(mut session.app, ui.Input.Activate { id }) }
+}
+
 /// Takes what Android's editor reports. Returns whether [ev] came from it.
 priv fn take_edit(mut session: Session, ev: ui.engine.HostEvent, data: [u8]) -> bool {
+    if ev.kind == ui.android.EV_SUBMIT {
+        press_submit_button(mut session, data)
+        return true
+    }
     if ev.kind != ui.android.EV_EDIT && ev.kind != ui.android.EV_EDITOR_HEIGHT { return false }
     for field in session.app.fields() {
         let .Some(editor) = editor_for(session.app, field) else { continue }

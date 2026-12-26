@@ -1,0 +1,193 @@
+/// The page with the products that the reader looks for, which lies over whatever it was opened from.
+namespace shop
+
+/// What to look for: products of any of [types], whose name has [keyword] in it. Both empty means all.
+@derive(Eq, Show, bind.Pack)
+pub struct ProductQuery { pub keyword: str = "", pub types: Vec<u64> = [] }
+
+/// What a tap on the bar above the products asks for.
+@derive(Copy, Eq, Show)
+pub enum SortKey { All, Sales, Price }
+
+@derive(Copy, Eq, Show, bind.Pack)
+pub enum Sorting {
+    /// As the server likes.
+    Standard
+    FewestSold
+    MostSold
+    Cheapest
+    Dearest
+}
+
+/// What else is asked for besides [wanted]: a price from [least_price] to [most_price], and an order.
+@derive(Eq, Show, bind.Pack)
+pub struct ResultQuery {
+    pub wanted: ProductQuery = ProductQuery {}
+    pub least_price: Option<u64> = .None
+    pub most_price: Option<u64> = .None
+    pub sorting: Sorting = .Standard
+}
+
+/// More types to look for are left out.
+pub const MOST_TYPES: u64 = 200u64
+
+pub struct Results {
+    pub query: ResultQuery
+    pub found: Feed
+    /// The field at the top. What it says is not looked for until the reader says so.
+    pub writing: Writing
+    /// The card to go back to once the products have arrived.
+    priv restored: Option<FeedAnchor>
+}
+
+@derive(Copy, Eq)
+pub enum ResultsMsg {
+    /// A tap on the product at this place in the list.
+    Open { index: u64 }
+    Sort { key: SortKey }
+    /// Turns tiles into rows and back.
+    SwitchView
+    /// Looks for what the search field says.
+    Search
+    Retry
+}
+
+pub fn Results.new(move query: ResultQuery) -> Results {
+    Results { writing: Writing.starting(query.wanted.keyword.clone()), query: move query, found: Feed.shaped(.Tiles), restored: .None }
+}
+
+/// Whether there are products to scroll through.
+pub fn Results.shows_cards(r: Results) -> bool { !r.found.is_waiting() && !r.found.is_empty() }
+
+/// The next tap on the same key sorts the other way round, and the one after that not at all.
+pub fn Sorting.after_tap(sorting: Sorting, key: SortKey) -> Sorting {
+    match key {
+        .All => .Standard
+        .Sales => match sorting { .FewestSold => .MostSold, .MostSold => .Standard, .Standard | .Cheapest | .Dearest => .FewestSold }
+        .Price => match sorting { .Cheapest => .Dearest, .Dearest => .Standard, .Standard | .FewestSold | .MostSold => .Cheapest }
+    }
+}
+
+/// The query as far as the shop can send and keep it.
+priv fn fitting_query(query: ProductQuery) -> ProductQuery {
+    let types = query.types.clone()
+    types.truncate(MOST_TYPES)
+    ProductQuery { keyword: std.text.trim(fitting_line(query.keyword, MOST_KEYWORD_BYTES)).clone(), types }
+}
+
+/// Shows the products that [query] asks for, on the page `Results`.
+priv fn open_results(mut s: Shop, move query: ProductQuery) {
+    s.results = Results.new(ResultQuery { wanted: fitting_query(query) })
+    s.pages.open(.Results)
+    fit_results(mut s)
+}
+
+/// Looks for something else, from the first product on.
+priv fn look_for(mut s: Shop, move query: ResultQuery) {
+    s.results.found = Feed.shaped(s.results.found.shape)
+    s.results.query = move query
+    s.results.restored = .None
+    s.pages.scroll(.Results, 0.0)
+    fit_results(mut s)
+}
+
+priv fn on_results(mut s: Shop, msg: ResultsMsg, mut cmds: ui.Cmds<Msg>) {
+    match msg {
+        .Open { index } => if index < s.results.found.cards.len() { s.open_product(s.results.found.cards.view_of()[index].product.id) }
+        .Sort { key } => {
+            let sorting = s.results.query.sorting.after_tap(key)
+            look_for(mut s, ResultQuery { sorting, ..s.results.query.clone() })
+        }
+        .SwitchView => switch_view(mut s)
+        .Search => {
+            search_again(mut s)
+            // This closes the keyboard.
+            cmds.focus(ui.Id.none())
+        }
+        // An empty list can only be asked for as a whole.
+        .Retry => if s.results.found.is_empty() { look_for(mut s, s.results.query.clone()) } else { s.results.found.pages.retry() }
+    }
+}
+
+/// Looks for the keyword in the field, among the same types and prices.
+priv fn search_again(mut s: Shop) {
+    let query = s.results.query.clone()
+    let wanted = fitting_query(ProductQuery { keyword: s.results.writing.text.clone(), types: query.wanted.types.clone() })
+    look_for(mut s, ResultQuery { wanted, ..query })
+}
+
+/// Goes on showing the product that was at the top.
+priv fn switch_view(mut s: Shop) {
+    let anchor = results_anchor(s)
+    s.results.found.shape = if s.results.found.shape == .Rows { .Tiles } else { .Rows }
+    lay_out_results(mut s, anchor)
+}
+
+priv fn results_anchor(s: Shop) -> Option<FeedAnchor> {
+    if s.results.restored is .Some(anchor) { return .Some(anchor) }
+    s.results.found.anchor_at(s.pages.offset_of(.Results))
+}
+
+/// Lays the products out again for another width or other texts.
+priv fn fit_results(mut s: Shop) { lay_out_results(mut s, results_anchor(s)) }
+
+/// Lays the products out with [anchor] at the top.
+priv fn lay_out_results(mut s: Shop, anchor: Option<FeedAnchor>) {
+    if s.feed.width <= 0.0 { return }
+    s.results.found.fit(s.feed.width, s.text_sizes, s.glyphs)
+    if s.results.found.is_waiting() { return }
+    s.results.restored = .None
+    s.results.found.stop_waiting()
+    if s.results.found.offset_of(anchor) is .Some(offset) { s.pages.scroll(.Results, offset) }
+    let _ = show_results(mut s, s.pages.offset_of(.Results))
+}
+
+/// Tells the list which part of it is on the screen. Returns whether that changes the picture.
+priv fn show_results(mut s: Shop, offset: f32) -> bool {
+    s.pages.scrolled(.Results, offset)
+    let screen = product_screen(s, s.feed.width, 1.0)
+    s.results.found.show(offset, std.num.max(s.height - results_top_height(screen, s.glyphs), 1.0))
+}
+
+priv fn next_result_request(mut s: Shop) -> Option<Request> {
+    if !s.shows(.Results) { return .None }
+    let page = s.results.found.next_page()?
+    .Some(.ResultPage { query: s.results.query.clone(), page })
+}
+
+priv fn take_result_page(mut s: Shop, query: ResultQuery, page: u64, move outcome: Outcome) -> bool {
+    if !s.shows(.Results) || query != s.results.query { return false }
+    let was_waiting = s.results.found.is_waiting()
+    let is_taken = if move outcome is .Feed { products, is_last } { s.results.found.take(page, .Some(products), is_last, s.glyphs) } else { s.results.found.take(page, .None, false, s.glyphs) }
+    if is_taken && was_waiting { fit_results(mut s) }
+    is_taken
+}
+
+/// The page without its products, which the server still has.
+@derive(bind.Pack)
+priv struct SavedResults {
+    query: ResultQuery
+    keyword: str
+    as_rows: bool
+    anchor: Option<FeedAnchor>
+}
+
+priv fn saved_results(s: Shop) -> SavedResults {
+    SavedResults { query: s.results.query.clone(), keyword: s.results.writing.text.clone(), as_rows: s.results.found.shape == .Rows, anchor: results_anchor(s) }
+}
+
+/// Opens the page in [saved] again. Changes nothing and returns false when it makes no sense.
+priv fn restore_results(mut s: Shop, saved: SavedResults) -> bool {
+    let query = saved.query
+    if fitting_query(query.wanted) != query.wanted || saved.keyword != fitting_line(saved.keyword, MOST_KEYWORD_BYTES) { return false }
+    if (query.least_price ?? 0u64) > HIGHEST_PRICE || (query.most_price ?? 0u64) > HIGHEST_PRICE { return false }
+    if saved.anchor is .Some(a) { if !a.is_sound() { return false } }
+    s.results = Results.new(query.clone())
+    s.results.writing = Writing.starting(saved.keyword.clone())
+    s.results.found = Feed.shaped(if saved.as_rows { .Rows } else { .Tiles })
+    s.results.restored = saved.anchor
+    if saved.anchor is .Some(anchor) { s.results.found.await_card(anchor.index) }
+    s.pages.open(.Results)
+    fit_results(mut s)
+    true
+}
