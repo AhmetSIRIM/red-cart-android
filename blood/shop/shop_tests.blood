@@ -216,3 +216,12 @@ test "the texts of the action bar shrink only when they do not fit" {
     let buttons = line_width("Add to Cart", 12.0, 400u16, glyphs) + line_width("Buy Now", 14.0, 700u16, glyphs)
     assert action_text_share(264.0, normal, glyphs) * buttons <= 60.01
 }
+
+test "the product screen shows the price of the chosen version" {
+    let app = opened_shop(1u64)
+    let cmds = ui.Cmds.new<Msg>()
+    assert screen_labels(app).contains("¥1291.00")
+    app.on(Msg.Picker { msg: .Choose { index: 1u64 } }, mut cmds)
+    let labels = screen_labels(app)
+    assert labels.contains("¥1590.00") && !labels.contains("¥1291.00")
+}
