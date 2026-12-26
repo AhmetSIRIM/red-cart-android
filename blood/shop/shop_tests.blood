@@ -74,20 +74,19 @@ test "a new shop goes back to the saved product, also on a wider screen and with
 
 test "the place survives when Android asks for it again before the first layout" {
     let app = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
-    let state: [u8; 8] = [40, 1, 0, 0, 0, 0, 0, 63]
-    assert app.restore(state)
+    let state = pack_saved(SAVED_PLACE, SavedPlace { anchor: .Some(FeedAnchor { index: 296u64, hidden: 0.5 }), product: .None })
+    assert app.restore(state.view_of())
     let _ = app.show(ui.Size { w: 0.0, h: 0.0 }, 0.0)
-    assert app.saved_state(0.0) == state.to_vec()
+    assert app.saved_state(0.0) == state
 }
 
 test "a saved place that makes no sense is refused" {
     let app = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
     let short: [u8; 3] = [1, 2, 3]
-    let past_the_end: [u8; 8] = [255, 255, 0, 0, 0, 0, 0, 0]
-    let not_a_share: [u8; 8] = [1, 0, 0, 0, 0, 0, 192, 127]
     assert !app.restore(short)
-    assert !app.restore(past_the_end)
-    assert !app.restore(not_a_share)
+    for anchor in [FeedAnchor { index: 65535u64, hidden: 0.0 }, FeedAnchor { index: 1u64, hidden: std.f32.NAN }] {
+        assert !app.restore(pack_saved(SAVED_PLACE, SavedPlace { anchor: .Some(anchor), product: .None }).view_of())
+    }
 }
 
 test "nothing is saved at the top of the feed" {
@@ -148,11 +147,27 @@ test "the open product and its scroll position are saved, also with the feed at 
     assert again.take_start_offset() is .None
 }
 
-test "a saved product outside the catalog is refused" {
+/// The open product of [app] as it is saved.
+priv fn product_of(app: Shop) -> SavedProduct fails { std.NotFound } {
+    let .Some(saved) = saved_product(app) else { fail std.NotFound {} }
+    saved
+}
+
+/// Whether a new shop goes back to [saved].
+priv fn takes_back(move saved: SavedProduct) -> bool {
     let app = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
-    let state: [u8; 32] = [1, 0, 0, 0, 0, 0, 0, 0, 255, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-    assert !app.restore(state)
-    assert !app.product_shown
+    let taken = app.restore(pack_saved(SAVED_PLACE, SavedPlace { anchor: .None, product: .Some(saved) }).view_of())
+    assert app.product_shown == taken
+    taken
+}
+
+test "a saved product outside the catalog, or scrolled nowhere, is refused" {
+    let app = opened_shop(1u64)
+    assert takes_back(product_of(app)?)
+    assert !takes_back(SavedProduct { index: 65535u64, ..product_of(app)? })
+    assert !takes_back(SavedProduct { offset: std.f32.INFINITY, ..product_of(app)? })
+    assert !takes_back(SavedProduct { order_offset: -1.0, ..product_of(app)? })
+    assert !takes_back(SavedProduct { over: .Cart { deleting: false, offset: std.f32.NAN }, ..product_of(app)? })
 }
 
 test "the photo of the open product is wanted first, and only once" {
@@ -180,19 +195,17 @@ test "the shown photo of the open product is saved, and a photo it does not have
     assert again.restore(state.view_of())
     assert again.product is .Some(open) && open.gallery.page == 1u64
     assert again.wanted_photos(OPEN_PHOTO_BYTES)[0] == stub_product(3u64).other_photos[0]
-    state[16] = 3u8
-    let refusing = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
-    assert !refusing.restore(state.view_of())
+    assert !takes_back(SavedProduct { photo: 3u64, ..product_of(app)? })
 }
 
 test "a screen reader finds the photos only when there are several, and can go to each of them" {
     let app = opened_shop(3u64)
     assert screen_labels(app).contains("Product photos")
     assert app.gallery_item() is .Some(_)
-    assert app.photo_beside(false) is .None
+    assert app.photo_beside(.Previous) is .None
     app.show_photo(2u64)
-    assert app.photo_beside(false) == .Some(1u64)
-    assert app.photo_beside(true) is .None
+    assert app.photo_beside(.Previous) == .Some(1u64)
+    assert app.photo_beside(.Next) is .None
     let single = opened_shop(4u64)
     assert !screen_labels(single).contains("Product photos")
     assert single.gallery_item() is .None

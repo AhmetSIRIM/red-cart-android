@@ -4,6 +4,7 @@ namespace shop
 /// What Blood's Android host allows for all open images together, at four bytes per pixel.
 pub const OPEN_PHOTO_BYTES: u64 = 16u64 * 1024u64 * 1024u64
 
+@derive(Copy)
 pub enum PhotoState {
     /// The file has not arrived from the host yet.
     Missing
@@ -16,8 +17,8 @@ pub enum PhotoState {
 /// The photo files, and which of them are open. An open photo takes far more memory than its file,
 /// so all files stay in memory while only some are open.
 pub struct PhotoStore {
-    files: Vec<Vec<u8>>
-    states: Vec<PhotoState>
+    priv files: Vec<Vec<u8>>
+    priv states: Vec<PhotoState>
     pub open_bytes: u64
 }
 
@@ -39,7 +40,7 @@ pub fn PhotoStore.add_file(mut s: PhotoStore, number: u64, file: [u8]) -> bool {
 }
 
 pub fn PhotoStore.image_of(s: PhotoStore, number: u64) -> ui.ImageId {
-    match s.states.view_of()[number] { .Open { image, .. } => image, _ => ui.ImageId.none() }
+    match s.states.view_of()[number] { .Open { image, .. } => image, .Missing | .Closed | .Broken => ui.ImageId.none() }
 }
 
 /// The first of [wanted] that waits to be opened.
@@ -64,7 +65,9 @@ pub fn PhotoStore.next_to_close(s: PhotoStore, photo: Photo, wanted: [Photo]) ->
 
 /// The pixels of [photo], or None when its file is not an image of that size.
 pub fn PhotoStore.decode(s: PhotoStore, photo: Photo) -> Option<image.Image> {
-    let decoded = try { image.decode(s.files.view_of()[photo.number], image.Caps.default())? } catch { _ => return .None }
+    let decoded = try { image.decode(s.files.view_of()[photo.number], image.Caps.default())? } catch {
+        image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit => return .None
+    }
     if decoded.w.to_u64() != photo.width || decoded.h.to_u64() != photo.height { return .None }
     .Some(move decoded)
 }

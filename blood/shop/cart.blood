@@ -21,7 +21,7 @@ pub enum CartMsg {
 }
 
 /// One version of a product, and how many of it.
-@derive(Copy, Eq, Show)
+@derive(Copy, Eq, Show, bind.Pack)
 pub struct CartLine {
     /// Places in the catalog and in the product's versions.
     pub product: u64
@@ -95,7 +95,7 @@ pub fn Cart.remove_ordered(mut c: Cart, ordered: Vec<OrderLine>) {
 }
 
 priv fn Cart.select_every(mut c: Cart, selected: bool) {
-    for i in 0u64..c.lines.len() { c.lines[i] = CartLine { selected, ..c.lines[i] } }
+    for line in mut c.lines { line.selected = selected }
 }
 
 priv fn Cart.set_quantity(mut c: Cart, index: u64, quantity: u64) {
@@ -133,24 +133,12 @@ pub fn Cart.on(mut c: Cart, msg: CartMsg, products: [Product]) {
     }
 }
 
-/// Changes when a cart is written in another way, so that an old file is never misread.
-priv const CART_FORMAT: u32 = 1u32
-priv const WORD_BYTES: u64 = 4u64
-/// A line is saved as the places of its product and version, the quantity, and whether it is selected.
-priv const LINE_WORDS: u64 = 4u64
+priv const SAVED_CART: str = "cart"
 
 /// The cart as a file, for `Cart.restored`.
 pub fn Cart.saved(c: Cart) -> Vec<u8> {
-    let bytes: Vec<u8> = []
-    push_word(mut bytes, CART_FORMAT)
-    for line in c.lines {
-        if line.leaving { continue }
-        push_word(mut bytes, line.product.to_u32())
-        push_word(mut bytes, line.spec.to_u32())
-        push_word(mut bytes, line.quantity.to_u32())
-        push_word(mut bytes, if line.selected { 1u32 } else { 0u32 })
-    }
-    bytes
+    let kept: Vec<CartLine> = [line for line in c.lines if !line.leaving]
+    pack_saved(SAVED_CART, kept)
 }
 
 /// A cart read from a file.
@@ -162,22 +150,16 @@ pub struct RestoredCart {
 
 /// None when [bytes] are not a saved cart.
 pub fn Cart.restored(bytes: [u8], products: [Product]) -> Option<RestoredCart> {
-    let line_bytes = LINE_WORDS * WORD_BYTES
-    if bytes.len() < WORD_BYTES || (bytes.len() - WORD_BYTES) % line_bytes != 0u64 { return .None }
-    if std.bytes.load_u32_le(bytes, 0u64) != CART_FORMAT { return .None }
+    let saved: Option<Vec<CartLine>> = unpack_saved(SAVED_CART, bytes)
+    let .Some(all) = saved else { return .None }
     let lines: Vec<CartLine> = []
     let dropped: u64 = 0u64
-    for i in 0u64..(bytes.len() - WORD_BYTES) / line_bytes {
-        let at = WORD_BYTES + i * line_bytes
-        let product = std.bytes.load_u32_le(bytes, at).to_u64()
-        let spec = std.bytes.load_u32_le(bytes, at + WORD_BYTES).to_u64()
-        let quantity = std.bytes.load_u32_le(bytes, at + 2u64 * WORD_BYTES).to_u64()
-        let selected = std.bytes.load_u32_le(bytes, at + 3u64 * WORD_BYTES) != 0u32
-        if product >= products.len() || spec >= products[product].specs.len() || quantity == 0u64 || products[product].specs[spec].stock == 0u64 {
+    for line in all {
+        if line.product >= products.len() || line.spec >= products[line.product].specs.len() || line.quantity == 0u64 || products[line.product].specs[line.spec].stock == 0u64 {
             dropped += 1u64
             continue
         }
-        lines.push(CartLine { product, spec, quantity: std.num.min(quantity, products[product].specs[spec].stock), selected })
+        lines.push(CartLine { quantity: std.num.min(line.quantity, products[line.product].specs[line.spec].stock), leaving: false, ..line })
     }
     .Some(RestoredCart { cart: Cart { lines: move lines }, dropped })
 }

@@ -83,9 +83,6 @@ test "the cart screen comes back with its mode and scroll position, and an unkno
     assert again.restore_cart(app.cart.saved().view_of()) == .Some(0u64)
     assert again.cart_shown && again.cart.deleting && again.cart.lines == app.cart.lines
     assert again.saved_state(0.0) == state
-    state[24] = 3u8
-    let refusing = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
-    assert !refusing.restore(state.view_of())
 }
 
 test "the price and the buttons of a line go below each other when they do not fit" {

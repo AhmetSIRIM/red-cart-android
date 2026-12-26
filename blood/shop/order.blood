@@ -2,7 +2,7 @@
 namespace shop
 
 /// The pages of an order, in the order the reader sees them.
-@derive(Copy, Eq)
+@derive(Copy, Eq, bind.Pack)
 pub enum OrderPage { Confirm, Pay, Detail }
 
 @derive(Copy, Eq)
@@ -17,8 +17,12 @@ pub enum OrderMsg {
     Pay
 }
 
+/// Where an order began. Lines from the cart leave it once the order is made.
+@derive(Copy, Eq, bind.Pack)
+pub enum OrderSource { Product, Cart }
+
 /// One version of a product, how many of it, and what one cost when the order was made.
-@derive(Copy, Eq, Show)
+@derive(Copy, Eq, Show, bind.Pack)
 pub struct OrderLine {
     pub product: u64
     pub spec: u64
@@ -41,7 +45,7 @@ pub const MOST_REMARK_BYTES: u64 = 2000u64
 
 /// The start of [text] that a remark has room for, without cutting a character in half.
 pub fn fitting_remark(text: str) -> str {
-    if text.len <= MOST_REMARK_BYTES { return text.clone() }
+    if text.len() <= MOST_REMARK_BYTES { return text.clone() }
     let end = MOST_REMARK_BYTES
     while (text.byte(end) & 0xC0u8) == 0x80u8 { end -= 1u64 }
     let bytes: [u8] = text
@@ -51,17 +55,16 @@ pub fn fitting_remark(text: str) -> str {
 pub struct Order {
     pub page: OrderPage = OrderPage.Confirm
     pub lines: Vec<OrderLine>
-    /// Whether the lines leave the cart once the order is made.
-    pub from_cart: bool = false
+    pub source: OrderSource = .Product
     /// A place in `Catalog.coupons`.
-    pub coupon: Option<u64> = Option.None
+    pub coupon: Option<u64> = .None
     pub coupon_sheet: CouponSheet = CouponSheet {}
     pub remark: Remark = Remark {}
     /// A place in `PAY_METHODS`.
     pub method: u64 = 0u64
     /// Seconds since 1970 on the reader's clock.
     pub ordered_at: i64 = 0i64
-    pub paid_at: Option<i64> = Option.None
+    pub paid_at: Option<i64> = .None
 }
 
 pub const PAY_METHODS: [str; 3] = ["Alipay", "WeChat Pay", "QQ Pay"]
@@ -89,79 +92,54 @@ pub fn shown_time(seconds: i64, format: str) -> str {
 /// Two orders of one reader are never made in the same second.
 pub fn Order.number(o: Order) -> str { shown_time(o.ordered_at, "%Y%m%d%H%M%S") }
 
-priv const NO_COUPON: u32 = 0xFFFFFFFFu32
-/// Page, flags, coupon, method, both times, the height of the remark and the number of lines, before the lines themselves.
-priv const ORDER_HEAD_BYTES: u64 = 40u64
-priv const FROM_CART: u32 = 1u32
-priv const IS_PAID: u32 = 2u32
 /// No order goes beyond these. Damaged bytes may, and then the sums would overflow.
 priv const MOST_QUANTITY: u64 = 100000u64
 priv const HIGHEST_PRICE: u64 = 1000000000u64
+priv const MOST_ORDER_LINES: u64 = 10000u64
 /// The end of the year 2099.
 priv const LATEST_TIME: i64 = 4102444799i64
 
-priv fn push_long(mut bytes: Vec<u8>, value: u64) {
-    push_word(mut bytes, (value & 0xFFFFFFFFu64).to_u32())
-    push_word(mut bytes, (value >> 32u32).to_u32())
+/// An order as it is saved. The sheet with the coupons is not part of it.
+@derive(bind.Pack)
+priv struct SavedOrder {
+    page: OrderPage
+    lines: Vec<OrderLine>
+    source: OrderSource
+    coupon: Option<u64>
+    remark: str
+    text_height: f32
+    method: u64
+    ordered_at: i64
+    paid_at: Option<i64>
 }
 
-/// The order for `Order.restored`, when Android stops the app. The sheet with the coupons is not part of it.
-pub fn Order.saved(o: Order) -> Vec<u8> {
-    let bytes: Vec<u8> = []
-    push_word(mut bytes, match o.page { .Confirm => 0u32, .Pay => 1u32, .Detail => 2u32 })
-    push_word(mut bytes, (if o.from_cart { FROM_CART } else { 0u32 }) | (if o.paid_at is .Some(_) { IS_PAID } else { 0u32 }))
-    push_word(mut bytes, match o.coupon { .Some(place) => place.to_u32(), .None => NO_COUPON })
-    push_word(mut bytes, o.method.to_u32())
-    push_long(mut bytes, o.ordered_at.to_u64())
-    push_long(mut bytes, (o.paid_at ?? 0i64).to_u64())
-    push_word(mut bytes, o.remark.text_height.to_bits())
-    push_word(mut bytes, o.lines.len().to_u32())
-    for line in o.lines {
-        push_word(mut bytes, line.product.to_u32())
-        push_word(mut bytes, line.spec.to_u32())
-        push_word(mut bytes, line.quantity.to_u32())
-        push_word(mut bytes, line.price.to_u32())
+priv fn saved_order(o: Order) -> SavedOrder {
+    SavedOrder {
+        page: o.page, lines: o.lines.clone(), source: o.source, coupon: o.coupon, remark: o.remark.text.clone()
+        text_height: o.remark.text_height, method: o.method, ordered_at: o.ordered_at, paid_at: o.paid_at
     }
-    let remark: [u8] = o.remark.text
-    for byte in remark { bytes.push(byte) }
-    bytes
 }
 
-/// None when [bytes] are not an order of things that are in [catalog].
-pub fn Order.restored(bytes: [u8], catalog: Catalog) -> Option<Order> {
-    if bytes.len() < ORDER_HEAD_BYTES { return .None }
-    let page: OrderPage = match std.bytes.load_u32_le(bytes, 0u64) { 0u32 => .Confirm, 1u32 => .Pay, 2u32 => .Detail, _ => return .None }
-    let flags = std.bytes.load_u32_le(bytes, 4u64)
-    let coupon_word = std.bytes.load_u32_le(bytes, 8u64)
-    let coupon: Option<u64> = if coupon_word == NO_COUPON { .None } else { .Some(coupon_word.to_u64()) }
-    if coupon is .Some(place) && place >= catalog.coupons.len() { return .None }
-    let method = std.bytes.load_u32_le(bytes, 12u64).to_u64()
-    let ordered_at = std.bytes.load_u64_le(bytes, 16u64).to_i64()
-    let paid_at = std.bytes.load_u64_le(bytes, 24u64).to_i64()
-    let is_paid = flags & IS_PAID != 0u32
-    if ordered_at < 0i64 || ordered_at > LATEST_TIME || paid_at < 0i64 || paid_at > LATEST_TIME || (is_paid && page != .Detail) { return .None }
-    let text_height = f32.from_bits(std.bytes.load_u32_le(bytes, 32u64))
-    if !(text_height >= 0.0 && std.f32.is_finite(text_height)) { return .None }
-    let count = std.bytes.load_u32_le(bytes, 36u64).to_u64()
-    let line_bytes = 4u64 * WORD_BYTES
-    if method >= PAY_METHODS.len() || count == 0u64 || count > (bytes.len() - ORDER_HEAD_BYTES) / line_bytes { return .None }
-    let lines: Vec<OrderLine> = []
-    for i in 0u64..count {
-        let at = ORDER_HEAD_BYTES + i * line_bytes
-        let line = OrderLine {
-            product: std.bytes.load_u32_le(bytes, at).to_u64()
-            spec: std.bytes.load_u32_le(bytes, at + WORD_BYTES).to_u64()
-            quantity: std.bytes.load_u32_le(bytes, at + 2u64 * WORD_BYTES).to_u64()
-            price: std.bytes.load_u32_le(bytes, at + 3u64 * WORD_BYTES).to_u64()
-        }
+priv fn is_order_time(seconds: i64) -> bool { seconds >= 0i64 && seconds <= LATEST_TIME }
+
+/// A distance on the screen that can be scrolled or laid out.
+priv fn is_length(length: f32) -> bool { length >= 0.0 && std.f32.is_finite(length) }
+
+/// None when [saved] is not an order of things that are in [catalog].
+priv fn restored_order(saved: SavedOrder, catalog: Catalog) -> Option<Order> {
+    if saved.coupon is .Some(place) && place >= catalog.coupons.len() { return .None }
+    if !is_order_time(saved.ordered_at) || saved.method >= PAY_METHODS.len() { return .None }
+    if saved.paid_at is .Some(time) && (!is_order_time(time) || saved.page != .Detail) { return .None }
+    if !is_length(saved.text_height) || saved.remark.len() > MOST_REMARK_BYTES { return .None }
+    if saved.lines.is_empty() || saved.lines.len() > MOST_ORDER_LINES { return .None }
+    for line in saved.lines {
         if line.product >= catalog.products.len() || line.spec >= catalog.products[line.product].specs.len() { return .None }
         if line.quantity == 0u64 || line.quantity > MOST_QUANTITY || line.price > HIGHEST_PRICE { return .None }
-        lines.push(line)
     }
-    let text = try { std.text.from_utf8_slice(bytes[ORDER_HEAD_BYTES + count * line_bytes..bytes.len()])? } catch { std.Malformed { .. } => return .None }
+    let end = saved.remark.len()
     .Some(Order {
-        page, lines: move lines, from_cart: flags & FROM_CART != 0u32, coupon, method, ordered_at
-        paid_at: if is_paid { .Some(paid_at) } else { .None }
-        remark: Remark { selection: ui.FieldSelection { anchor: text.len, caret: text.len }, text_height, text: move text }
+        page: saved.page, lines: saved.lines.clone(), source: saved.source, coupon: saved.coupon
+        method: saved.method, ordered_at: saved.ordered_at, paid_at: saved.paid_at
+        remark: Remark { text: saved.remark.clone(), selection: ui.FieldSelection { anchor: end, caret: end }, text_height: saved.text_height }
     })
 }

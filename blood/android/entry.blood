@@ -2,20 +2,20 @@
 namespace shop.android
 
 /// A file that keeps something while the app is closed.
-struct KeptFile {
+priv struct KeptFile {
     /// What it keeps, for the log.
     name: str
     /// None until MainActivity sends it.
-    path: Option<str> = Option.None
+    path: Option<str> = .None
     /// What the file holds.
     held: Vec<u8> = []
 }
 
-struct Session {
+priv struct Session {
     app: shop.Shop
     surface: ui.android.Surface<shop.Msg>
     fonts_measured: bool = false
-    fling: shop.FlingWatch = shop.FlingWatch {}
+    fling: shop.FlingWatch = shop.FlingWatch.new()
     screen_reader_on: bool = false
     /// What Android gets to keep while it recreates the activity.
     saved_state: Vec<u8> = []
@@ -111,8 +111,8 @@ priv const PREVIOUS_PHOTO: str = "Previous photo"
 priv fn reader_actions(app: shop.Shop) -> Vec<ui.android.ReaderAction> {
     let actions: Vec<ui.android.ReaderAction> = []
     let .Some(id) = app.gallery_item() else { return actions }
-    if app.photo_beside(true) is .Some(_) { actions.push(ui.android.ReaderAction { id, label: NEXT_PHOTO }) }
-    if app.photo_beside(false) is .Some(_) { actions.push(ui.android.ReaderAction { id, label: PREVIOUS_PHOTO }) }
+    if app.photo_beside(.Next) is .Some(_) { actions.push(ui.android.ReaderAction { id, label: NEXT_PHOTO }) }
+    if app.photo_beside(.Previous) is .Some(_) { actions.push(ui.android.ReaderAction { id, label: PREVIOUS_PHOTO }) }
     actions
 }
 
@@ -124,7 +124,7 @@ priv fn turn_photo(mut session: Session, ev: ui.engine.HostEvent, label: [u8]) -
     let previous: [u8] = PREVIOUS_PHOTO
     if label != next && label != previous { return false }
     // The photo may have changed since the screen reader was offered the action.
-    if session.app.photo_beside(label == next) is .Some(page) {
+    if session.app.photo_beside(if label == next { .Next } else { .Previous }) is .Some(page) {
         session.app.show_photo(page)
         session.surface.inner.window.invalidate()
     }
@@ -150,7 +150,8 @@ priv fn KeptFile.open(mut k: KeptFile, path: [u8], move held: Vec<u8>) -> Option
         k.held = bytes.clone()
         return .Some(bytes)
     } catch {
-        std.sys.IoError { kind: .NotFound, .. } => {}
+        // Nothing has been kept yet.
+        std.sys.IoError { kind: .NotFound, .. } => return .None
         std.sys.IoError { kind, .. } => AndroidLog.warn("the ${k.name} cannot be read: ${kind.message()}")
         std.Malformed { .. } => AndroidLog.warn("the path of the ${k.name}'s file is not text, so the ${k.name} will not be kept")
     }
@@ -185,7 +186,7 @@ priv fn load_wallet(mut session: Session, path: [u8]) needs { AndroidLog, std.sy
 
 /// What of the shop is in front.
 @derive(Copy, Eq)
-struct Page {
+priv struct Page {
     product: bool
     cart: bool
     comments: bool

@@ -15,8 +15,6 @@ import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import kotlin.random.Random
 import org.junit.Assume.assumeTrue
 import org.junit.rules.ExternalResource
@@ -481,8 +479,19 @@ fun ShopRobot.openCart() {
     waitUntilGone("Select Spec")
 }
 
-/** A cart as `Cart.saved` in `cart.blood` writes it, from the places of products and versions, and quantities. */
+/**
+ * A cart as `Cart.saved` in `cart.blood` writes it, from the places of products and versions, and quantities.
+ * After a name and a version, Blood's `bind.Pack` puts the values one after another, numbers as varints.
+ */
 fun savedCart(vararg lines: Triple<Int, Int, Int>): ByteArray {
-    val words = listOf(1) + lines.flatMap { (product, version, quantity) -> listOf(product, version, quantity, 0) }
-    return ByteBuffer.allocate(words.size * Int.SIZE_BYTES).order(ByteOrder.LITTLE_ENDIAN).apply { words.forEach(::putInt) }.array()
+    val isSelected = 0
+    val isLeaving = 0
+    val numbers = listOf(lines.size) + lines.flatMap { (product, version, quantity) -> listOf(product, version, quantity, isSelected, isLeaving) }
+    return "cart".toByteArray() + SAVED_VERSION + numbers.flatMap(::varint)
 }
+
+private const val SAVED_VERSION: Byte = 1
+
+/** Seven bits a byte, the lowest first, and the highest bit says that more follow. */
+private fun varint(number: Int): List<Byte> =
+    if (number < 0x80) listOf(number.toByte()) else listOf((number and 0x7F or 0x80).toByte()) + varint(number shr 7)

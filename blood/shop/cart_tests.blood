@@ -83,13 +83,20 @@ test "a saved cart comes back, without what the shop no longer sells" {
     assert rest.cart.lines == [CartLine { product: 0u64, spec: SMALL, quantity: 3u64 }]
 }
 
+test "a saved line never comes back on its way out" {
+    let products = stub_catalog().products
+    let lines: Vec<CartLine> = [CartLine { product: 0u64, spec: SMALL, quantity: 1u64, leaving: true }]
+    assert Cart.restored(pack_saved(SAVED_CART, lines).view_of(), products.view_of()) is .Some(saved) && !saved.cart.lines[0].leaving
+}
+
 test "bytes that are not a cart are refused" {
     let products = stub_catalog().products
     let saved = filled_cart().saved()
     let empty: [u8; 0] = []
-    let other_format: [u8; 4] = [9, 0, 0, 0]
+    let other_version = saved.clone()
+    other_version[SAVED_CART.len()] = SAVED_VERSION + 1u8
     assert Cart.restored(empty, products.view_of()) is .None
-    assert Cart.restored(other_format, products.view_of()) is .None
+    assert Cart.restored(other_version.view_of(), products.view_of()) is .None
     assert Cart.restored(saved.view_of()[0u64..saved.len() - 1u64], products.view_of()) is .None
     assert Cart.restored(Cart {}.saved().view_of(), products.view_of()) is .Some(_)
 }

@@ -118,6 +118,7 @@ pub const PHOTO_ITEMS: [PhotoItem; 100] = [
 ]
 
 /// One more photo of an item, as high as it is wide.
+@derive(Copy)
 pub struct ExtraPhoto {
     /// The item's place in `PHOTO_ITEMS`.
     pub item: u64

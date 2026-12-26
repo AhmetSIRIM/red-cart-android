@@ -1,6 +1,7 @@
 /// Icons drawn as strokes, each in a square of any size.
 namespace shop
 
+@derive(Copy)
 pub enum Icon { Back, Forward, Share, Box, Cart, Headset, Plus, Minus, List, Tiles, Circle, CheckedCircle, Up, Down, Coupon, Shop, Money }
 
 /// Straight lines on a 24 by 24 grid, as x and y of both ends.
@@ -55,7 +56,7 @@ priv fn icon_arcs(icon: Icon) -> Vec<[f32; 5]> {
         .Headset => [[12.0, 12.0, 8.0, 0.5, 1.0]]
         .Shop => [[5.7, 9.0, 3.2, 0.0, 0.5], [12.0, 9.0, 3.1, 0.0, 0.5], [18.3, 9.0, 3.2, 0.0, 0.5]]
         .Circle | .CheckedCircle | .Money => [[12.0, 12.0, 9.5, 0.0, 1.0]]
-        _ => []
+        .Back | .Forward | .Box | .Plus | .Minus | .List | .Tiles | .Up | .Down | .Coupon => []
     }
 }
 

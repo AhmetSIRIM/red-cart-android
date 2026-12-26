@@ -61,11 +61,8 @@ test "the reader comes back to the same place in the comments" {
 }
 
 test "a saved place in the comments of a product without any is refused" {
-    let app = opened_shop(1u64)
-    let cmds = ui.Cmds.new<Msg>()
-    app.on(Msg.OpenComments, mut cmds)
-    let state = app.saved_state(0.0)
-    state[8] = 4u8
-    let again = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
-    assert !again.restore(state.view_of())
+    let with = product_of(opened_shop(1u64))?
+    let without = product_of(opened_shop(4u64))?
+    assert takes_back(SavedProduct { over: .Comments { offset: 0.0 }, ..move with })
+    assert !takes_back(SavedProduct { over: .Comments { offset: 0.0 }, ..move without })
 }
