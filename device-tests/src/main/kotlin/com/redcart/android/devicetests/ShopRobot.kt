@@ -1,6 +1,8 @@
 package com.redcart.android.devicetests
 
+import android.graphics.Bitmap
 import android.graphics.Rect
+import android.os.Build
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
@@ -159,7 +161,8 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
 
     /** What Google's checks for accessibility find wrong with the screen. */
     fun accessibilityProblems(): List<String> {
-        device.waitForIdle()
+        // The checks judge contrast from a screenshot, which is wrong while the page slides in or a photo sharpens.
+        pictureAtRest(REST_SCALE)
         return instrumentation.accessibilityProblems()
     }
 
@@ -170,6 +173,41 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
     fun turnToPortrait() = device.setOrientationPortrait()
 
     fun useDarkMode() { device.shell("cmd uimode night yes") }
+
+    fun useLargestText() { device.shell("settings put system font_scale 2.0") }
+
+    /** The size of the screen in its natural position, its density and the Android version. */
+    fun deviceShape(): String {
+        val size = device.shell("wm size").substringAfterLast(' ')
+        val density = device.shell("wm density").substringAfterLast(' ')
+        return "$size, $density dpi, API ${Build.VERSION.SDK_INT}"
+    }
+
+    /** The app without the system's bars, [scale] times smaller, once nothing moves on it any more. */
+    fun picture(scale: Int): Bitmap {
+        assumeTrue("the saved pictures show our own app", app == TestedApp.RedCart)
+        return pictureAtRest(scale)
+    }
+
+    private fun pictureAtRest(scale: Int): Bitmap {
+        device.waitForIdle()
+        var last = screenshot(scale)
+        repeat(20) {
+            SystemClock.sleep(200)
+            val next = screenshot(scale)
+            if (next.sameAs(last)) return next
+            last = next
+        }
+        error("the screen does not come to rest")
+    }
+
+    private fun screenshot(scale: Int): Bitmap {
+        val full = instrumentation.uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
+        val density = instrumentation.context.resources.displayMetrics.density
+        val top = (STATUS_BAR_DP * density).toInt()
+        val app = Bitmap.createBitmap(full, 0, top, full.width, full.height - top - (NAVIGATION_BAR_DP * density).toInt())
+        return Bitmap.createScaledBitmap(app, app.width / scale, app.height / scale, true)
+    }
 
     /** Scrolls fast and puts the finger down again at once, on a product of the first column, while the page still moves. */
     fun tapWhileScrolling() {
@@ -247,7 +285,13 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         const val TIMEOUT = 5_000L
         const val POLL = 50L
         const val STILL = 100L
+
+        /** Small enough to compare quickly, and still shows whether anything moves. */
+        const val REST_SCALE = 3
+
         const val MAX_SCROLLS = 3
+        const val STATUS_BAR_DP = 52
+        const val NAVIGATION_BAR_DP = 24
         const val SWIPE_STEPS = 10
         const val SWIPE_STEP_MILLIS = 10L
     }
