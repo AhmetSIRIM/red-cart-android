@@ -1,6 +1,6 @@
 /// An invented address. The number is one of those set aside for films and books.
 namespace dummy_data
 
-priv fn address() -> shop.Address {
+pub fn address() -> shop.Address {
     shop.Address { district: "Harbor Quarter, Port Marlow", street: "12 Lantern Street, second floor", contact: "Robin Vale", phone: "555 0142" }
 }

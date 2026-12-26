@@ -10,6 +10,8 @@ import org.bloodlang.ui.BloodView
 
 /** Hosts the shop, which is drawn entirely by the Blood library. */
 class MainActivity : Activity() {
+    private lateinit var connection: ServerConnection
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Blood says how much the bars and the keyboard cover. Older Android versions would also shrink the
@@ -19,6 +21,7 @@ class MainActivity : Activity() {
         val darkMode = resources.configuration.isInDarkMode()
         // Blood sets the color of the icons in the status bar only.
         WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = !darkMode
+        connection = savedInstanceState?.let { ServerConnection.stillOpen(it.getInt(CONNECTION)) } ?: ServerConnection(BuildConfig.SERVER_ADDRESS)
         val shop = BloodView(this, BloodView.Blending.SRGB).apply {
             // A stable id lets Android hand the saved state back to this view.
             id = R.id.shop_view
@@ -31,12 +34,25 @@ class MainActivity : Activity() {
                 shop.postEvent(DARK_MODE_EVENT, byteArrayOf(if (darkMode) 1 else 0))
                 shop.postEvent(CART_FILE_EVENT, filesDir.resolve("cart").path.toByteArray())
                 shop.postEvent(WALLET_FILE_EVENT, filesDir.resolve("coupons").path.toByteArray())
+                connection.attach(shop)
+                shop.postEvent(CONNECTION_EVENT, connection.number.toString().toByteArray())
                 thread(name = "photo-files") { sendPhotos(shop) }
             }
 
-            override fun onViewDetachedFromWindow(view: View) = Unit
+            override fun onViewDetachedFromWindow(view: View) = connection.detach(shop)
         })
         setContentView(shop)
+    }
+
+    /** Lets the next activity go on with the requests of this one, for example after a rotation. */
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(CONNECTION, connection.number)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        if (!isChangingConfigurations) connection.close()
     }
 
     /** Hands every photo file to the shop, numbered by its name, and stops when the view is gone. */
@@ -55,6 +71,8 @@ class MainActivity : Activity() {
         const val DARK_MODE_EVENT = -1
         const val CART_FILE_EVENT = -2
         const val WALLET_FILE_EVENT = -3
+        const val CONNECTION_EVENT = -4
+        const val CONNECTION = "connection"
         const val PHOTOS = "dummy-data/product-photos"
 
         init {

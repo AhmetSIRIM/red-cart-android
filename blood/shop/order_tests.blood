@@ -95,7 +95,7 @@ test "a coupon counts only for an order that is large enough, and is spent once"
     order_step(mut app, .Submit)
     assert app.wallet.usable() == [stub_coupon(1u64)]
     // The product does not give it out again, also after a restart.
-    let again = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
+    let again = new_shop()
     assert again.restore_wallet(app.wallet.saved().view_of())
     app.wallet.receive(stub_coupon(0u64))
     assert again.wallet.holds(1u64) && again.wallet.usable() == [stub_coupon(1u64)] && app.wallet.usable() == [stub_coupon(1u64)]
@@ -120,7 +120,7 @@ test "a coupon never takes off more than the order costs" {
 test "an order and its remark come back on the same page" {
     let app = ordering_shop()
     app.write_remark("Ring twice\nПривет 😀", ui.FieldSelection { anchor: 4u64, caret: 4u64 }, 40.0)
-    let again = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
+    let again = new_shop()
     let state = app.saved_state(0.0)
     assert again.restore(state.view_of())
     let _ = again.show(PHONE, 0.0)
@@ -131,7 +131,7 @@ test "an order and its remark come back on the same page" {
     order_step(mut again, .Submit)
     order_step(mut again, .Pay)
     let paid = again.saved_state(0.0)
-    let later = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
+    let later = new_shop()
     assert later.restore(paid.view_of())
     let _ = later.show(PHONE, 0.0)
     assert screen_labels(later).contains("Pending Shipment")
@@ -172,7 +172,7 @@ test "an order too long for Android to keep is left out of what is saved" {
     let app = opened_shop(1u64)
     app.order = .Some(Order { lines: [stub_order_line(i, 0u64, 1u64, 1190u64) for i: u64 in 0..=MOST_SAVED_LINES] })
     app.order_shown = true
-    let again = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
+    let again = new_shop()
     assert again.restore(app.saved_state(0.0).view_of())
     assert again.product_shown && !again.order_shown
 }

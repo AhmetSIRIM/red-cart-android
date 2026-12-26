@@ -17,6 +17,8 @@ priv struct Session {
     fonts_measured: bool = false
     fling: shop.FlingWatch = shop.FlingWatch.new()
     screen_reader_on: bool = false
+    /// Which connection carries the requests. None until MainActivity sends its number.
+    connection: Option<i32> = .None
     /// What Android gets to keep while it recreates the activity.
     saved_state: Vec<u8> = []
     cart_file: KeptFile = KeptFile { name: "cart" }
@@ -33,6 +35,10 @@ priv const DARK_MODE_EVENT: i32 = -1
 priv const CART_FILE_EVENT: i32 = -2
 /// The path of the file that keeps the received coupons.
 priv const WALLET_FILE_EVENT: i32 = -3
+/// The number of the `ServerConnection` to ask, written out.
+priv const CONNECTION_EVENT: i32 = -4
+/// What `fetch` has returned.
+priv const ANSWER_EVENT: i32 = -5
 
 priv fn scaled(curve: [u8], line: shop.LineSize) -> shop.LineSize {
     line.resized(ui.android.scaled_size(curve, line.size))
@@ -86,17 +92,24 @@ priv fn host_glyph_widths(handle: u64) -> Option<shop.GlyphWidths> needs { ui.Wi
 /// Android's log, under the tag `RedCart`.
 extern service AndroidLog { fn warn(text: [u8]) = "red_cart_log_warn"; }
 
+/// Hands a request to the `ServerConnection` with the number [connection].
+extern service ServerBridge {
+    fn register(vm: u64) -> bool = "red_cart_server_register"
+    fn ask(connection: i32, request: [u8]) = "red_cart_server_ask"
+}
+
 extern service ViewBridge { fn register(vm: u64) -> i32 = "blood_android_register_view"; }
 
 @export("JNI_OnLoad")
-pub fn on_load(vm: u64, reserved: u64) -> i32 needs { ViewBridge } {
+pub fn on_load(vm: u64, reserved: u64) -> i32 needs { ServerBridge, ViewBridge } {
     let _ = reserved
-    ViewBridge.register(vm)
+    // Java throws when a library loads with a version it does not know.
+    if ServerBridge.register(vm) { ViewBridge.register(vm) } else { -1 }
 }
 
 @export("blood_android_open")
 pub fn open(snapshot: [u8]) -> u64 needs { AndroidLog } {
-    let app = shop.Shop.new(dummy_data.catalog(), shop.GlyphWidths.uniform(0.5))
+    let app = shop.Shop.new(dummy_data.address(), shop.GlyphWidths.uniform(0.5))
     if !snapshot.is_empty() && !app.restore(snapshot) { AndroidLog.warn("the saved place in the feed is not usable") }
     std.hot.box_new(Session { app: move app, surface: ui.android.Surface.new<shop.Msg>(512u64, ui.tokens.Theme.Light) })
 }
@@ -194,6 +207,33 @@ priv fn load_wallet(mut session: Session, path: [u8]) needs { AndroidLog, std.sy
     session.surface.inner.window.invalidate()
 }
 
+priv fn take_connection(mut session: Session, number: [u8]) needs { AndroidLog } {
+    try { session.connection = .Some(std.num.parse_i32(std.text.from_utf8_slice(number)?)?) } catch {
+        std.Malformed { .. } => AndroidLog.warn("the number of the connection is not a number")
+        std.Overflow { .. } => AndroidLog.warn("the number of the connection is too large")
+    }
+}
+
+/// Takes what `fetch` has returned.
+priv fn take_answer(mut session: Session, bytes: [u8]) needs { AndroidLog } {
+    let answer: Option<shop.Answer> = if bytes.is_empty() { .None } else { shop.Answer.unpacked(bytes[1u64..bytes.len()]) }
+    let .Some(answer) = answer else {
+        AndroidLog.warn("an answer of the server was lost on its way to the shop")
+        return
+    }
+    if answer.outcome is .Failed { reason } { AndroidLog.warn("${std.text.show(answer.request)} failed: $reason") }
+    if session.app.take_answer(move answer) { session.surface.inner.window.invalidate() }
+}
+
+priv fn send_requests(mut session: Session) needs { ServerBridge } {
+    let .Some(connection) = session.connection else { return }
+    let requests = session.app.take_requests()
+    if requests.is_empty() { return }
+    for request in requests { ServerBridge.ask(connection, request.packed().view_of()) }
+    // Whoever waits for an answer shows it.
+    session.surface.inner.window.invalidate()
+}
+
 /// What of the shop is in front.
 @derive(Copy, Eq)
 priv struct Page {
@@ -266,6 +306,14 @@ priv fn fit_comments(mut session: Session, now_ns: u64) {
         session.scroll_to(scroll, start, now_ns)
     }
     session.app.comments_scrolled(session.surface.inner.window.scroll_of(scroll))
+}
+
+/// Lets the shop ask for more comments before the reader gets to the end. Only right after a layout, since an older one
+/// does not know the comments that came last.
+priv fn look_for_comments_end(mut session: Session) {
+    let .Some(end) = session.app.comments_end() else { return }
+    let window = session.surface.inner.window
+    if window.rect_of(end) is .Some(rect) && rect.y < 2.0 * window.vp().h { session.app.near_comments_end() }
 }
 
 /// Scrolls the page of an order to where it starts, and tells the shop what part of it is on the screen.
@@ -364,10 +412,10 @@ priv fn open_next_photo(mut session: Session, handle: u64) needs { ui.WindowHost
 pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, reduce_motion: bool, text: [u8]) -> u32 {
     let ev = ui.engine.HostEvent { kind, mods, a, b, t_ns: now_ns }
     // An exported function gets file access only when it provides everything itself.
-    provide { ui.WindowHost, AndroidLog, std.sys.SystemFs, std.sys.Clock.Live } { handle_event(handle, ev, reduce_motion, text) }
+    provide { ui.WindowHost, AndroidLog, ServerBridge, std.sys.SystemFs, std.sys.Clock.Live } { handle_event(handle, ev, reduce_motion, text) }
 }
 
-priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, text: [u8]) -> u32 needs { ui.WindowHost, AndroidLog, std.sys.Fs, std.sys.Clock } {
+priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, text: [u8]) -> u32 needs { ui.WindowHost, AndroidLog, ServerBridge, std.sys.Fs, std.sys.Clock } {
     let kind = ev.kind
     let now_ns = ev.t_ns
     std.hot.with_box_mut<Session, u32>(handle) { mut session =>
@@ -389,7 +437,8 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
             session.app.text_sizes = scaled_text_sizes(text)
             session.surface.inner.window.invalidate()
         } else if kind == ui.android.EV_EXTERNAL {
-            // MainActivity sends the system theme, the paths of the files to keep, and each photo file with its number.
+            // MainActivity sends the system theme, the paths of the files to keep, the connection to the server, and each
+            // photo file with its number. The connection sends the answers.
             if ev.a == DARK_MODE_EVENT {
                 session.app.palette = if text == [1u8] { shop.Palette.dark() } else { shop.Palette.light() }
                 session.surface.inner.window.invalidate()
@@ -397,6 +446,10 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
                 load_cart(mut session, text)
             } else if ev.a == WALLET_FILE_EVENT {
                 load_wallet(mut session, text)
+            } else if ev.a == CONNECTION_EVENT {
+                take_connection(mut session, text)
+            } else if ev.a == ANSWER_EVENT {
+                take_answer(mut session, text)
             } else if ev.a >= 0 && session.app.photos.add_file(ev.a.to_u64(), text) {
                 session.surface.inner.window.invalidate()
             } else {
@@ -445,12 +498,14 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
             fit_cart(mut session, now_ns)
             fit_comments(mut session, now_ns)
             fit_order(mut session, now_ns)
+            look_for_comments_end(mut session)
             open_next_photo(mut session, handle)
             if session.screen_reader_on {
                 let actions = reader_actions(session.app)
                 session.reader_tree = session.surface.project_reader(actions.view_of())
             }
         }
+        send_requests(mut session)
         session.cart_file.keep(session.app.cart.saved())
         session.wallet_file.keep(session.app.wallet.saved())
         let state = session.app.saved_state(session.surface.inner.window.scroll_of(shop.feed_scroll()))

@@ -13,10 +13,6 @@ pub struct Product {
     pub other_photos: Vec<Photo> = []
     /// What the reader chooses from before buying.
     pub specs: Vec<Spec> = []
-    /// Where its comments are in `Catalog.comments`, the newest first.
-    pub comments: Vec<u64> = []
-    /// Where the coupons that count for it are in `Catalog.coupons`.
-    pub coupons: Vec<u64> = []
 }
 
 /// One version of a product, such as a size.
@@ -36,6 +32,14 @@ pub const MOST_IN_STOCK: u64 = 100000u64
 
 /// Whether the shop can count with [s] and draw it. What comes from a file or a server may be anything.
 pub fn Spec.is_sound(s: Spec) -> bool { s.price <= HIGHEST_PRICE && s.stock <= MOST_IN_STOCK && s.photo.is_sound() }
+
+/// The same for a whole product.
+pub fn Product.is_sound(p: Product) -> bool {
+    if p.price > HIGHEST_PRICE { return false }
+    for photo in p.photos() { if !photo.is_sound() { return false } }
+    for spec in p.specs { if !spec.is_sound() { return false } }
+    true
+}
 
 /// All photos of the product, the one on its card first.
 pub fn Product.photos(p: Product) -> Vec<Photo> {
@@ -67,21 +71,3 @@ pub fn Photo.ratio(p: Photo) -> f32 { p.height.to_f32() / p.width.to_f32() }
 
 /// Size once open, at four bytes per pixel.
 pub fn Photo.bytes(p: Photo) -> u64 { p.width * p.height * 4u64 }
-
-/// All products of the shop. The host passes it in, so the shop does not depend on one source.
-pub struct Catalog {
-    pub products: Vec<Product>
-    /// Every photo's number is below this.
-    pub photo_count: u64
-    /// Every comment once, since many products can share one.
-    pub comments: Vec<Comment> = []
-    pub coupons: Vec<Coupon> = []
-    /// Where the reader gets orders sent to.
-    pub address: Address
-}
-
-/// The product with this [id].
-pub fn Catalog.product(c: Catalog, id: u64) -> Option<Product> {
-    for product in c.products { if product.id == id { return .Some(product.clone()) } }
-    .None
-}

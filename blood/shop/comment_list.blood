@@ -1,0 +1,28 @@
+namespace shop
+
+/// All comments on the open product, as far as they have arrived.
+@derive(bind.Pack)
+pub struct CommentList {
+    pub pages: Pages = Pages {}
+    pub comments: Vec<Comment> = []
+}
+
+/// Whether there is nothing to show yet.
+pub fn CommentList.is_waiting(l: CommentList) -> bool { l.pages.loaded == 0u64 }
+
+/// Android refuses to keep more than about a megabyte while it recreates an activity.
+priv const MOST_SAVED_COMMENTS: u64 = 100000u64
+
+/// What is worth keeping, for `restored_comments`. None when there is too much of it.
+priv fn saved_comments(l: CommentList) -> Option<CommentList> {
+    let bytes: u64 = 0u64
+    for comment in l.comments { bytes += comment.author.len() + comment.text.len() + comment.written.len() }
+    if bytes > MOST_SAVED_COMMENTS { .None } else { .Some(l.clone()) }
+}
+
+/// The list as it was saved, without a request that was on its way.
+priv fn restored_comments(l: CommentList) -> CommentList {
+    let list = l.clone()
+    if list.pages.state == .Loading { list.pages.state = .Idle }
+    list
+}

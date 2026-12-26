@@ -38,7 +38,7 @@ test "the open coupons can be read, received once, and come back after a restart
     assert labels.contains("Summer, 20 off when you spend 200, Valid until 2030-01-01")
     assert labels.contains("Receive: Summer") && labels.contains("Receive: Winter")
     assert labels.contains("Once per order")
-    let again = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
+    let again = new_shop()
     assert again.restore(app.saved_state(0.0).view_of())
     let _ = again.show(PHONE, 0.0)
     assert screen_labels(again).contains("Once per order")

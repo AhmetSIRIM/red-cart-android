@@ -1,0 +1,84 @@
+package com.redcart.android.devicetests
+
+import android.util.Log
+import java.io.BufferedReader
+import java.io.IOException
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
+import kotlin.concurrent.thread
+
+/**
+ * Stands in for the product server, on the device itself, and gives the [RecordedAnswers].
+ *
+ * A stub: it repeats what was recorded, and says 404 to everything else. [behavior] can make it a bad server.
+ */
+class StubServer : AutoCloseable {
+    enum class Behavior { ANSWERS, FAILS, KEEPS_SILENT }
+
+    /** What the server does from now on, also with the requests it has kept waiting. */
+    @Volatile
+    var behavior = Behavior.ANSWERS
+
+    /** The app of the device tests has this address built in. */
+    private val door = ServerSocket().apply {
+        // The server of the test before may have left the port only just now.
+        reuseAddress = true
+        bind(InetSocketAddress("127.0.0.1", PORT))
+    }
+
+    init {
+        thread(name = "stub-server", isDaemon = true) { receive() }
+    }
+
+    private fun receive() {
+        while (true) {
+            val visitor = try {
+                door.accept()
+            } catch (_: IOException) {
+                return // The door is closed.
+            }
+            thread(name = "stub-server-answer", isDaemon = true) {
+                try {
+                    visitor.use(::serve)
+                } catch (e: IOException) {
+                    // The app may stop at any time, and some tests stop it on purpose.
+                    Log.w("StubServer", "a request ended early", e)
+                }
+            }
+        }
+    }
+
+    private fun serve(visitor: Socket) {
+        val request = visitor.getInputStream().bufferedReader().readRequest() ?: return
+        while (behavior == Behavior.KEEPS_SILENT && !door.isClosed) Thread.sleep(POLL)
+        val answer = RecordedAnswers.answerTo(request)
+        val (status, body) = when {
+            behavior == Behavior.FAILS -> "500 Internal Server Error" to ""
+            answer == null -> "404 Not Found" to ""
+            else -> "200 OK" to answer
+        }
+        val bytes = body.toByteArray()
+        val head = "HTTP/1.1 $status\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
+        visitor.getOutputStream().apply { write(head.toByteArray() + bytes) }.flush()
+    }
+
+    /** The request as [RecordedAnswers] names it. Nothing when the app hung up before it said anything. */
+    private fun BufferedReader.readRequest(): String? {
+        val (method, target) = readLine()?.split(' ') ?: return null
+        val heads = generateSequence { readLine() }.takeWhile { it.isNotEmpty() }.toList()
+        val length = heads.firstOrNull { it.startsWith("content-length:", ignoreCase = true) }?.substringAfter(':')?.trim()?.toInt() ?: return "$method $target"
+        val body = CharArray(length)
+        // What the app sends is plain ASCII, so every byte is a character.
+        var read = 0
+        while (read < length) read += read(body, read, length - read).also { if (it < 0) return null }
+        return "$method $target ${String(body)}"
+    }
+
+    override fun close() = door.close()
+
+    private companion object {
+        const val PORT = 8002
+        const val POLL = 20L
+    }
+}

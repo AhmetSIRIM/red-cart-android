@@ -31,7 +31,14 @@ device before, and get its products from us:
 3. `adb reverse tcp:8001 tcp:8001` lets the device reach them. The device also needs an internet connection,
    or CoolMall does not even try to load photos.
 
+Red Cart needs none of this. In the device tests it gets its products from a server inside the test itself, which
+gives the answers that `./gradlew :app:recordAnswers` has recorded from the real one.
+
 ## All tests
+
+- After changing the products or the product server, record its answers again with `./gradlew :app:recordAnswers`.
+
+  Why: the device tests would go on with the old answers. A unit test fails until the recording is up to date.
 
 - We recommend running all device tests before opening a pull request that changes how the app works or looks.
 

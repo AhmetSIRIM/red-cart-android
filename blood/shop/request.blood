@@ -45,3 +45,7 @@ pub fn Request.unpacked(bytes: [u8]) -> Option<Request> { unpack_saved(SENT_REQU
 pub fn Answer.packed(a: Answer) -> Vec<u8> { pack_saved(SENT_ANSWER, a) }
 
 pub fn Answer.unpacked(bytes: [u8]) -> Option<Answer> { unpack_saved(SENT_ANSWER, bytes) }
+
+/// Whether [a] holds as long as the reader stays in the shop. Asking again for a part of the feed that is already on the
+/// screen would only make the reader wait.
+pub fn Answer.is_lasting(a: Answer) -> bool { a.outcome is .Feed { .. } }

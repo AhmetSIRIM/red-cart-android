@@ -4,11 +4,24 @@ priv const WIDTH: f32 = 400.0
 priv const HEIGHT: f32 = 800.0
 
 priv fn opened() -> Feed {
-    let feed = Feed.new(stub_catalog())
-    let glyphs = GlyphWidths.uniform(0.5)
-    feed.fit(WIDTH, TextSizes {}, glyphs)
-    let _ = feed.show(0.0, HEIGHT, glyphs)
+    let feed = Feed.new()
+    feed.fit(WIDTH, TextSizes {}, GlyphWidths.uniform(0.5))
+    scroll(mut feed, 0.0)
     feed
+}
+
+/// Scrolls to [offset] with a server that answers at once.
+priv fn scroll(mut feed: Feed, offset: f32) {
+    loop {
+        let _ = feed.show(offset, HEIGHT)
+        let .Some(request) = feed.next_request() else { return }
+        answer(mut feed, request)
+    }
+}
+
+priv fn answer(mut feed: Feed, request: Request) {
+    let page = if request is .FeedPage { page } { page } else { 1u64 }
+    if stub_page(page) is .Feed { products, is_last } { assert feed.take(page, .Some(products), is_last, GlyphWidths.uniform(0.5)) }
 }
 
 test "each card goes to the shorter column" {
@@ -22,38 +35,66 @@ test "each card goes to the shorter column" {
     }
 }
 
-test "scrolling near the end loads the next page" {
+test "scrolling near the end asks for the next page, once" {
     let feed = opened()
-    let glyphs = GlyphWidths.uniform(0.5)
     let before = feed.cards.len()
-    let changed = feed.show(feed.content_height() - HEIGHT, HEIGHT, glyphs)
-    assert changed
-    assert feed.cards.len() > before
+    let _ = feed.show(feed.content_height() - HEIGHT, HEIGHT)
+    let .Some(request) = feed.next_request() else { assert false; return }
+    assert request == .FeedPage { page: before / PAGE_SIZE + 1u64 }
+    assert feed.next_request() is .None && feed.pages.state == .Loading
+    answer(mut feed, request)
+    assert feed.cards.len() == before + PAGE_SIZE
+}
+
+test "a page that did not come keeps the products there are, and comes when the reader asks again" {
+    let feed = opened()
+    let before = feed.cards.len()
+    let _ = feed.show(feed.content_height() - HEIGHT, HEIGHT)
+    let .Some(request) = feed.next_request() else { assert false; return }
+    let page = before / PAGE_SIZE + 1u64
+    assert feed.take(page, .None, false, GlyphWidths.uniform(0.5))
+    assert feed.pages.state == .Failed && !feed.is_waiting() && feed.cards.len() == before
+    assert feed.next_request() is .None
+    feed.pages.retry()
+    assert feed.next_request() == .Some(request)
+}
+
+test "nothing is shown until the awaited card has come, or the last one there is" {
+    let feed = Feed.new()
+    feed.await_card(14u64)
+    assert feed.next_request() == .Some(.Home)
+    answer(mut feed, .Home)
+    assert feed.is_waiting() && feed.next_request() == .Some(.FeedPage { page: 2u64 })
+    answer(mut feed, .FeedPage { page: 2u64 })
+    assert !feed.is_waiting()
+    let short = Feed.new()
+    short.await_card(std.u64.MAX)
+    let _ = short.next_request()
+    assert short.take(1u64, .Some([stub_product(0u64)]), true, GlyphWidths.uniform(0.5))
+    assert !short.is_waiting() && short.offset_of(.Some(FeedAnchor { index: 14u64, hidden: 0.0 })) == .Some(short.cards[0].top)
 }
 
 test "staying in place asks for no new drawing" {
     let feed = opened()
-    assert !feed.show(0.0, HEIGHT, GlyphWidths.uniform(0.5))
+    assert !feed.show(0.0, HEIGHT)
 }
 
 test "scrolling to the bottom again and again loads every product and then stops" {
     let feed = opened()
-    let glyphs = GlyphWidths.uniform(0.5)
-    while !feed.complete { let _ = feed.show(feed.content_height() - HEIGHT, HEIGHT, glyphs) }
-    assert feed.cards.len() == feed.catalog.products.len()
-    let _ = feed.show(feed.content_height() - HEIGHT, HEIGHT, glyphs)
-    assert feed.cards.len() == feed.catalog.products.len()
-    assert feed.end_shown == feed.catalog.products.len()
+    while feed.pages.state != .Complete { scroll(mut feed, feed.content_height() - HEIGHT) }
+    assert feed.cards.len() == STUB_PRODUCTS
+    scroll(mut feed, feed.content_height() - HEIGHT)
+    assert feed.cards.len() == STUB_PRODUCTS
+    assert feed.end_shown == STUB_PRODUCTS
     assert feed.end_shown - feed.first_shown < 30u64
 }
 
 test "every card on the screen is among the drawn ones" {
     let feed = opened()
-    let glyphs = GlyphWidths.uniform(0.5)
     for step: u64 in 0..200 {
         let on_screen: u64 = 0u64
         let offset = step.to_f32() * 137.0
-        let _ = feed.show(offset, HEIGHT, glyphs)
+        scroll(mut feed, offset)
         for i in 0..feed.cards.len() {
             let card = feed.cards.view_of()[i]
             let is_on_screen = card.top < offset + HEIGHT && card.top + card.layout.height > offset

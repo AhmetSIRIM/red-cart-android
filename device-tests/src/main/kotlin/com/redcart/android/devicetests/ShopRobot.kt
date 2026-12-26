@@ -30,6 +30,9 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val device = UiDevice.getInstance(instrumentation)
     private val frames = FrameTimes(device, app)
+    /** Where our own app gets its products. CoolMall asks the server on the computer. */
+    lateinit var server: StubServer
+        private set
     private lateinit var fontScale: String
     private lateinit var nightMode: String
     private lateinit var turnsByItself: String
@@ -42,6 +45,7 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         device.shell("cmd uimode night no")
         device.setOrientationPortrait()
         device.shell("pm clear ${app.id}")
+        if (app == TestedApp.RedCart) server = StubServer()
         if (app == TestedApp.CoolMall) passIntroduction()
     }
 
@@ -54,6 +58,7 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         device.unfreezeRotation()
         device.shell("settings put system accelerometer_rotation $turnsByItself")
         device.shell("am force-stop ${app.id}")
+        if (::server.isInitialized) server.close()
     }
 
     /** CoolMall speaks Chinese at first, and introduces itself on the first start. */
@@ -487,6 +492,7 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
 
 /** Opens the third product of the feed. */
 fun ShopRobot.openJug() {
+    waitFor("All Products")
     // CoolMall has a banner above its products.
     scrollTo(app.jug)
     tap(app.jug)

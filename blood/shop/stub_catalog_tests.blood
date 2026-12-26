@@ -21,9 +21,6 @@ priv fn stub_product(index: u64) -> Product {
         // Every third product has three photos, the others one.
         other_photos: if index % 3u64 == 0u64 { [stub_photo((index + 1u64) % STUB_PHOTOS), stub_photo((index + 2u64) % STUB_PHOTOS)] } else { [] }
         specs: [stub_spec(id * 10u64, "Small", 1190u64, 3u64), stub_spec(id * 10u64 + 1u64, "Large", 1590u64, 8u64), stub_spec(id * 10u64 + 2u64, "Gift Box", 1690u64, 0u64)]
-        // Every fourth product has no comment.
-        comments: if index % 4u64 == 0u64 { [] } else { [0u64, 1u64, 2u64, 3u64] }
-        coupons: if index % 4u64 == 0u64 { [] } else { [0u64, 1u64] }
     }
 }
 
@@ -54,7 +51,52 @@ priv fn stub_coupon(index: u64) -> Coupon {
     Coupon { id: 2u64, title: "Winter", instructions: "Once per order", amount: 50u64, least_total: 400u64, valid_until: "2030-02-01" }
 }
 
-/// Canned products for the tests of this package.
-priv fn stub_catalog() -> Catalog {
-    Catalog { products: [stub_product(i) for i: u64 in 0..3000], photo_count: STUB_PHOTOS, comments: [stub_comment(i) for i: u64 in 0..4], coupons: [stub_coupon(i) for i: u64 in 0..2], address: Address { district: "North", street: "1 Main Street", contact: "Kim", phone: "555 0100" } }
+priv const STUB_PRODUCTS: u64 = 3000u64
+
+/// Every fourth product has no comment and no coupon.
+priv fn is_plain(index: u64) -> bool { index % 4u64 == 0u64 }
+
+/// The canned answer of a server to [request].
+priv fn stub_answer(request: Request) -> Answer {
+    let outcome: Outcome = match request {
+        .Home => stub_page(1u64)
+        .FeedPage { page } => stub_page(page)
+        .ProductPage { id } => .ProductPage {
+            product: stub_product(id - 1u64)
+            coupons: if is_plain(id - 1u64) { [] } else { [stub_coupon(i) for i: u64 in 0..2] }
+            first_comments: if is_plain(id - 1u64) { [] } else { [stub_comment(i) for i: u64 in 0..FIRST_COMMENTS] }
+        }
+        // Two pages, of three comments and of one.
+        .CommentPage { page, .. } => .CommentPage { comments: if page == 1u64 { [stub_comment(i) for i: u64 in 0..3] } else { [stub_comment(3u64)] }, is_last: page == 2u64 }
+        .CartProduct { id } => .CartProduct { product: stub_product(id - 1u64) }
+    }
+    Answer { request, outcome }
+}
+
+priv fn stub_page(page: u64) -> Outcome {
+    .Feed { products: [stub_product(i) for i in (page - 1u64) * PAGE_SIZE..page * PAGE_SIZE], is_last: page * PAGE_SIZE == STUB_PRODUCTS }
+}
+
+priv fn failed(request: Request) -> Answer { Answer { request, outcome: .Failed { reason: "no server" } } }
+
+/// Answers everything [app] asks, and what it asks next.
+priv fn serve(mut app: Shop) {
+    loop {
+        let requests = app.take_requests()
+        if requests.is_empty() { return }
+        for request in requests { let _ = app.take_answer(stub_answer(request)) }
+    }
+}
+
+/// A shop that has asked for nothing yet.
+priv fn new_shop() -> Shop { Shop.new(Address { district: "North", street: "1 Main Street", contact: "Kim", phone: "555 0100" }, GlyphWidths.uniform(0.5)) }
+
+/// A shop with its first products, on a screen of [size].
+priv fn started_shop(size: ui.Size) -> Shop {
+    let app = new_shop()
+    serve(mut app)
+    let _ = app.show(size, 0.0)
+    serve(mut app)
+    let _ = app.show(size, 0.0)
+    app
 }

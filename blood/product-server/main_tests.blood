@@ -28,7 +28,7 @@ test "the feed ends with the last product" {
 test "a product comes with its coupons" {
     let catalog = dummy_data.catalog()
     let found = coupons_at(catalog, 2u64)
-    assert found.len() == catalog.products[2].coupons.len() && found.len() > 0
+    assert found.len() == catalog.coupons_for(2u64).len() && found.len() > 0
     assert found[0].condition.fullAmount == catalog.coupons[0].least_total
     assert coupons_at(catalog, 3u64).is_empty()
 }
@@ -36,7 +36,7 @@ test "a product comes with its coupons" {
 test "comments come page by page" {
     let catalog = dummy_data.catalog()
     assert comments_between(catalog, 2u64, 0u64, 10u64).len() == 10
-    assert comments_between(catalog, 2u64, 10u64, 20u64).len() == catalog.products[2].comments.len() - 10u64
+    assert comments_between(catalog, 2u64, 10u64, 20u64).len() == catalog.comments_on(2u64).len() - 10u64
     provide { std.sys.Host, ProductServer } {
         assert http.call(.Post, "/app/goods/comment/page", "", r#"{"goodsId": "3", "page": 1, "size": 10}"#).status == 200u16
         assert http.call(.Post, "/app/goods/comment/page", "", r#"{"goodsId": "0", "page": 1, "size": 10}"#).status == 404u16

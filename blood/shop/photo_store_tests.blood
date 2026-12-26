@@ -32,12 +32,10 @@ test "photos open in the wanted order, and only once their file is there" {
 }
 
 test "open photos never pass the limit, however far the feed scrolls" {
-    let glyphs = GlyphWidths.uniform(0.5)
-    let feed = Feed.new(stub_catalog())
-    feed.fit(400.0, TextSizes {}, glyphs)
+    let feed = opened()
     let store = delivered()
     for step: u64 in 0..300 {
-        let _ = feed.show(step.to_f32() * 211.0, 800.0, glyphs)
+        scroll(mut feed, step.to_f32() * 211.0)
         let wanted = feed.wanted_photos(OPEN_PHOTO_BYTES)
         while store.next_to_open(wanted.view_of()) is .Some(photo) {
             while store.next_to_close(photo, wanted.view_of()) is .Some(other) { store.closed(other) }

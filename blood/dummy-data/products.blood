@@ -59,7 +59,7 @@ priv fn specs_of(index: u64, id: u64, price: u64, photos: Vec<shop.Photo>) -> Ve
 
 /// The product at [index]: always the same one, so two runs of the app show the same list.
 /// Every photographed item comes back after a full round, each time as another variant at another price.
-priv fn product_at(index: u64, comment_count: u64, coupon_count: u64) -> shop.Product {
+priv fn product_at(index: u64) -> shop.Product {
     let number = index % PHOTO_ITEMS.len()
     let item = PHOTO_ITEMS[number]
     let round = index / PHOTO_ITEMS.len()
@@ -77,17 +77,29 @@ priv fn product_at(index: u64, comment_count: u64, coupon_count: u64) -> shop.Pr
         sold: index * 104729u64 % 9973u64
         photo, other_photos
         specs: specs_of(index, id, price, photos)
-        comments: comments_of(index, comment_count)
-        coupons: coupons_of(index, coupon_count)
     }
 }
 
-pub fn catalog() -> shop.Catalog {
-    let comments = comments()
-    let coupons = coupons()
-    shop.Catalog {
-        products: [product_at(i, comments.len(), coupons.len()) for i in 0..CATALOG_SIZE]
+/// Everything there is to sell, and what buyers say about it.
+pub struct Catalog {
+    pub products: Vec<shop.Product>
+    /// Every photo's number is below this.
+    pub photo_count: u64
+    /// Every comment once, since many products share one.
+    pub comments: Vec<shop.Comment>
+    pub coupons: Vec<shop.Coupon>
+}
+
+pub fn catalog() -> Catalog {
+    Catalog {
+        products: [product_at(i) for i in 0..CATALOG_SIZE]
         photo_count: PHOTO_ITEMS.len() + EXTRA_PHOTOS.len()
-        comments, coupons, address: address()
+        comments: comments(), coupons: coupons()
     }
 }
+
+/// The comments on the product at [index], the newest first.
+pub fn Catalog.comments_on(c: Catalog, index: u64) -> Vec<shop.Comment> { [c.comments[place].clone() for place in comments_of(index, c.comments.len())] }
+
+/// The coupons that count for the product at [index].
+pub fn Catalog.coupons_for(c: Catalog, index: u64) -> Vec<shop.Coupon> { [c.coupons[place].clone() for place in coupons_of(index, c.coupons.len())] }

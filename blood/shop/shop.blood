@@ -2,7 +2,7 @@ namespace shop
 
 @derive(Copy, Eq)
 pub enum Msg {
-    /// A tap on the card at this place in the catalog.
+    /// A tap on the card at this place in the feed.
     Open { index: u64 }
     Close
     /// A finger on the photos of the open product.
@@ -15,9 +15,22 @@ pub enum Msg {
     /// To the screen with all comments, and back from it.
     OpenComments
     CloseComments
+    /// Asks once more for what did not come.
+    RetryFeed
+    RetryProduct
+    RetryComments
     Order { msg: OrderMsg }
     /// The message with this number has been seen long enough.
     HideToast { number: u64 }
+}
+
+/// How far the product is that the reader wants to see. Its id tells which answer to wait for.
+@derive(Copy, Eq, Show)
+pub enum Arrival {
+    /// In `Shop.product`, if there has been any.
+    Here
+    Loading { id: u64 }
+    Failed { id: u64 }
 }
 
 pub struct Shop {
@@ -26,10 +39,13 @@ pub struct Shop {
     pub text_sizes: TextSizes
     pub palette: Palette
     pub glyphs: GlyphWidths
+    /// Where every order goes.
+    pub address: Address
     pub feed: Feed
     pub photos: PhotoStore
-    /// The product opened last. It stays after closing, because it is still seen sliding away.
+    /// The product opened last, none before it has arrived. It stays after closing, because it is still seen sliding away.
     pub product: Option<OpenProduct>
+    pub arrival: Arrival
     pub product_shown: bool
     pub coupon_sheet: CouponSheet
     pub wallet: CouponWallet
@@ -41,6 +57,7 @@ pub struct Shop {
     priv cart_start: Option<f32>
     /// The comments lie over the product they are about.
     pub comments_shown: bool
+    pub comment_list: CommentList
     priv comments_offset: f32
     /// Where to scroll the comments before they are first drawn.
     priv comments_start: Option<f32>
@@ -63,10 +80,12 @@ pub struct Shop {
     /// The card to go back to at the first layout.
     priv restored: Option<FeedAnchor>
     priv glyphs_changed: bool
+    /// What to ask the server for, until a host takes it.
+    priv outbox: Vec<Request>
 }
 
-pub fn Shop.new(move catalog: Catalog, move glyphs: GlyphWidths) -> Shop {
-    Shop { safe_area: ui.Insets.all(0.0), text_sizes: TextSizes {}, palette: Palette.light(), glyphs: move glyphs, feed: Feed.new(move catalog), photos: PhotoStore.new(), product: .None, product_shown: false, coupon_sheet: CouponSheet {}, wallet: CouponWallet {}, cart: Cart {}, cart_shown: false, cart_offset: 0.0, cart_start: .None, comments_shown: false, comments_offset: 0.0, comments_start: .None, order: .None, order_shown: false, order_offset: 0.0, order_start: .None, order_turned_ns: 0u64, toast: Toast {}, height: 0.0, clock: 0i64, now_ns: 0u64, start_offset: .None, restored: .None, glyphs_changed: false }
+pub fn Shop.new(move address: Address, move glyphs: GlyphWidths) -> Shop {
+    Shop { safe_area: ui.Insets.all(0.0), text_sizes: TextSizes {}, palette: Palette.light(), glyphs: move glyphs, address: move address, feed: Feed.new(), photos: PhotoStore.new(), product: .None, arrival: .Here, product_shown: false, coupon_sheet: CouponSheet {}, wallet: CouponWallet {}, cart: Cart {}, cart_shown: false, cart_offset: 0.0, cart_start: .None, comments_shown: false, comment_list: CommentList {}, comments_offset: 0.0, comments_start: .None, order: .None, order_shown: false, order_offset: 0.0, order_start: .None, order_turned_ns: 0u64, toast: Toast {}, height: 0.0, clock: 0i64, now_ns: 0u64, start_offset: .None, restored: .None, glyphs_changed: false, outbox: [] }
 }
 
 /// Uses the widths of the font that is really drawn, from the next `Shop.show` on.
@@ -84,10 +103,23 @@ pub fn Shop.cart_scroll(s: Shop) -> Option<ui.Id> {
     .Some(ui.key("window").child("screen").child("cart-slot").child("cart-page").child("cart").child("scroll"))
 }
 
-/// The scroll view of the comments, while they are up.
+/// The scroll view of the comments, while there are any to scroll.
 pub fn Shop.comments_scroll(s: Shop) -> Option<ui.Id> {
-    if !s.comments_shown { return .None }
+    if !s.comments_shown || s.comment_list.is_waiting() { return .None }
     .Some(ui.key("window").child("screen").child("comments-slot").child("comments-page").child("comment-screen").child("scroll"))
+}
+
+/// The end of the list of comments. A host calls `Shop.near_comments_end` when it is less than a screen away.
+pub fn Shop.comments_end(s: Shop) -> Option<ui.Id> {
+    let .Some(scroll) = s.comments_scroll() else { return .None }
+    .Some(scroll.child("cards").child("footer"))
+}
+
+/// Asks for more comments, unless they are on their way, did not come, or there are none.
+pub fn Shop.near_comments_end(mut s: Shop) {
+    let .Some(open) = s.product else { return }
+    let product = open.product.id
+    if s.comment_list.pages.begin() is .Some(page) { s.outbox.push(.CommentPage { product, page }) }
 }
 
 /// Takes the scroll position of the comments, which changes nothing in the picture.
@@ -111,7 +143,7 @@ pub fn Shop.order_scrolled(mut s: Shop, offset: f32) -> bool {
     if s.feed.width <= 0.0 { return false }
     // This is asked after every event, and most of them do not scroll.
     if offset == s.order_offset { return false }
-    let changed = brings_other_goods(order, s.feed.catalog.address, s.order_offset, offset, product_screen(s, s.feed.width, 1.0), s.glyphs)
+    let changed = brings_other_goods(order, s.address, s.order_offset, offset, product_screen(s, s.feed.width, 1.0), s.glyphs)
     s.order_offset = offset
     changed
 }
@@ -165,17 +197,68 @@ pub fn Shop.take_cart_start(mut s: Shop) -> Option<f32> {
 
 /// The scroll view of the product screen, while it is in front.
 pub fn Shop.product_scroll(s: Shop) -> Option<ui.Id> {
-    if !s.product_shown || s.cart_shown || s.comments_shown || s.order_shown { return .None }
+    if !s.product_shown || s.product is .None || s.cart_shown || s.comments_shown || s.order_shown { return .None }
     .Some(ui.key("window").child("screen").child("product-slot").child("product-page").child("product").child("scroll"))
 }
 
-pub fn Shop.open_product(mut s: Shop, move product: Product) {
-    let comments: Vec<Comment> = [s.feed.catalog.comments[place].clone() for place in product.comments]
-    let coupons: Vec<Coupon> = [s.feed.catalog.coupons[place].clone() for place in product.coupons]
-    s.product = .Some(OpenProduct { product, comments, coupons, offset: 0.0 })
+/// Shows the page of the product with this [id], which first has to come from the server.
+pub fn Shop.open_product(mut s: Shop, id: u64) {
+    s.product = .None
     s.coupon_sheet = CouponSheet {}
-    s.start_offset = .Some(0.0)
     s.product_shown = true
+    s.ask_for_product(id)
+}
+
+priv fn Shop.ask_for_product(mut s: Shop, id: u64) {
+    s.arrival = .Loading { id }
+    s.outbox.push(.ProductPage { id })
+}
+
+priv fn Shop.show_product(mut s: Shop, move open: OpenProduct) {
+    s.product = .Some(move open)
+    s.arrival = .Here
+    s.start_offset = .Some(0.0)
+}
+
+/// Everything to ask the server for since the last call. A host hands each answer to `Shop.take_answer`.
+pub fn Shop.take_requests(mut s: Shop) -> Vec<Request> {
+    let requests = std.mem.replace(mut s.outbox, [])
+    if s.feed.next_request() is .Some(request) { requests.push(request) }
+    requests
+}
+
+/// Takes what the server has said. An answer for something the reader has left changes nothing, and then this is false.
+pub fn Shop.take_answer(mut s: Shop, move answer: Answer) -> bool {
+    let Answer { request, outcome } = move answer
+    match request {
+        .Home => s.take_feed_page(1u64, move outcome)
+        .FeedPage { page } => s.take_feed_page(page, move outcome)
+        .ProductPage { id } => {
+            if !s.product_shown || s.arrival != (.Loading { id }) { return false }
+            if move outcome is .ProductPage { product, coupons, first_comments } {
+                s.show_product(OpenProduct { product, comments: first_comments, coupons, offset: 0.0 })
+            } else {
+                s.arrival = .Failed { id }
+            }
+            true
+        }
+        .CommentPage { product, page } => {
+            let is_open = s.product_shown && s.comments_shown && s.product is .Some(open) && open.product.id == product
+            if !is_open { return false }
+            if move outcome is .CommentPage { comments, is_last } {
+                if !s.comment_list.pages.end(page, false, is_last) { return false }
+                s.comment_list.comments.append_move(move comments)
+                true
+            } else {
+                s.comment_list.pages.end(page, true, false)
+            }
+        }
+        .CartProduct { .. } => false
+    }
+}
+
+priv fn Shop.take_feed_page(mut s: Shop, page: u64, move outcome: Outcome) -> bool {
+    if move outcome is .Feed { products, is_last } { s.feed.take(page, .Some(products), is_last, s.glyphs) } else { s.feed.take(page, .None, false, s.glyphs) }
 }
 
 priv fn Shop.open_cart(mut s: Shop) {
@@ -186,8 +269,10 @@ priv fn Shop.open_cart(mut s: Shop) {
 
 priv fn Shop.open_comments(mut s: Shop) {
     s.comments_shown = true
+    s.comment_list = CommentList {}
     s.comments_offset = 0.0
     s.comments_start = .Some(0.0)
+    s.near_comments_end()
 }
 
 /// Lets the reader look over an order of [lines].
@@ -365,7 +450,7 @@ pub fn Shop.wanted_photos(s: Shop, limit: u64) -> Vec<Photo> {
     let .Some(open) = s.product else { return s.feed.wanted_photos(limit) }
     if !s.product_shown { return s.feed.wanted_photos(limit) }
     if s.order_shown && s.order is .Some(order) {
-        return first_photos(order_photos(order, s.feed.catalog.address, s.order_offset, product_screen(s, s.feed.width, 1.0), s.glyphs), limit)
+        return first_photos(order_photos(order, s.address, s.order_offset, product_screen(s, s.feed.width, 1.0), s.glyphs), limit)
     }
     if s.cart_shown {
         let cards = lay_out_cart(s.cart, s.feed.width, s.text_sizes, s.glyphs)
@@ -399,18 +484,22 @@ priv fn first_photos(photos: Vec<Photo>, limit: u64) -> Vec<Photo> {
 priv const SAVED_PLACE: str = "place"
 
 /// What lies over the open product.
-@derive(Copy, Eq, bind.Pack)
+@derive(bind.Pack)
 priv enum SavedOver {
     Nothing
     Cart { deleting: bool, offset: f32 }
-    Comments { offset: f32 }
+    Comments { list: CommentList, offset: f32 }
     Coupons { expanded: u32 }
 }
 
 /// The open product, how far it is scrolled, the photo it shows, the choice of a version and what lies over it.
+///
+/// It is kept as a whole, so that the reader finds it again without the server.
 @derive(bind.Pack)
 priv struct SavedProduct {
-    id: u64
+    product: Product
+    coupons: Vec<Coupon>
+    comments: Vec<Comment>
     offset: f32
     photo: u64
     picker: SavedPicker
@@ -425,11 +514,18 @@ priv struct SavedProduct {
 priv struct SavedPlace {
     anchor: Option<FeedAnchor>
     product: Option<SavedProduct>
+    /// The id of a product that is open and has not arrived.
+    awaited: Option<u64> = .None
 }
 
 priv fn Shop.saved_over(s: Shop) -> SavedOver {
     if s.cart_shown { return .Cart { deleting: s.cart.deleting, offset: s.cart_start ?? s.cart_offset } }
-    if s.comments_shown { return .Comments { offset: s.comments_start ?? s.comments_offset } }
+    if s.comments_shown {
+        return match saved_comments(s.comment_list) {
+            .Some(list) => .Comments { list, offset: s.comments_start ?? s.comments_offset }
+            .None => .Comments { list: CommentList {}, offset: 0.0 }
+        }
+    }
     if s.coupon_sheet.sheet.shown { .Coupons { expanded: s.coupon_sheet.expanded } } else { .Nothing }
 }
 
@@ -439,7 +535,7 @@ priv fn saved_product(s: Shop) -> Option<SavedProduct> {
     let order: Option<SavedOrder> = .None
     if s.order_shown && s.order is .Some(shown) { order = saved_order(shown) }
     .Some(SavedProduct {
-        id: open.product.id, offset: s.start_offset ?? open.offset, photo: open.gallery.page, picker: saved_picker(open.picker)
+        product: open.product.clone(), coupons: open.coupons.clone(), comments: open.comments.clone(), offset: s.start_offset ?? open.offset, photo: open.gallery.page, picker: saved_picker(open.picker)
         over: s.saved_over(), order: move order, order_offset: s.order_start ?? s.order_offset
     })
 }
@@ -449,32 +545,38 @@ priv fn saved_product(s: Shop) -> Option<SavedProduct> {
 pub fn Shop.saved_state(s: Shop, offset: f32) -> Vec<u8> {
     let anchor = if s.restored is .Some(_) { s.restored } else { s.feed.anchor_at(offset) }
     let product = saved_product(s)
-    if anchor is .None && product is .None { return [] }
-    pack_saved(SAVED_PLACE, SavedPlace { anchor, product: move product })
+    let awaited: Option<u64> = match s.arrival {
+        .Loading { id } | .Failed { id } => if s.product_shown { .Some(id) } else { .None }
+        .Here => .None
+    }
+    if anchor is .None && product is .None && awaited is .None { return [] }
+    pack_saved(SAVED_PLACE, SavedPlace { anchor, product: move product, awaited })
 }
 
-/// Whether [over] can lie over [product].
-priv fn SavedOver.fits(over: SavedOver, product: Product) -> bool {
+/// Whether [over] can lie over the product in [saved].
+priv fn SavedOver.fits(over: SavedOver, saved: SavedProduct) -> bool {
     match over {
         .Nothing => true
         .Cart { offset, .. } => is_length(offset)
-        .Comments { offset } => is_length(offset) && !product.comments.is_empty()
-        .Coupons { .. } => !product.coupons.is_empty()
+        .Comments { offset, .. } => is_length(offset) && !saved.comments.is_empty()
+        .Coupons { .. } => !saved.coupons.is_empty()
     }
 }
 
-/// Opens the product in [saved] again. Changes nothing and returns false when it does not fit the catalog.
+/// Opens the product in [saved] again. Changes nothing and returns false when it makes no sense.
 priv fn Shop.restore_product(mut s: Shop, saved: SavedProduct) -> bool {
     if !is_length(saved.offset) || !is_length(saved.order_offset) { return false }
-    let .Some(product) = s.feed.catalog.product(saved.id) else { return false }
-    if saved.photo > product.other_photos.len() || !saved.over.fits(product) { return false }
+    let product = saved.product
+    if !product.is_sound() || saved.coupons.len() > MOST_COUPONS { return false }
+    if saved.photo > product.other_photos.len() || !saved.over.fits(saved) { return false }
     let .Some(picker) = restored_picker(saved.picker, product.specs.view_of()) else { return false }
     let order: Option<Order> = .None
     if saved.order is .Some(shown) {
         order = restored_order(shown)
         if order is .None { return false }
     }
-    s.open_product(move product)
+    s.product_shown = true
+    s.show_product(OpenProduct { product: product.clone(), comments: saved.comments.clone(), coupons: saved.coupons.clone(), offset: 0.0 })
     match saved.over {
         .Nothing => {}
         .Cart { deleting, offset } => {
@@ -482,9 +584,11 @@ priv fn Shop.restore_product(mut s: Shop, saved: SavedProduct) -> bool {
             s.cart.deleting = deleting
             s.cart_start = .Some(offset)
         }
-        .Comments { offset } => {
-            s.open_comments()
+        .Comments { list, offset } => {
+            s.comments_shown = true
+            s.comment_list = restored_comments(list)
             s.comments_start = .Some(offset)
+            if s.comment_list.is_waiting() { s.near_comments_end() }
         }
         .Coupons { expanded } => s.coupon_sheet = CouponSheet { sheet: Sheet { shown: true }, expanded }
     }
@@ -497,15 +601,18 @@ priv fn Shop.restore_product(mut s: Shop, saved: SavedProduct) -> bool {
     true
 }
 
-/// Goes back to the place in [state] at the first layout. Anything that is not such a place is
-/// refused, and the feed then starts at its top.
+/// Goes back to the place in [state], in the feed as soon as its products are there again. Anything that is not such a
+/// place is refused, and the feed then starts at its top.
 pub fn Shop.restore(mut s: Shop, state: [u8]) -> bool {
     let saved: Option<SavedPlace> = unpack_saved(SAVED_PLACE, state)
     let .Some(place) = saved else { return false }
-    if place.anchor is .Some(a) && (a.index >= s.feed.catalog.products.len() || !(a.hidden >= 0.0 && a.hidden <= 1.0)) { return false }
+    if place.anchor is .Some(a) && !(a.hidden >= 0.0 && a.hidden <= 1.0) { return false }
     let is_back = match place.product { .Some(product) => s.restore_product(product), .None => true }
-    if is_back { s.restored = place.anchor }
-    is_back
+    if !is_back { return false }
+    if place.product is .None && place.awaited is .Some(id) { s.open_product(id) }
+    if place.anchor is .Some(anchor) { s.feed.await_card(anchor.index) }
+    s.restored = place.anchor
+    true
 }
 
 /// Takes the cart a host has kept from an earlier run. Returns how many lines are sold out and left
@@ -539,15 +646,15 @@ pub fn Shop.show(mut s: Shop, size: ui.Size, offset: f32) -> Shown {
     let height = size.h - s.safe_area.top
     // Until the window has a size there is nothing to lay out.
     if width <= 0.0 || height <= 0.0 { return Shown { redraw: false, scroll_by: 0.0 } }
-    if width == s.feed.width && s.text_sizes == s.feed.sizes && !s.glyphs_changed {
-        return Shown { redraw: s.feed.show(offset, height, s.glyphs), scroll_by: 0.0 }
-    }
-    let anchor = if s.restored is .Some(_) { s.restored } else { s.feed.anchor_at(offset) }
-    s.restored = .None
+    let is_fitted = width == s.feed.width && s.text_sizes == s.feed.sizes && !s.glyphs_changed
+    let goes_back = s.restored is .Some(_) && !s.feed.is_waiting()
+    if is_fitted && !goes_back { return Shown { redraw: s.feed.show(offset, height), scroll_by: 0.0 } }
+    let anchor = if goes_back { s.restored } else { s.feed.anchor_at(offset) }
+    if goes_back { s.restored = .None }
     s.glyphs_changed = false
     s.feed.fit(width, s.text_sizes, s.glyphs)
-    let kept = s.feed.offset_of(anchor, s.glyphs) ?? offset
-    let _ = s.feed.show(kept, height, s.glyphs)
+    let kept = s.feed.offset_of(anchor) ?? offset
+    let _ = s.feed.show(kept, height)
     Shown { redraw: true, scroll_by: kept - offset }
 }
 
@@ -564,7 +671,7 @@ priv fn turns_page_behind(msg: Msg) -> bool {
         .Picker { msg } => msg == .Open
         .Coupon { msg } => msg == .Open
         .Cart { msg } => msg != .Deleted
-        .DragPhotos { .. } | .Order { .. } | .HideToast { .. } => false
+        .DragPhotos { .. } | .Order { .. } | .HideToast { .. } | .RetryFeed | .RetryProduct | .RetryComments => false
     }
 }
 
@@ -598,26 +705,33 @@ impl ui.App<Msg> for Shop {
                 if slid < 1.0 {
                     v.row("feed-slot", ui.Box { w: .Fixed(width * (1.0 - slid)), h: .Fill, justify: .End }) { mut v =>
                         v.col("feed-page", ui.Box { w: .Fixed(width), h: .Fill, style: feed_page }) { mut v =>
-                            v.scroll("feed", ui.Box { h: .Fill, pad: ui.Insets { bottom: s.safe_area.bottom } }) { mut v =>
-                                draw_feed(s.feed, s.photos, s.palette, { index => Msg.Open { index } }, mut v)
+                            if s.feed.is_waiting() {
+                                draw_waiting(s.feed.pages.state, product_screen(s, width, 1.0), s.glyphs, Msg.RetryFeed, mut v)
+                            } else {
+                                v.scroll("feed", ui.Box { h: .Fill, pad: ui.Insets { bottom: s.safe_area.bottom } }) { mut v =>
+                                    draw_feed(s.feed, s.photos, s.palette, s.glyphs, { index => Msg.Open { index } }, Msg.RetryFeed, mut v)
+                                }
                             }
                         }
                     }
                 }
-                if (slid > 0.0 || s.product_shown) && covered < 1.0 && s.product is .Some(open) {
+                if (slid > 0.0 || s.product_shown) && covered < 1.0 {
                     // It starts at zero, since the first draw of a visit still has the page off the screen.
                     let entered = v.spring("entered", if slid > 0.0 { 1.0 } else { 0.0 }, ui.motion.DRIFT)
                     let side: ui.Justify = if covered > 0.0 { .End } else { .Start }
                     v.row("product-slot", ui.Box { w: .Fixed(width * (1.0 - covered)), h: .Fill, justify: side, pad: ui.Insets { left: width * (1.0 - slid) } }) { mut v =>
                         v.col("product-page", ui.Box { w: .Fixed(width), h: .Fill }) { mut v =>
-                            draw_product_screen(open, s.photos, product_screen(s, width, entered), s.glyphs, Msg.Close, { event => Msg.DragPhotos { event } }, { => Msg.Picker { msg: .Open } }, Msg.Coupon { msg: .Open }, { => Msg.OpenComments }, Msg.Cart { msg: .Open }, mut v)
+                            match s.product {
+                                .Some(open) => draw_product_screen(open, s.photos, product_screen(s, width, entered), s.glyphs, Msg.Close, { event => Msg.DragPhotos { event } }, { => Msg.Picker { msg: .Open } }, Msg.Coupon { msg: .Open }, { => Msg.OpenComments }, Msg.Cart { msg: .Open }, mut v)
+                                .None => draw_waiting(if s.arrival is .Failed { .. } { .Failed } else { .Loading }, product_screen(s, width, 1.0), s.glyphs, Msg.RetryProduct, mut v)
+                            }
                         }
                     }
                 }
                 if (comments_slid > 0.0 || s.comments_shown) && s.product is .Some(open) {
                     v.row("comments-slot", ui.Box { h: .Fill, pad: ui.Insets { left: width * (1.0 - comments_slid) } }) { mut v =>
                         v.col("comments-page", ui.Box { w: .Fixed(width), h: .Fill }) { mut v =>
-                            draw_comment_screen(open.product, open.comments, s.photos, product_screen(s, width, 1.0), s.glyphs, Msg.CloseComments, mut v)
+                            draw_comment_screen(open.product, s.comment_list, s.photos, product_screen(s, width, 1.0), s.glyphs, Msg.CloseComments, Msg.RetryComments, mut v)
                         }
                     }
                 }
@@ -632,7 +746,7 @@ impl ui.App<Msg> for Shop {
                 if (order_slid > 0.0 || s.order_shown) && s.order is .Some(order) {
                     v.row("order-slot", ui.Box { h: .Fill, pad: ui.Insets { left: width * (1.0 - order_slid) } }) { mut v =>
                         v.col("order-page", ui.Box { w: .Fixed(width), h: .Fill }) { mut v =>
-                            draw_order_screen(order, s.feed.catalog.address, s.order_start ?? s.order_offset, s.photos, product_screen(s, width, 1.0), s.glyphs, { msg => Msg.Order { msg } }, mut v)
+                            draw_order_screen(order, s.address, s.order_start ?? s.order_offset, s.photos, product_screen(s, width, 1.0), s.glyphs, { msg => Msg.Order { msg } }, mut v)
                         }
                     }
                 }
@@ -655,7 +769,7 @@ impl ui.App<Msg> for Shop {
         if s.order_shown && turns_page_behind(msg) { return }
         match msg {
             // A second tap while the page slides in must not open another product.
-            .Open { index } => { if !s.product_shown { s.open_product(s.feed.catalog.products[index].clone()) } }
+            .Open { index } => { if !s.product_shown { s.open_product(s.feed.cards.view_of()[index].product.id) } }
             .Close => s.product_shown = false
             .DragPhotos { event } => s.drag_photos(event)
             .Picker { msg } => {
@@ -683,7 +797,7 @@ impl ui.App<Msg> for Shop {
                 match msg {
                     .Open => { if !s.comments_shown { s.open_cart() } }
                     .Close => s.cart_shown = false
-                    .Visit { product } => { if s.feed.catalog.product(product) is .Some(found) { s.open_product(move found); s.cart_shown = false } }
+                    .Visit { product } => { s.open_product(product); s.cart_shown = false }
                     .Delete => cmds.after(std.time.millis(LEAVING_MILLIS), Msg.Cart { msg: .Deleted })
                     .Checkout => s.check_out()
                     .Select | .SelectAll | .More | .Fewer | .SwitchMode | .Deleted => {}
@@ -692,6 +806,12 @@ impl ui.App<Msg> for Shop {
             // A tap while the cart slides in must not bring up a second page.
             .OpenComments => { if s.product_shown && !s.cart_shown && !s.comments_shown { s.open_comments() } }
             .CloseComments => s.comments_shown = false
+            .RetryFeed => s.feed.pages.retry()
+            .RetryProduct => { if s.arrival is .Failed { id } { s.ask_for_product(id) } }
+            .RetryComments => {
+                s.comment_list.pages.retry()
+                s.near_comments_end()
+            }
             .Order { msg } => s.on_order(msg, mut cmds)
             .HideToast { number } => s.toast.hide(number)
         }

@@ -24,7 +24,7 @@ test "a saved order with a damaged byte is refused or can be drawn" {
         for value in [0u8, 1u8, 127u8, 128u8, 255u8] {
             let damaged = state.clone()
             damaged[at] = value
-            let again = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
+            let again = new_shop()
             if again.restore(damaged.view_of()) {
                 let _ = again.show(PHONE, 0.0)
                 assert !screen_labels(again).is_empty()

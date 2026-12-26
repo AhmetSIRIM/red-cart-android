@@ -12,22 +12,21 @@ test "the catalog is the same every time and all its photos exist" {
         for photo in first.products[i].photos() { assert photo.number < first.photo_count }
         assert first.products[i].specs.len() >= FEWEST_VERSIONS
         for spec in first.products[i].specs { assert spec.price > 0u64 && spec.photo.number < first.photo_count }
-        assert first.products[i].comments == again.products[i].comments
-        for place in first.products[i].comments { assert place < first.comments.len() }
-        assert first.products[i].coupons == again.products[i].coupons
-        for place in first.products[i].coupons { assert place < first.coupons.len() }
+        assert first.products[i].is_sound() && first.products[i].id == i + 1u64
+        assert first.comments_on(i) == again.comments_on(i)
+        assert first.coupons_for(i) == again.coupons_for(i)
     }
 }
 
 test "some products have no comment, some one, and some every comment there is" {
-    let shop = catalog()
-    let counts: Vec<u64> = [product.comments.len() for product in shop.products]
-    assert counts.contains(0u64) && counts.contains(1u64) && counts.contains(shop.comments.len())
+    let all = catalog()
+    let counts: Vec<u64> = [all.comments_on(i).len() for i: u64 in 0..100]
+    assert counts.contains(0u64) && counts.contains(1u64) && counts.contains(all.comments.len())
 }
 
 test "some products have no coupon, and some every coupon there is" {
     let all = catalog()
-    let counts: Vec<u64> = [product.coupons.len() for product in all.products]
+    let counts: Vec<u64> = [all.coupons_for(i).len() for i: u64 in 0..100]
     assert counts.contains(0u64) && counts.contains(all.coupons.len())
     assert all.coupons.len() <= shop.MOST_COUPONS
     for coupon in all.coupons { assert coupon.amount < coupon.least_total }

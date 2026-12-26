@@ -64,6 +64,7 @@ test "the name of a product leads to its screen, and Back leaves the cart first"
     let app = shop_with_cart(3u64)
     let cmds = ui.Cmds.new<Msg>()
     app.on(Msg.Cart { msg: .Visit { product: 3u64 } }, mut cmds)
+    serve(mut app)
     assert !app.cart_shown && app.product is .Some(open) && open.product.id == 3u64
     app.on(Msg.Cart { msg: .Open }, mut cmds)
     app.on(Msg.Cart { msg: .Close }, mut cmds)
@@ -78,7 +79,7 @@ test "the cart screen comes back with its mode and scroll position, and an unkno
     app.on(Msg.Cart { msg: .Select { index: 1u64 } }, mut cmds)
     let _ = app.cart_scrolled(250.0)
     let state = app.saved_state(0.0)
-    let again = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
+    let again = new_shop()
     assert again.restore(state.view_of())
     assert again.restore_cart(app.cart.saved().view_of()) == .Some(0u64)
     assert again.cart_shown && again.cart.deleting && again.cart.lines == app.cart.lines

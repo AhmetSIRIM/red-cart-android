@@ -18,6 +18,7 @@ priv const END_SPACE: f32 = 120.0
 /// The product the reader opened.
 pub struct OpenProduct {
     pub product: Product
+    /// The first few. All of them are in a `CommentList`.
     pub comments: Vec<Comment> = []
     pub coupons: Vec<Coupon> = []
     pub offset: f32
