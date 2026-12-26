@@ -13,7 +13,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         // A theme change recreates the activity, so this is never out of date.
         val darkMode = resources.configuration.isInDarkMode()
-        val shop = BloodView(this).apply {
+        val shop = BloodView(this, BloodView.Blending.SRGB).apply {
             // A stable id lets Android hand the saved state back to this view.
             id = R.id.shop_view
             setDarkStatusBarIcons(!darkMode)
