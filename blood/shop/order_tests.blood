@@ -126,7 +126,7 @@ test "an order and its remark come back on the same page" {
     let _ = again.show(PHONE, 0.0)
     assert again.saved_state(0.0) == state
     // Writing goes on at the end.
-    assert again.order is .Some(waiting) && waiting.remark.selection.caret == waiting.remark.text.len
+    assert again.order is .Some(waiting) && waiting.remark.selection.caret == waiting.remark.text.len()
     assert again.order is .Some(order) && order.remark.text == "Ring twice\nПривет 😀" && order.lines[0].quantity == 3u64
     order_step(mut again, .Submit)
     order_step(mut again, .Pay)
@@ -168,14 +168,14 @@ test "a saved order that makes no sense is refused" {
 
 test "a remark that is too long ends after a whole character" {
     let long = "a"
-    while long.len < MOST_REMARK_BYTES + 10u64 { long.push("é") }
+    while long.len() < MOST_REMARK_BYTES + 10u64 { long.push("é") }
     let fitting = fitting_remark(long)
-    assert fitting.len == MOST_REMARK_BYTES - 1u64
+    assert fitting.len() == MOST_REMARK_BYTES - 1u64
     assert fitting_remark("short") == "short"
     let app = ordering_shop()
-    app.write_remark(long, ui.FieldSelection { anchor: long.len, caret: long.len }, 40.0)
+    app.write_remark(long, ui.FieldSelection { anchor: long.len(), caret: long.len() }, 40.0)
     // A new revision tells the editor to take the shorter text.
-    assert app.order is .Some(order) && order.remark.revision == 1u64 && order.remark.selection.caret == fitting.len
+    assert app.order is .Some(order) && order.remark.revision == 1u64 && order.remark.selection.caret == fitting.len()
 }
 
 test "a remark that a service sends as a whole replaces the text and tells the editor" {

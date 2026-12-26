@@ -51,13 +51,16 @@ test "every card on the screen is among the drawn ones" {
     let feed = opened()
     let glyphs = GlyphWidths.uniform(0.5)
     for step: u64 in 0..200 {
+        let on_screen: u64 = 0u64
         let offset = step.to_f32() * 137.0
         let _ = feed.show(offset, HEIGHT, glyphs)
         for i in 0..feed.cards.len() {
             let card = feed.cards.view_of()[i]
-            let on_screen = card.top < offset + HEIGHT && card.top + card.layout.height > offset
-            if on_screen { assert i >= feed.first_shown && i < feed.end_shown }
+            let is_on_screen = card.top < offset + HEIGHT && card.top + card.layout.height > offset
+            assert !is_on_screen || (i >= feed.first_shown && i < feed.end_shown)
+            if is_on_screen { on_screen += 1u64 }
         }
+        assert on_screen > 0u64
     }
 }
 

@@ -18,9 +18,9 @@ pub fn Coupon.offer(c: Coupon) -> str { "${c.amount} off when you spend ${c.leas
 /// The coupons the reader has received, as places in `Catalog.coupons`.
 @derive(bind.Pack)
 pub struct CouponWallet {
-    received: Vec<u64> = []
+    priv received: Vec<u64> = []
     /// Those of the received ones that an order has used.
-    spent: Vec<u64> = []
+    priv spent: Vec<u64> = []
 }
 
 /// The coupons an order can still use, as places in `Catalog.coupons`, the first received first.

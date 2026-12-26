@@ -95,7 +95,7 @@ pub fn Cart.remove_ordered(mut c: Cart, ordered: Vec<OrderLine>) {
 }
 
 priv fn Cart.select_every(mut c: Cart, selected: bool) {
-    for i in 0u64..c.lines.len() { c.lines[i] = CartLine { selected, ..c.lines[i] } }
+    for line in mut c.lines { line.selected = selected }
 }
 
 priv fn Cart.set_quantity(mut c: Cart, index: u64, quantity: u64) {

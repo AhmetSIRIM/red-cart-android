@@ -29,12 +29,12 @@ pub struct Feed {
     pub first_shown: u64
     pub end_shown: u64
     pub width: f32
-    column_ends: [f32; 2]
-    tallest: f32
+    priv column_ends: [f32; 2]
+    priv tallest: f32
     /// The middle of the screen, in the feed's own coordinates.
-    middle: f32
+    priv middle: f32
     pub catalog: Catalog
-    sizes: TextSizes
+    priv sizes: TextSizes
 }
 
 pub fn Feed.new(move catalog: Catalog) -> Feed {

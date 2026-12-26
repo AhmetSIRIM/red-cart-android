@@ -35,7 +35,7 @@ pub enum CouponOffer {
 pub struct CouponSheet {
     pub sheet: Sheet = Sheet {}
     /// Which coupons show their instructions.
-    expanded: u32 = 0u32
+    priv expanded: u32 = 0u32
 }
 
 priv fn CouponSheet.is_expanded(c: CouponSheet, index: u64) -> bool { (c.expanded >> index.to_u32()) & 1u32 == 1u32 }
@@ -208,5 +208,5 @@ pub fn draw_coupon_sheet<Msg: std.Clone>(key: str, title: str, c: CouponSheet, c
                 draw_coupon_card(i, coupons[i], c.is_expanded(i), offers[i], width, s, glyphs, send, mut v)
             }
         }
-    }, { mut v => }, mut v)
+    }, { _v => }, mut v)
 }

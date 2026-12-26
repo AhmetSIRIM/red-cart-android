@@ -14,8 +14,8 @@ pub struct Finger {
     pub down: bool = false
     /// How far it has gone since it touched the screen.
     pub way: f32 = 0.0
-    speed: f32 = 0.0
-    moved_ns: u64 = 0u64
+    priv speed: f32 = 0.0
+    priv moved_ns: u64 = 0u64
 }
 
 /// Takes in the next event of a drag that has gone [way] so far.

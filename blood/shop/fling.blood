@@ -7,9 +7,11 @@ namespace shop
 @derive(Copy, Eq)
 pub struct FlingWatch {
     /// The page this fling began on has gone.
-    orphaned: bool = false
-    stopped_at: Option<u64> = Option.None
+    priv orphaned: bool = false
+    priv stopped_at: Option<u64> = .None
 }
+
+pub fn FlingWatch.new() -> FlingWatch { FlingWatch {} }
 
 /// Whether [ev] moves on a fling that began on a page that has gone, so nothing may scroll.
 pub fn FlingWatch.drops(mut w: FlingWatch, ev: ui.engine.HostEvent) -> bool {

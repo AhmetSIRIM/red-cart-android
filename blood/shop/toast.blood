@@ -10,11 +10,11 @@ priv const TOAST_SIDE: f32 = 20.0
 pub enum ToastKind { Success, Notice }
 
 pub struct Toast {
-    text: str = ""
-    kind: ToastKind = ToastKind.Notice
-    shown: bool = false
+    priv text: str = ""
+    priv kind: ToastKind = ToastKind.Notice
+    priv shown: bool = false
     /// Counts the messages, so that the end of an earlier one does not hide a later one.
-    number: u64 = 0u64
+    priv number: u64 = 0u64
 }
 
 /// Shows [text], and returns the number to hide it with after `toast_time`.

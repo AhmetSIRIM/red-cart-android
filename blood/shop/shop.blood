@@ -36,33 +36,33 @@ pub struct Shop {
     pub cart: Cart
     /// The cart lies over the product it was opened from.
     pub cart_shown: bool
-    cart_offset: f32
+    priv cart_offset: f32
     /// Where to scroll the cart before it is first drawn.
-    cart_start: Option<f32>
+    priv cart_start: Option<f32>
     /// The comments lie over the product they are about.
     pub comments_shown: bool
-    comments_offset: f32
+    priv comments_offset: f32
     /// Where to scroll the comments before they are first drawn.
-    comments_start: Option<f32>
+    priv comments_start: Option<f32>
     /// The order made last. It stays after closing, because it is still seen sliding away.
     pub order: Option<Order>
     /// The order lies over the cart or the product it was made from.
     pub order_shown: bool
-    order_offset: f32
+    priv order_offset: f32
     /// Where to scroll the page of the order before it is first drawn.
-    order_start: Option<f32>
-    order_turned_ns: u64
-    toast: Toast
-    height: f32
+    priv order_start: Option<f32>
+    priv order_turned_ns: u64
+    priv toast: Toast
+    priv height: f32
     /// Seconds since 1970 on the reader's clock. A host keeps it going.
     pub clock: i64
     /// The time of the event a host is passing on, for the speed of a finger.
     pub now_ns: u64
     /// Where to scroll the product screen before it is first drawn.
-    start_offset: Option<f32>
+    priv start_offset: Option<f32>
     /// The card to go back to at the first layout.
-    restored: Option<FeedAnchor>
-    glyphs_changed: bool
+    priv restored: Option<FeedAnchor>
+    priv glyphs_changed: bool
 }
 
 pub fn Shop.new(move catalog: Catalog, move glyphs: GlyphWidths) -> Shop {
@@ -131,9 +131,9 @@ pub fn Shop.remark_field(s: Shop) -> Option<ui.Id> {
 pub fn Shop.write_remark(mut s: Shop, text: str, selection: ui.FieldSelection, text_height: f32) {
     let .Some(order) = std.mem.replace(mut s.order, .None) else { return }
     let fitting = fitting_remark(text)
-    let is_cut = fitting.len != text.len
+    let is_cut = fitting.len() != text.len()
     let remark = Remark {
-        selection: ui.FieldSelection { anchor: std.num.min(selection.anchor, fitting.len), caret: std.num.min(selection.caret, fitting.len) }
+        selection: ui.FieldSelection { anchor: std.num.min(selection.anchor, fitting.len()), caret: std.num.min(selection.caret, fitting.len()) }
         revision: order.remark.revision + (if is_cut { 1u64 } else { 0u64 })
         text: fitting, text_height
     }
@@ -143,7 +143,7 @@ pub fn Shop.write_remark(mut s: Shop, text: str, selection: ui.FieldSelection, t
 /// Puts [text] in place of the remark, for a reader who does not use Android's editor.
 pub fn Shop.replace_remark(mut s: Shop, text: str) {
     let .Some(before) = s.order else { return }
-    s.write_remark(text, ui.FieldSelection { anchor: text.len, caret: text.len }, before.remark.text_height)
+    s.write_remark(text, ui.FieldSelection { anchor: text.len(), caret: text.len() }, before.remark.text_height)
     let .Some(order) = std.mem.replace(mut s.order, .None) else { return }
     order.remark.revision += 1u64
     s.order = .Some(move order)
@@ -193,9 +193,9 @@ priv fn Shop.open_comments(mut s: Shop) {
 }
 
 /// Lets the reader look over an order of [lines].
-priv fn Shop.start_order(mut s: Shop, move lines: Vec<OrderLine>, from_cart: bool) {
+priv fn Shop.start_order(mut s: Shop, move lines: Vec<OrderLine>, source: OrderSource) {
     if lines.is_empty() || s.order_shown { return }
-    s.order = .Some(Order { lines, from_cart })
+    s.order = .Some(Order { lines, source })
     s.order_shown = true
     s.turn_to_page_start()
 }
@@ -213,13 +213,13 @@ priv fn Shop.turn_to_page_start(mut s: Shop) {
 priv fn Shop.buy_now(mut s: Shop) {
     let .Some(open) = s.product else { return }
     let .Some(chosen) = open.picker.chosen else { return }
-    s.start_order([OrderLine { product: open.index, spec: chosen, quantity: open.picker.quantity, price: open.product.specs[chosen].price }], false)
+    s.start_order([OrderLine { product: open.index, spec: chosen, quantity: open.picker.quantity, price: open.product.specs[chosen].price }], .Product)
 }
 
 /// An order of what is selected in the cart.
 priv fn Shop.check_out(mut s: Shop) {
     let products = s.feed.catalog.products.view_of()
-    s.start_order([OrderLine { product: line.product, spec: line.spec, quantity: line.quantity, price: products[line.product].specs[line.spec].price } for line in s.cart.lines if line.selected && !line.leaving], true)
+    s.start_order([OrderLine { product: line.product, spec: line.spec, quantity: line.quantity, price: products[line.product].specs[line.spec].price } for line in s.cart.lines if line.selected && !line.leaving], .Cart)
 }
 
 /// What the sheet offers for each received coupon.
@@ -257,7 +257,7 @@ priv fn Shop.on_order(mut s: Shop, msg: OrderMsg, mut cmds: ui.Cmds<Msg>) {
             if page == .Confirm && is_deliberate {
                 order.ordered_at = s.clock
                 order.page = .Pay
-                if order.from_cart { s.cart.remove_ordered(order.lines) }
+                if order.source == .Cart { s.cart.remove_ordered(order.lines) }
                 if order.coupon is .Some(place) { s.wallet.spend(place) }
             }
         }
@@ -308,12 +308,18 @@ pub fn Shop.gallery_item(s: Shop) -> Option<ui.Id> {
     .Some(scroll.child("gallery").child(GALLERY_ITEM))
 }
 
+/// Which way to go through the photos of a product.
+@derive(Copy, Eq)
+pub enum PhotoTurn { Next, Previous }
+
 /// The photo after the shown one, or before it.
-pub fn Shop.photo_beside(s: Shop, forward: bool) -> Option<u64> {
+pub fn Shop.photo_beside(s: Shop, turn: PhotoTurn) -> Option<u64> {
     let .Some(open) = s.product else { return .None }
     let page = open.gallery.page
-    if forward { return if page < open.product.other_photos.len() { .Some(page + 1u64) } else { .None } }
-    if page > 0u64 { .Some(page - 1u64) } else { .None }
+    match turn {
+        .Next => if page < open.product.other_photos.len() { .Some(page + 1u64) } else { .None }
+        .Previous => if page > 0u64 { .Some(page - 1u64) } else { .None }
+    }
 }
 
 priv fn Shop.set_picker(mut s: Shop, picker: SpecPicker) {
@@ -500,9 +506,9 @@ pub fn Shop.restore(mut s: Shop, state: [u8]) -> bool {
     let saved: Option<SavedPlace> = unpack_saved(SAVED_PLACE, state)
     let .Some(place) = saved else { return false }
     if place.anchor is .Some(a) && (a.index >= s.feed.catalog.products.len() || !(a.hidden >= 0.0 && a.hidden <= 1.0)) { return false }
-    if place.product is .Some(product) && !s.restore_product(product) { return false }
-    s.restored = place.anchor
-    true
+    let is_back = match place.product { .Some(product) => s.restore_product(product), .None => true }
+    if is_back { s.restored = place.anchor }
+    is_back
 }
 
 /// Takes the cart a host has kept from an earlier run. Returns how many lines the shop no longer
@@ -664,7 +670,7 @@ impl ui.App<Msg> for Shop {
                 match msg {
                     .AddToCart => s.add_to_cart(mut cmds)
                     .BuyNow => s.buy_now()
-                    _ => {}
+                    .Open | .Choose | .More | .Fewer | .SwitchView | .Sheet => {}
                 }
             }
             .Coupon { msg } => {
@@ -684,7 +690,7 @@ impl ui.App<Msg> for Shop {
                     .Visit { product } => { s.open_product(product); s.cart_shown = false }
                     .Delete => cmds.after(std.time.millis(LEAVING_MILLIS), Msg.Cart { msg: .Deleted })
                     .Checkout => s.check_out()
-                    _ => {}
+                    .Select | .SelectAll | .More | .Fewer | .SwitchMode | .Deleted => {}
                 }
             }
             // A tap while the cart slides in must not bring up a second page.

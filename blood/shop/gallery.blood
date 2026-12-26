@@ -12,7 +12,7 @@ priv const MARK_BOTTOM: f32 = 10.0
 @derive(Copy, Eq)
 pub struct Gallery {
     pub page: u64 = 0u64
-    finger: Finger = Finger {}
+    priv finger: Finger = Finger {}
 }
 
 /// The place between the photos: 1.5 shows half of the second and half of the third of them.

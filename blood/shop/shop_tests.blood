@@ -202,10 +202,10 @@ test "a screen reader finds the photos only when there are several, and can go t
     let app = opened_shop(3u64)
     assert screen_labels(app).contains("Product photos")
     assert app.gallery_item() is .Some(_)
-    assert app.photo_beside(false) is .None
+    assert app.photo_beside(.Previous) is .None
     app.show_photo(2u64)
-    assert app.photo_beside(false) == .Some(1u64)
-    assert app.photo_beside(true) is .None
+    assert app.photo_beside(.Previous) == .Some(1u64)
+    assert app.photo_beside(.Next) is .None
     let single = opened_shop(4u64)
     assert !screen_labels(single).contains("Product photos")
     assert single.gallery_item() is .None

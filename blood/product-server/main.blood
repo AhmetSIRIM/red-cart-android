@@ -11,7 +11,7 @@ priv const SUCCESS: u64 = 1000u64
 
 /// The names of the fields are those of CoolMall's API.
 @derive(std.Json)
-struct Goods {
+priv struct Goods {
     id: u64
     typeId: u64 = 1u64
     title: str
@@ -26,13 +26,13 @@ struct Goods {
 }
 
 @derive(std.Json)
-struct GoodsSpec { id: u64, goodsId: u64, name: str, price: u64, stock: u64, images: Vec<str> }
+priv struct GoodsSpec { id: u64, goodsId: u64, name: str, price: u64, stock: u64, images: Vec<str> }
 
 @derive(std.Json)
-struct Banner { id: u64, pic: str }
+priv struct Banner { id: u64, pic: str }
 
 @derive(std.Json)
-struct Home {
+priv struct Home {
     /// CoolMall crashes without a banner.
     banner: Vec<Banner>
     category: Vec<Banner> = []
@@ -44,38 +44,38 @@ struct Home {
 }
 
 @derive(std.Json, Copy)
-struct Pagination { total: u64, size: u64, page: u64 }
+priv struct Pagination { total: u64, size: u64, page: u64 }
 
 @derive(std.Json)
-struct GoodsPage { list: Vec<Goods>, pagination: Pagination }
+priv struct GoodsPage { list: Vec<Goods>, pagination: Pagination }
 
 @derive(std.Json)
-struct GoodsComment { id: u64, goodsId: u64, content: str, starCount: u64, pics: Vec<str>, nickName: str, createTime: str }
+priv struct GoodsComment { id: u64, goodsId: u64, content: str, starCount: u64, pics: Vec<str>, nickName: str, createTime: str }
 
 @derive(std.Json)
-struct CommentPage { list: Vec<GoodsComment>, pagination: Pagination }
+priv struct CommentPage { list: Vec<GoodsComment>, pagination: Pagination }
 
 @derive(std.Json)
-struct Detail { goodsInfo: Goods, coupon: Vec<GoodsCoupon>, comment: Vec<GoodsComment> }
+priv struct Detail { goodsInfo: Goods, coupon: Vec<GoodsCoupon>, comment: Vec<GoodsComment> }
 
 @derive(std.Json, Copy)
-struct PageRequest { page: u64 = 1u64, size: u64 = PAGE_SIZE }
+priv struct PageRequest { page: u64 = 1u64, size: u64 = PAGE_SIZE }
 
 @derive(std.Json, Copy)
-struct SpecRequest { goodsId: u64 }
+priv struct SpecRequest { goodsId: u64 }
 
 @derive(std.Json, Copy)
-struct CouponCondition { fullAmount: u64 }
+priv struct CouponCondition { fullAmount: u64 }
 
 @derive(std.Json)
-struct GoodsCoupon { id: u64, title: str, description: str, amount: u64, endTime: str, condition: CouponCondition }
+priv struct GoodsCoupon { id: u64, title: str, description: str, amount: u64, endTime: str, condition: CouponCondition }
 
 /// Here CoolMall sends the product as text.
 @derive(std.Json)
-struct CommentRequest { goodsId: str, page: u64 = 1u64, size: u64 = PAGE_SIZE }
+priv struct CommentRequest { goodsId: str, page: u64 = 1u64, size: u64 = PAGE_SIZE }
 
 @derive(std.Json)
-struct Answer<T> { code: u64 = SUCCESS, message: str = "success", data: T }
+priv struct Answer<T> { code: u64 = SUCCESS, message: str = "success", data: T }
 
 priv fn answer<T: std.Json>(move data: T) -> http.Response { http.Response.json(200u16, Answer<T> { data }) }
 

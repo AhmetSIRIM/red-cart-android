@@ -24,7 +24,7 @@ pub enum SheetMsg {
 @derive(Copy, Eq)
 pub struct Sheet {
     pub shown: bool = false
-    finger: Finger = Finger {}
+    priv finger: Finger = Finger {}
 }
 
 pub fn Sheet.open(mut h: Sheet) { h = Sheet { shown: true } }

@@ -32,9 +32,9 @@ pub enum PickerMsg {
 @derive(Copy, Eq)
 pub struct SpecPicker {
     pub sheet: Sheet = Sheet {}
-    pub chosen: Option<u64> = Option.None
+    pub chosen: Option<u64> = .None
     pub quantity: u64 = 1u64
-    as_list: bool = false
+    priv as_list: bool = false
 }
 
 pub fn SpecPicker.on(mut p: SpecPicker, msg: PickerMsg, specs: [Spec], now_ns: u64) {

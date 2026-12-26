@@ -17,6 +17,10 @@ pub enum OrderMsg {
     Pay
 }
 
+/// Where an order began. Lines from the cart leave it once the order is made.
+@derive(Copy, Eq, bind.Pack)
+pub enum OrderSource { Product, Cart }
+
 /// One version of a product, how many of it, and what one cost when the order was made.
 @derive(Copy, Eq, Show, bind.Pack)
 pub struct OrderLine {
@@ -41,7 +45,7 @@ pub const MOST_REMARK_BYTES: u64 = 2000u64
 
 /// The start of [text] that a remark has room for, without cutting a character in half.
 pub fn fitting_remark(text: str) -> str {
-    if text.len <= MOST_REMARK_BYTES { return text.clone() }
+    if text.len() <= MOST_REMARK_BYTES { return text.clone() }
     let end = MOST_REMARK_BYTES
     while (text.byte(end) & 0xC0u8) == 0x80u8 { end -= 1u64 }
     let bytes: [u8] = text
@@ -51,17 +55,16 @@ pub fn fitting_remark(text: str) -> str {
 pub struct Order {
     pub page: OrderPage = OrderPage.Confirm
     pub lines: Vec<OrderLine>
-    /// Whether the lines leave the cart once the order is made.
-    pub from_cart: bool = false
+    pub source: OrderSource = .Product
     /// A place in `Catalog.coupons`.
-    pub coupon: Option<u64> = Option.None
+    pub coupon: Option<u64> = .None
     pub coupon_sheet: CouponSheet = CouponSheet {}
     pub remark: Remark = Remark {}
     /// A place in `PAY_METHODS`.
     pub method: u64 = 0u64
     /// Seconds since 1970 on the reader's clock.
     pub ordered_at: i64 = 0i64
-    pub paid_at: Option<i64> = Option.None
+    pub paid_at: Option<i64> = .None
 }
 
 pub const PAY_METHODS: [str; 3] = ["Alipay", "WeChat Pay", "QQ Pay"]
@@ -101,7 +104,7 @@ priv const LATEST_TIME: i64 = 4102444799i64
 priv struct SavedOrder {
     page: OrderPage
     lines: Vec<OrderLine>
-    from_cart: bool
+    source: OrderSource
     coupon: Option<u64>
     remark: str
     text_height: f32
@@ -112,7 +115,7 @@ priv struct SavedOrder {
 
 priv fn saved_order(o: Order) -> SavedOrder {
     SavedOrder {
-        page: o.page, lines: o.lines.clone(), from_cart: o.from_cart, coupon: o.coupon, remark: o.remark.text.clone()
+        page: o.page, lines: o.lines.clone(), source: o.source, coupon: o.coupon, remark: o.remark.text.clone()
         text_height: o.remark.text_height, method: o.method, ordered_at: o.ordered_at, paid_at: o.paid_at
     }
 }
@@ -135,7 +138,7 @@ priv fn restored_order(saved: SavedOrder, catalog: Catalog) -> Option<Order> {
     }
     let end = saved.remark.len()
     .Some(Order {
-        page: saved.page, lines: saved.lines.clone(), from_cart: saved.from_cart, coupon: saved.coupon
+        page: saved.page, lines: saved.lines.clone(), source: saved.source, coupon: saved.coupon
         method: saved.method, ordered_at: saved.ordered_at, paid_at: saved.paid_at
         remark: Remark { text: saved.remark.clone(), selection: ui.FieldSelection { anchor: end, caret: end }, text_height: saved.text_height }
     })
