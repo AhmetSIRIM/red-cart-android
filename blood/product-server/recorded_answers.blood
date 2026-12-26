@@ -41,6 +41,9 @@ priv fn recorded_answers() -> str needs { http.App } fails { std.Malformed } {
         shop.ResultQuery { wanted: lamps.clone() }
         shop.ResultQuery { wanted: lamps.clone(), least_price: .Some(4000u64) }
         shop.ResultQuery { wanted: shop.ProductQuery { keyword: "studio", types: [LAMPS] } }
+        shop.ResultQuery { wanted: shop.ProductQuery { keyword: "Copper" } }
+        shop.ResultQuery { wanted: shop.ProductQuery { keyword: "Copper Lily" } }
+        shop.ResultQuery { wanted: shop.ProductQuery { keyword: "Teapot" } }
     ]
     for query in found_queries { for page: u64 in 1..=2 { lines.push(recorded_line(.ResultPage { query: query.clone(), page })?) } }
     lines

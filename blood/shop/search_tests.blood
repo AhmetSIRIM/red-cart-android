@@ -226,3 +226,15 @@ test "types lead to their products without the page to search on" {
     app.on(Msg.Close { page: .Results }, mut cmds)
     assert app.pages.front() is .None && app.tab == .Category
 }
+
+test "a tap above the feed leads to the page to search on, also while the feed is not there" {
+    let app = new_shop()
+    let _ = app.show(PHONE, 0.0)
+    fail_requests(mut app)
+    assert has_failed(app) && screen_labels(app).contains("Search Products")
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.OpenSearch, mut cmds)
+    assert app.pages.front() == .Some(.Search)
+    app.on(Msg.Close { page: .Search }, mut cmds)
+    assert app.pages.front() is .None
+}

@@ -2,6 +2,7 @@ package com.redcart.android.devicetests
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -73,6 +74,19 @@ class GestureTest {
         shop.waitFor("Pending Payment")
         shop.back()
         shop.waitFor("Add to Cart")
+    }
+
+    @Test
+    fun theSearchKeyOfTheKeyboardSearches() {
+        assumeTrue("asks for what only our app calls so", shop.app == TestedApp.RedCart)
+        shop.start()
+        shop.openSearch()
+        // None of the suggestions, so that the text can only be found in the field.
+        shop.submit("Search Products", "Copper")
+        shop.waitUntilGone("Recommended")
+        shop.waitFor(LAMP)
+        shop.back()
+        shop.waitFor("Search History")
     }
 
     /** The keyboard takes most of a low screen. */

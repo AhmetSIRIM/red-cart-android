@@ -77,6 +77,15 @@ class AccessibilityTest {
     }
 
     @Test
+    fun thePageToSearchOnPassesGooglesChecks() {
+        shop.replaceSavedSearches(savedSearches("Copper Amber Jug", "Mug"))
+        shop.start()
+        shop.openSearch()
+        shop.waitFor("Search History")
+        assertNoProblems()
+    }
+
+    @Test
     fun aProductPassesGooglesChecks() {
         shop.start()
         shop.openJug()

@@ -180,6 +180,48 @@ class LifecycleTest {
     }
 
     @Test
+    fun whatIsTypedAndTheSearchHistorySurviveWhenAndroidStopsTheApp() {
+        assumeTrue("asks for what only our app calls so", shop.app == TestedApp.RedCart)
+        shop.start()
+        shop.openSearch()
+        shop.write("Search Products", "Copper")
+        shop.turnToLandscape()
+        shop.waitFor("Copper")
+        shop.turnToPortrait()
+        shop.waitFor("Copper")
+        shop.killInBackground()
+        shop.start()
+        shop.waitFor("Recommended")
+        shop.waitFor("Copper")
+        shop.tap("Search")
+        shop.waitUntilGone("Recommended")
+        shop.kill()
+        shop.start()
+        shop.openSearch()
+        // The field is empty again, so the text can only come from the history.
+        shop.waitFor("Search History")
+        shop.waitFor("Copper")
+    }
+
+    @Test
+    fun theResultsOfASearchLeadBackToItAfterAndroidStoppedTheApp() {
+        assumeTrue("asks for what only our app calls so", shop.app == TestedApp.RedCart)
+        shop.start()
+        shop.openSearch()
+        shop.submit("Search Products", "Copper")
+        shop.waitFor(LAMP)
+        shop.killInBackground()
+        shop.start()
+        shop.waitFor(LAMP)
+        shop.back()
+        shop.waitUntilGone(LAMP)
+        shop.waitFor("Recommended")
+        shop.waitForField("Copper")
+        shop.back()
+        shop.waitFor("All Products")
+    }
+
+    @Test
     fun theCartKeepsItsModeAndSelectionThroughAThemeChange() {
         shop.start()
         shop.openJug()

@@ -37,6 +37,7 @@ class ScreenshotTest {
 
     private fun compareScreens(look: String, turned: Boolean = false, prepare: () -> Unit) {
         shop.replaceSavedCart(savedCart(Triple(1, 0, 1), Triple(2, 1, 2), Triple(2, 2, 1), Triple(3, 0, 1)))
+        shop.replaceSavedSearches(savedSearches("Copper Amber Jug", "Desk Lamp", "Mug", "A keyword so long that it would not fit into a single line of the screen"))
         prepare()
         shop.start()
         shop.waitFor("All Products")
@@ -48,6 +49,11 @@ class ScreenshotTest {
             if (turned) shop.turnToPortrait()
         }
         compare("feed")
+        shop.openSearch()
+        shop.waitFor("Search History")
+        compare("search")
+        shop.back()
+        shop.waitFor("All Products")
         shop.tap("Cart")
         shop.waitFor("Select All")
         shop.waitForPhotos()
