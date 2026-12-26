@@ -168,7 +168,7 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
     fun letMonkeyLoose(seed: Long, count: Int): String {
         // Pinned, the app stays in front. Else the monkey soon leaves it, plays with the phone's settings and
         // leaves windows open that cover the app in every later test.
-        val task = checkNotNull(Regex("""${Regex.escape(app.id)}/\.MainActivity t(\d+)""").find(device.shell("dumpsys activity activities"))) { "${app.id} has no task" }.groupValues[1]
+        val task = checkNotNull(Regex("""${Regex.escape(app.id)}/\.MainActivity\}? t(\d+)""").find(device.shell("dumpsys activity activities"))) { "${app.id} has no task" }.groupValues[1]
         device.shell("am task lock $task")
         try {
             return device.shell("monkey -p ${app.id} -s $seed --pct-syskeys 0 --pct-anyevent 0 --pct-flip 0 --throttle 10 --ignore-crashes --ignore-timeouts $count 2>&1")
@@ -405,7 +405,8 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
 
     fun scrollDown() {
         val x = device.displayWidth / 2
-        device.swipe(x, device.displayHeight * 7 / 10, x, device.displayHeight * 3 / 10, 30)
+        // From above the bar at the bottom of a page, which takes a third of a low screen.
+        device.swipe(x, device.displayHeight * 6 / 10, x, device.displayHeight * 2 / 10, 30)
         device.waitForIdle()
     }
 
@@ -479,7 +480,14 @@ fun ShopRobot.openJug() {
     // CoolMall has a banner above its products.
     scrollTo(app.jug)
     tap(app.jug)
-    waitFor("Select Spec")
+    waitFor("Add to Cart")
+}
+
+/** From a product to the sheet with its versions. The button lies below the edge of a small screen. */
+fun ShopRobot.openSheet() {
+    scrollTo("Select Spec")
+    tap("Select Spec")
+    waitFor("Select Specification")
 }
 
 /** From a product to all of its reviews. */
@@ -492,7 +500,7 @@ fun ShopRobot.openReviews() {
 /** From a product to an order of one small version of it. CoolMall asks to log in before it takes an order. */
 fun ShopRobot.startOrder() {
     assumeTrue("needs no account", app == TestedApp.RedCart)
-    tap("Select Spec")
+    openSheet()
     tap(app.smallJug)
     waitFor(app.smallJugChosen)
     tap("Buy Now")
@@ -503,7 +511,7 @@ fun ShopRobot.startOrder() {
 fun ShopRobot.openCart() {
     openJug()
     tap("Cart")
-    waitUntilGone("Select Spec")
+    waitUntilGone("Add to Cart")
 }
 
 /**

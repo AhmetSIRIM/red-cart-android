@@ -13,8 +13,7 @@ class GestureTest {
     fun backClosesOneScreenAtATime() {
         shop.start()
         shop.openJug()
-        shop.tap("Select Spec")
-        shop.waitFor("Select Specification")
+        shop.openSheet()
         shop.back()
         shop.waitUntilGone("Select Specification")
         shop.tap(shop.app.coupons)
@@ -24,7 +23,7 @@ class GestureTest {
         shop.tap("Cart")
         shop.waitFor("Cart is Empty")
         shop.back()
-        shop.waitFor("Select Spec")
+        shop.waitFor("Add to Cart")
         shop.openReviews()
         shop.back()
         shop.waitUntilGone("Product Reviews")
@@ -71,10 +70,10 @@ class GestureTest {
     fun aPullOnItsTopClosesTheSheet() {
         shop.start()
         shop.openJug()
-        shop.tap("Select Spec")
+        shop.openSheet()
         shop.pullDown("Select Specification", share = 0.3)
         shop.waitUntilGone("Select Specification")
-        shop.waitFor("Select Spec")
+        shop.waitFor("Add to Cart")
     }
 
     @Test
@@ -85,7 +84,7 @@ class GestureTest {
             shop.start()
             shop.waitFor("All Products")
             shop.tapWhileScrolling()
-            assertFalse("a product opened at turn $turn", shop.turnsUp("Select Spec"))
+            assertFalse("a product opened at turn $turn", shop.turnsUp("Add to Cart"))
         }
     }
 }

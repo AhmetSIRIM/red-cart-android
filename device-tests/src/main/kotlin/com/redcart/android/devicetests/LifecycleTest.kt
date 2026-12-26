@@ -12,7 +12,7 @@ class LifecycleTest {
     fun whatIsAddedIsStillThereAfterTheAppWasKilled() {
         shop.start()
         shop.openJug()
-        shop.tap("Select Spec")
+        shop.openSheet()
         shop.tap(shop.app.smallJug)
         shop.app.oneMore?.let {
             shop.scrollTo(it)
@@ -53,7 +53,7 @@ class LifecycleTest {
         shop.openJug()
         shop.killInBackground()
         shop.start()
-        shop.waitFor("Select Spec")
+        shop.waitFor("Add to Cart")
         shop.waitFor("Copper Amber Jug")
     }
 
@@ -61,7 +61,7 @@ class LifecycleTest {
     fun theSheetAndItsChoiceSurviveARotation() {
         shop.start()
         shop.openJug()
-        shop.tap("Select Spec")
+        shop.openSheet()
         shop.tap(shop.app.smallJug)
         shop.waitFor(shop.app.smallJugChosen)
         shop.turnToLandscape()
@@ -118,7 +118,7 @@ class LifecycleTest {
     fun theCartKeepsItsModeAndSelectionThroughAThemeChange() {
         shop.start()
         shop.openJug()
-        shop.tap("Select Spec")
+        shop.openSheet()
         shop.tap(shop.app.smallJug)
         shop.tap("Add to Cart")
         shop.waitUntilGone("Select Specification")
