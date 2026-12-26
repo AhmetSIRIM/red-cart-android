@@ -5,7 +5,9 @@ import com.google.android.apps.common.testing.accessibility.framework.Accessibil
 import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckPreset.getAccessibilityHierarchyChecksForPreset
 import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckResult.AccessibilityCheckResultType
 import com.google.android.apps.common.testing.accessibility.framework.Parameters
+import com.google.android.apps.common.testing.accessibility.framework.checks.TextContrastCheck
 import com.google.android.apps.common.testing.accessibility.framework.uielement.AccessibilityHierarchyAndroid
+import com.google.android.apps.common.testing.accessibility.framework.uielement.ViewHierarchyElement
 import com.google.android.apps.common.testing.accessibility.framework.utils.contrast.BitmapImage
 import java.util.Locale
 
@@ -18,9 +20,13 @@ fun Instrumentation.accessibilityProblems(): List<String> {
         .filter { it.type == AccessibilityCheckResultType.ERROR || it.type == AccessibilityCheckResultType.WARNING }
         // The view that holds the whole app has no label. A screen reader goes to what is inside it.
         .filter { it.element?.resourceName != "com.redcart.android:id/shop_view" }
+        // These words are only spoken. The check would compare the colors of the photo itself.
+        .filterNot { it.sourceCheckClass == TextContrastCheck::class.java && it.element?.speaks("Product photos") == true }
         .map { result ->
             val element = result.element
             val label = element?.contentDescription ?: element?.text
             "${result.type} ${result.sourceCheckClass.simpleName}: \"$label\" at ${element?.boundsInScreen?.toShortString()}: ${result.getMessage(Locale.ENGLISH)}"
         }
 }
+
+private fun ViewHierarchyElement.speaks(label: String) = (contentDescription ?: text)?.toString() == label
