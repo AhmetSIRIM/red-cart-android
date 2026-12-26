@@ -16,6 +16,7 @@ import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.random.Random
 import org.junit.Assume.assumeTrue
 import org.junit.rules.ExternalResource
 
@@ -148,6 +149,57 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
 
     /** How many screens the app holds in memory, the closed ones that something still refers to included. */
     fun screensInMemory(): Int = memoryReport("""Activities:\s+(\d+)""")
+
+    /**
+     * Lets Android's monkey tool do [count] random things, in an order that [seed] repeats.
+     *
+     * It would also stop when another app is in trouble, such as Android's own notification panel, so it
+     * is told to go on. Its report still names every app that crashed or did not respond.
+     */
+    fun letMonkeyLoose(seed: Long, count: Int): String {
+        // Pinned, the app stays in front. Else the monkey soon leaves it, plays with the phone's settings and
+        // leaves windows open that cover the app in every later test.
+        val task = checkNotNull(Regex("""${Regex.escape(app.id)}/\.MainActivity t(\d+)""").find(device.shell("dumpsys activity activities"))) { "${app.id} has no task" }.groupValues[1]
+        device.shell("am task lock $task")
+        try {
+            return device.shell("monkey -p ${app.id} -s $seed --pct-syskeys 0 --pct-anyevent 0 --pct-flip 0 --throttle 10 --ignore-crashes --ignore-timeouts $count 2>&1")
+        } finally {
+            device.shell("am task lock stop")
+            // A pull on the panel that pinning held back may still open it now.
+            SystemClock.sleep(SETTLE)
+            device.shell("cmd statusbar collapse")
+            waitForAndroidsMessages()
+        }
+    }
+
+    /** Android says when it pins and unpins an app, one message after the other, and they would cover the next test's screen. */
+    private fun waitForAndroidsMessages() {
+        // Several of them may wait in line.
+        val deadline = SystemClock.uptimeMillis() + 3 * TIMEOUT
+        var lastSeen = SystemClock.uptimeMillis()
+        while (SystemClock.uptimeMillis() - lastSeen < SETTLE) {
+            check(SystemClock.uptimeMillis() < deadline) { "a message of Android stays on the screen" }
+            if (" Toast}" in device.shell("dumpsys window windows")) lastSeen = SystemClock.uptimeMillis()
+            SystemClock.sleep(100)
+        }
+    }
+
+    /** Taps one of the buttons on the screen, which [random] picks, or now and then scrolls or goes back. */
+    fun doSomething(random: Random) {
+        when (random.nextInt(12)) {
+            0 -> back()
+            1, 2 -> tapWhileScrolling()
+            else -> {
+                val buttons = device.findObjects(By.pkg(app.id).clickable(true))
+                try {
+                    buttons.randomOrNull(random)?.visibleCenter?.let { device.click(it.x, it.y) }
+                } catch (_: StaleObjectException) {
+                    // The screen changed after its buttons were listed. The next step sees the new one.
+                }
+            }
+        }
+        if (!device.hasObject(By.pkg(app.id))) start()
+    }
 
     fun waitFor(label: String): UiObject2 =
         checkNotNull(find(label, TIMEOUT)) { "\"$label\" is not on the screen, which has: ${labels()}" }
