@@ -173,7 +173,7 @@ priv fn Shop.set_picker(mut s: Shop, picker: SpecPicker) {
 
 /// The sheet over the product screen, while it is up.
 pub fn Shop.open_picker(s: Shop) -> Option<SpecPicker> {
-    if s.product_shown && s.product is .Some(open) && open.picker.shown { .Some(open.picker) } else { .None }
+    if s.product_shown && s.product is .Some(open) && open.picker.sheet.shown { .Some(open.picker) } else { .None }
 }
 
 priv fn Shop.drag_photos(mut s: Shop, event: ui.DragEvent) {

@@ -312,7 +312,7 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
         let state = session.app.saved_state(session.surface.inner.window.scroll_of(shop.feed_scroll()))
         let dirty = state != session.saved_state
         session.saved_state = move state
-        let pull = if kind == ui.engine.EV_DOWN && session.app.open_picker() is .Some(picker) && picker.is_pulled() { ui.android.REQ_CAPTURE } else { 0u32 }
+        let pull = if kind == ui.engine.EV_DOWN && session.app.open_picker() is .Some(picker) && picker.sheet.is_pulled() { ui.android.REQ_CAPTURE } else { 0u32 }
         // Lets Android send Back here instead of leaving the app.
         let back = if session.app.product_shown { ui.android.REQ_BACK } else { 0u32 }
         session.surface.requests(0u32, dirty) | back | stop_fling | pull
