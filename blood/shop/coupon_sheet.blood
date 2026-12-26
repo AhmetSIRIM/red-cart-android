@@ -1,4 +1,4 @@
-/// The coupons of a product: as tags on its screen, and as cards in a sheet to receive them.
+/// Coupons: as tags on a product's screen, and as cards in a sheet to receive them or to use one for an order.
 /// Laid out as CoolMall's `CouponTag` and `CouponCard`: see `licenses/CoolMall.txt`.
 namespace shop
 
@@ -17,6 +17,18 @@ pub enum CouponMsg {
     /// Shows or hides the instructions of the coupon at this place among those of the product.
     Expand { index: u64 }
     Receive { index: u64 }
+    Use { index: u64 }
+}
+
+/// What a card in the sheet offers.
+@derive(Copy, Eq)
+pub enum CouponOffer {
+    Receive
+    Received
+    Use
+    Used
+    /// The order costs too little for it.
+    TooSmall
 }
 
 @derive(Copy, Eq)
@@ -33,7 +45,7 @@ pub fn CouponSheet.on(mut c: CouponSheet, msg: CouponMsg, now_ns: u64) {
         .Open => c = CouponSheet { sheet: Sheet { shown: true } }
         .Sheet { msg } => c.sheet.on(msg, now_ns)
         .Expand { index } => c.expanded = c.expanded ^ (1u32 << index.to_u32())
-        .Receive { .. } => {}
+        .Receive { .. } | .Use { .. } => {}
     }
 }
 
@@ -123,16 +135,18 @@ priv fn draw_offer<Msg>(coupon: Coupon, width: f32, s: ProductScreen, glyphs: Gl
     }
 }
 
-/// Receives the coupon, or says that the reader has it.
-priv fn draw_receive<Msg>(coupon: Coupon, received: bool, s: ProductScreen, move receive: Msg, mut v: ui.View<Msg>) {
+/// The button that receives or uses the coupon, or a word on why there is none.
+priv fn draw_coupon_action<Msg>(coupon: Coupon, offer: CouponOffer, s: ProductScreen, move act: Msg, mut v: ui.View<Msg>) {
     let body = s.sizes.body
     let heading = s.sizes.heading
-    if received {
-        let faint = text_style(s.palette.ink.with_alpha(0.6), body.size, ui.FACE_REGULAR, mut v)
-        v.stack("received", ui.Box { w: .Hug }) { mut v =>
-            v.text("text", "Received", faint)
+    let word = match offer { .Receive => "Receive", .Received => "Received", .Use => "Select", .Used => "Selected", .TooSmall => "Insufficient" }
+    if offer != .Receive && offer != .Use {
+        let color = if offer == .Used { accent_color() } else { s.palette.ink.with_alpha(0.6) }
+        let faint = text_style(color, body.size, ui.FACE_REGULAR, mut v)
+        v.stack("word", ui.Box { w: .Hug }) { mut v =>
+            v.text("text", word, faint)
             v.decorative()
-            v.text_box("spoken", "Received: ${coupon.title}", .Fill, .Fill, spoken_style(mut v))
+            v.text_box("spoken", "${word}: ${coupon.title}", .Fill, .Fill, spoken_style(mut v))
         }
         return
     }
@@ -141,16 +155,16 @@ priv fn draw_receive<Msg>(coupon: Coupon, received: bool, s: ProductScreen, move
     let face = v.style(ui.Style { radius: height / 2.0, bg: .Some(accent_color()), pad: ui.Insets.xy(2.0 * GAP, 0.0) })
     let text = text_style(ui.Color.from_rgb(0xFFFFFFu32, 1.0), heading.size, ui.FACE_BOLD, mut v)
     let touch = touch_style(height / 2.0, ui.Color.from_rgb(0u32, 0.12), mut v)
-    v.stack("receive", ui.Box { w: .Hug, h: .Fixed(touch_height) }) { mut v =>
+    v.stack("act", ui.Box { w: .Hug, h: .Fixed(touch_height) }) { mut v =>
         v.row("picture", ui.Box { w: .Hug, h: .Fixed(touch_height), align: .Center }) { mut v =>
-            v.row("face", ui.Box { w: .Hug, h: .Fixed(height), align: .Center, justify: .Center, style: face }) { mut v => v.text("text", "Receive", text) }
+            v.row("face", ui.Box { w: .Hug, h: .Fixed(height), align: .Center, justify: .Center, style: face }) { mut v => v.text("text", word, text) }
         }
         v.decorative()
-        v.button_box("button", "Receive: ${coupon.title}", .Fill, .Fill, touch, move receive)
+        v.button_box("button", "${word}: ${coupon.title}", .Fill, .Fill, touch, move act)
     }
 }
 
-priv fn draw_coupon_card<Msg>(index: u64, coupon: Coupon, expanded: bool, received: bool, width: f32, s: ProductScreen, glyphs: GlyphWidths, send: |CouponMsg| -> Msg, mut v: ui.View<Msg>) {
+priv fn draw_coupon_card<Msg>(index: u64, coupon: Coupon, expanded: bool, offer: CouponOffer, width: f32, s: ProductScreen, glyphs: GlyphWidths, send: |CouponMsg| -> Msg, mut v: ui.View<Msg>) {
     let sizes = s.sizes
     let card = v.style(ui.Style { radius: 12.0, clip_children: true, bg: .Some(s.palette.card) })
     let line = v.style(ui.Style { bg: .Some(s.palette.outline) })
@@ -171,7 +185,7 @@ priv fn draw_coupon_card<Msg>(index: u64, coupon: Coupon, expanded: bool, receiv
                 v.button_box("button", "Usage Instructions: ${coupon.title}", .Fill, .Fill, touch, send(.Expand { index }))
                 v.describe(0u8, if expanded { "Expanded" } else { "Collapsed" })
             }
-            draw_receive(coupon, received, s, send(.Receive { index }), mut v)
+            draw_coupon_action(coupon, offer, s, send(if offer == .Use { .Use { index } } else { .Receive { index } }), mut v)
         }
         if expanded {
             let lines = break_lines(coupon.instructions, sizes.body.size, 400u16, std.num.max(width - 2.0 * GAP, 1.0), 0u16, glyphs)
@@ -185,13 +199,13 @@ priv fn draw_coupon_card<Msg>(index: u64, coupon: Coupon, expanded: bool, receiv
 }
 
 /// Declares the sheet over everything else, while any of it can be seen.
-pub fn draw_coupon_sheet<Msg: std.Clone>(c: CouponSheet, coupons: Vec<Coupon>, places: Vec<u64>, wallet: CouponWallet, s: ProductScreen, glyphs: GlyphWidths, send: |CouponMsg| -> Msg, mut v: ui.View<Msg>) {
+pub fn draw_coupon_sheet<Msg: std.Clone>(key: str, title: str, c: CouponSheet, coupons: Vec<Coupon>, offers: Vec<CouponOffer>, s: ProductScreen, glyphs: GlyphWidths, send: |CouponMsg| -> Msg, mut v: ui.View<Msg>) {
     let width = sheet_inner_width(s)
-    let frame = SheetFrame { title: "Receive Coupons", back: s.palette.page, handle: s.palette.ink.with_alpha(0.1), end_height: 0.0, most_height: COUPONS_HEIGHT }
-    draw_sheet("coupon-sheet", c.sheet, frame, s, send(.Sheet { msg: .Close }), { event => send(.Sheet { msg: .Drag { event } }) }, { mut v =>
+    let frame = SheetFrame { title: title.clone(), back: s.palette.page, handle: s.palette.ink.with_alpha(0.1), end_height: 0.0, most_height: COUPONS_HEIGHT }
+    draw_sheet(key, c.sheet, frame, s, send(.Sheet { msg: .Close }), { event => send(.Sheet { msg: .Drag { event } }) }, { mut v =>
         v.col("cards", ui.Box { gap: GAP, pad: ui.Insets { bottom: 2.0 * GAP } }) { mut v =>
             for i: u64 in 0..coupons.len() {
-                draw_coupon_card(i, coupons[i], c.is_expanded(i), wallet.holds(places[i]), width, s, glyphs, send, mut v)
+                draw_coupon_card(i, coupons[i], c.is_expanded(i), offers[i], width, s, glyphs, send, mut v)
             }
         }
     }, { mut v => }, mut v)

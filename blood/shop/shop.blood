@@ -446,7 +446,8 @@ impl ui.App<Msg> for Shop {
             }
             if s.product_shown && !s.cart_shown && !s.comments_shown && s.product is .Some(open) {
                 // Beside the page and not on it, so that its shade also reaches the edges the page keeps free.
-                draw_coupon_sheet(s.coupon_sheet, open.coupons, open.product.coupons, s.wallet, product_screen(s, width, 1.0), s.glyphs, { msg => Msg.Coupon { msg } }, mut v)
+                let offers: Vec<CouponOffer> = [if s.wallet.holds(place) { CouponOffer.Received } else { CouponOffer.Receive } for place in open.product.coupons]
+                draw_coupon_sheet("coupon-sheet", "Receive Coupons", s.coupon_sheet, open.coupons, offers, product_screen(s, width, 1.0), s.glyphs, { msg => Msg.Coupon { msg } }, mut v)
                 draw_spec_picker(open.product, open.picker, s.photos, product_screen(s, width, 1.0), s.glyphs, { msg => Msg.Picker { msg } }, mut v)
             }
             draw_toast(s.toast, product_screen(s, width, 1.0), s.glyphs, mut v)
