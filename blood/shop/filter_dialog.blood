@@ -1,0 +1,225 @@
+/// The dialog that narrows the found products down, laid out as CoolMall's `FilterDialog`: see `licenses/CoolMall.txt`.
+namespace shop
+
+priv const MOST_DIALOG_HEIGHT: f32 = 680.0
+priv const MOST_DIALOG_WIDTH: f32 = 640.0
+/// Between the dialog and the edges of the screen.
+priv const DIALOG_MARGIN: f32 = 16.0
+priv const DIALOG_SHADE: f32 = 0.5
+/// When the keyboard leaves less than this, the title and the buttons scroll with the rest.
+priv const LOW_DIALOG: f32 = 280.0
+priv const CHIP_PHOTO: f32 = 18.0
+priv const CHIP_PAD: f32 = 16.0
+priv const PRICE_FACE: f32 = 40.0
+priv const DASH: f32 = 16.0
+
+pub const LEAST_PRICE_HINT: str = "Min"
+pub const MOST_PRICE_HINT: str = "Max"
+
+priv fn filter_dialog_in(window: ui.Id) -> ui.Id { window.child("filter").child("place").child("dialog") }
+
+pub fn filter_scroll_in(window: ui.Id) -> ui.Id { filter_dialog_in(window).child("options") }
+
+priv fn price_field_in(window: ui.Id, key: str) -> ui.Id { filter_scroll_in(window).child("cards").child("prices").child("fields").child(key).child("field") }
+
+pub fn least_price_field_in(window: ui.Id) -> ui.Id { price_field_in(window, "least") }
+
+pub fn most_price_field_in(window: ui.Id) -> ui.Id { price_field_in(window, "most") }
+
+priv fn dialog_height(s: ProductScreen) -> f32 { std.num.clamp(s.height - s.safe_area.top - s.safe_area.bottom - 2.0 * DIALOG_MARGIN, 1.0, MOST_DIALOG_HEIGHT) }
+
+priv fn is_low_dialog(s: ProductScreen) -> bool { dialog_height(s) < LOW_DIALOG }
+
+priv fn dialog_width(s: ProductScreen) -> f32 { std.num.clamp(s.width - 2.0 * DIALOG_MARGIN, 1.0, MOST_DIALOG_WIDTH) }
+
+/// The width that the chips of a group share.
+priv fn chips_width(s: ProductScreen) -> f32 { std.num.max(dialog_width(s) - 4.0 * GAP, 1.0) }
+
+priv fn dialog_title_height(s: ProductScreen) -> f32 { std.num.max(s.sizes.title.height, TOUCH_SIZE) + SMALL_GAP }
+
+priv fn chip_height(sizes: TextSizes) -> f32 { std.num.max(sizes.heading.height + 2.0 * SMALL_GAP, TOUCH_SIZE) }
+
+priv fn price_field_height(sizes: TextSizes) -> f32 { std.num.max(sizes.heading.height + 2.0 * SMALL_GAP, TOUCH_SIZE) }
+
+/// The height of a card with [content] below its title.
+priv fn filter_card_height(content: f32, sizes: TextSizes) -> f32 { 2.0 * GAP + sizes.title.height + SMALL_GAP + content }
+
+/// How far to scroll the dialog so that the fields for the prices are above the keyboard.
+priv fn price_fields_offset(s: ProductScreen) -> f32 { if is_low_dialog(s) { dialog_title_height(s) + GAP + s.sizes.title.height } else { 0.0 } }
+
+/// How each type is written on its chip, and which chips stand side by side.
+priv struct ChipLayout {
+    names: Vec<str>
+    widths: Vec<f32>
+    rows: Vec<Vec<u64>>
+}
+
+priv fn lay_out_chips(group: TypeGroup, s: ProductScreen, glyphs: GlyphWidths) -> ChipLayout {
+    let room = chips_width(s)
+    let around = 2.0 * CHIP_PAD + CHIP_PHOTO + SMALL_GAP / 2.0 + 2.0
+    let size = s.sizes.heading.size
+    let names: Vec<str> = [break_lines(each.name, size, 400u16, std.num.max(room - around, 1.0), 1u16, glyphs)[0].clone() for each in group.types]
+    let widths: Vec<f32> = [std.num.min(around + line_width(name, size, 400u16, glyphs), room) for name in names]
+    let rows = flow_rows(widths, room)
+    ChipLayout { names, widths, rows }
+}
+
+/// The photos of the chips, those closest to the middle of a dialog that is scrolled down by [offset] first.
+priv fn chip_photos(groups: Vec<TypeGroup>, offset: f32, s: ProductScreen, glyphs: GlyphWidths, limit: u64) -> Vec<Photo> {
+    let height = chip_height(s.sizes)
+    let middle = offset + dialog_height(s) / 2.0
+    let top = GAP + filter_card_height(price_field_height(s.sizes), s.sizes)
+    let near: Vec<(f32, Photo)> = []
+    for group in groups {
+        let rows = lay_out_chips(group, s, glyphs).rows
+        for i: u64 in 0..rows.len() {
+            let at = top + GAP + filter_card_height((i.to_f32() + 0.5) * height, s.sizes) - GAP
+            for place in rows[i] { if group.types[place].photo is .Some(photo) { near.push((std.f32.abs(at - middle), photo)) } }
+        }
+        top += GAP + filter_card_height(rows.len().to_f32() * height, s.sizes)
+    }
+    nearest_photos(near, limit)
+}
+
+priv fn draw_filter_title<Msg>(s: ProductScreen, move close: Msg, mut v: ui.View<Msg>) {
+    let title = text_style(s.palette.ink, s.sizes.title.size, ui.FACE_REGULAR, mut v)
+    v.row("title", ui.Box { h: .Fixed(dialog_title_height(s)), align: .Center, justify: .SpaceBetween, pad: ui.Insets { left: GAP, right: SMALL_GAP / 2.0 } }) { mut v =>
+        v.text("text", "Filter", title)
+        v.describe_heading()
+        draw_bar_button(BarButton { key: "close", icon: .Close, label: "Close", pressed: move close }, s.palette.ink, mut v)
+    }
+}
+
+/// Goes back to everything, or takes the choice.
+priv fn draw_filter_buttons<Msg>(s: ProductScreen, move reset: Msg, move confirm: Msg, mut v: ui.View<Msg>) {
+    let height = action_face_height(s)
+    let touch_height = std.num.max(height, TOUCH_SIZE)
+    let bar = v.style(ui.Style { bg: .Some(s.palette.card), pad: ui.Insets.xy(GAP, SMALL_GAP) })
+    let bordered = v.style(ui.Style { radius: 8.0, border_w: 1.0, border: .Some(accent_color()) })
+    let text = text_style(accent_color(), s.sizes.heading.size, ui.FACE_REGULAR, mut v)
+    let touch = touch_style(8.0, accent_color().with_alpha(0.12), mut v)
+    v.row("buttons", ui.Box { h: .Fixed(filter_buttons_height(s)), gap: GAP, style: bar }) { mut v =>
+        v.stack("reset", ui.Box { h: .Fixed(touch_height) }) { mut v =>
+            v.row("picture", ui.Box { h: .Fixed(touch_height), align: .Center }) { mut v =>
+                v.row("face", ui.Box { h: .Fixed(height), align: .Center, justify: .Center, style: bordered }) { mut v => v.text("text", "Reset", text) }
+            }
+            v.decorative()
+            v.button_box("button", "Reset", .Fill, .Fill, touch, move reset)
+        }
+        v.col("confirm", ui.Box {}) { mut v => draw_main_button("Confirm", .Fill, s, move confirm, mut v) }
+    }
+}
+
+priv fn filter_buttons_height(s: ProductScreen) -> f32 { std.num.max(action_face_height(s), TOUCH_SIZE) + 2.0 * SMALL_GAP }
+
+priv fn draw_price_field<Msg>(key: str, label: str, hint: str, writing: Writing, s: ProductScreen, mut v: ui.View<Msg>) {
+    let size = s.sizes.heading
+    let height = price_field_height(s.sizes)
+    let face = v.style(ui.Style { corners: .Capsule, border_w: 1.0, border: .Some(s.palette.ink.with_alpha(0.6)) })
+    let field = v.style(ui.Style {
+        color: .Some(s.palette.ink.with_alpha(if writing.text.is_empty() { 0.6 } else { 1.0 })), font: ui.Font.sized(size.size, ui.FACE_REGULAR)
+        bg: .Some(ui.Color.clear()), hover_bg: .Some(ui.Color.clear()), pressed_bg: .Some(ui.Color.clear()), pad: ui.Insets.xy(2.0 * SMALL_GAP, 0.0)
+    })
+    v.stack(key, ui.Box { h: .Fixed(height) }) { mut v =>
+        v.row("place", ui.Box { h: .Fixed(height), align: .Center }) { mut v => v.rect("face", ui.Box { h: .Fixed(std.num.max(PRICE_FACE, size.height + SMALL_GAP)), style: face }) }
+        v.decorative()
+        v.platform_field_with_hint("field", label, hint, writing.text, writing.selection, writing.revision, false, ui.FieldSpec { h: .Fixed(height), style: field })
+    }
+}
+
+priv fn draw_price_card<Msg>(filter: Filter, s: ProductScreen, mut v: ui.View<Msg>) {
+    let card = v.style(ui.Style { radius: 12.0, bg: .Some(s.palette.card), pad: ui.Insets.all(GAP) })
+    let title = text_style(s.palette.ink, s.sizes.heading.size, ui.FACE_REGULAR, mut v)
+    let dash = v.style(ui.Style { bg: .Some(s.palette.ink.with_alpha(0.3)) })
+    v.col("prices", ui.Box { h: .Fixed(filter_card_height(price_field_height(s.sizes), s.sizes)), gap: SMALL_GAP, style: card }) { mut v =>
+        v.text_box("title", "Price", .Fill, .Fixed(s.sizes.title.height), title)
+        v.describe_heading()
+        v.row("fields", ui.Box { gap: GAP, align: .Center }) { mut v =>
+            draw_price_field("least", "Lowest price", LEAST_PRICE_HINT, filter.least, s, mut v)
+            v.rect("dash", ui.Box { w: .Fixed(DASH), h: .Fixed(1.0), style: dash })
+            draw_price_field("most", "Highest price", MOST_PRICE_HINT, filter.most, s, mut v)
+        }
+    }
+}
+
+priv fn draw_chip<Msg>(each: ProductType, name: str, width: f32, is_chosen: bool, photos: PhotoStore, s: ProductScreen, move toggle: Msg, mut v: ui.View<Msg>) {
+    let size = s.sizes.heading
+    let height = chip_height(s.sizes)
+    let accent = accent_color()
+    let face = v.style(ui.Style {
+        corners: .Capsule, border_w: 1.0, border: .Some(if is_chosen { accent } else { s.palette.ink.with_alpha(0.3) })
+        bg: .Some(if is_chosen { accent.with_alpha(0.1) } else { ui.Color.clear() })
+    })
+    let text = text_style(if is_chosen { accent } else { s.palette.ink }, size.size, ui.FACE_REGULAR, mut v)
+    let touch = touch_style(height / 2.0, s.palette.ink.with_alpha(0.08), mut v)
+    v.stack("${each.id}", ui.Box { w: .Fixed(width), h: .Fixed(height) }) { mut v =>
+        v.row("place", ui.Box { h: .Fixed(height), align: .Center }) { mut v =>
+            v.row("face", ui.Box { h: .Fixed(std.num.max(height - 2.0 * SMALL_GAP / 2.0, size.height)), gap: SMALL_GAP / 2.0, align: .Center, justify: .Center, style: face }) { mut v =>
+                if each.photo is .Some(photo) { draw_picture("photo", photo, CHIP_PHOTO, CHIP_PHOTO, ui.CornerRadii.zero(), photos.image_of(photo.number), mut v) }
+                v.text("text", name, text)
+            }
+        }
+        v.decorative()
+        v.button_box("button", each.name, .Fill, .Fill, touch, move toggle)
+        v.describe(if is_chosen { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
+    }
+}
+
+priv fn draw_group_card<Msg>(group: TypeGroup, chosen: Vec<u64>, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, send: |FilterMsg| -> Msg, mut v: ui.View<Msg>) {
+    let card = v.style(ui.Style { radius: 12.0, bg: .Some(s.palette.card), pad: ui.Insets.all(GAP) })
+    let title = text_style(s.palette.ink, s.sizes.title.size, ui.FACE_REGULAR, mut v)
+    let layout = lay_out_chips(group, s, glyphs)
+    let height = chip_height(s.sizes)
+    v.col("group-${group.id}", ui.Box { h: .Fixed(filter_card_height(layout.rows.len().to_f32() * height, s.sizes)), gap: SMALL_GAP, style: card }) { mut v =>
+        v.text_box("title", group.name, .Fill, .Fixed(s.sizes.title.height), title)
+        v.describe_heading()
+        v.col("chips", ui.Box {}) { mut v =>
+            for i: u64 in 0..layout.rows.len() {
+                v.row("$i", ui.Box { h: .Fixed(height), gap: SMALL_GAP }) { mut v =>
+                    for place in layout.rows[i] {
+                        let each = group.types[place]
+                        draw_chip(each, layout.names[place], layout.widths[place], chosen.contains(each.id), photos, s, send(.Toggle { id: each.id }), mut v)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Declares the dialog over everything else, while any of it can be seen.
+pub fn draw_filter_dialog<Msg: std.Clone>(filter: Filter, types: TypeList, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, send: |FilterMsg| -> Msg, mut v: ui.View<Msg>) {
+    let open = std.num.clamp(v.spring("filter-open", if filter.shown { 1.0 } else { 0.0 }, ui.motion.SETTLE), 0.0, 1.0)
+    if open <= 0.0 && !filter.shown { return }
+    let width = dialog_width(s)
+    let is_low = is_low_dialog(s)
+    let shade = v.style(ui.Style { overlay: true, blocks_input: true, bg: .Some(ui.Color.from_rgb(0u32, DIALOG_SHADE * open)) })
+    let face = v.style(ui.Style { overlay: true, blocks_input: true, clip_children: true, radius: 16.0, opacity: open, bg: .Some(s.palette.page) })
+    let around = ui.Insets { top: s.safe_area.top + DIALOG_MARGIN, bottom: s.safe_area.bottom + DIALOG_MARGIN }
+    v.stack("filter", ui.Box { h: .Fill, style: shade }) { mut v =>
+        v.rect("outside", ui.Box { h: .Fill })
+        v.on_click(send(.Close))
+        v.decorative()
+        v.col("place", ui.Box { h: .Fill, align: .Center, justify: .Center, pad: around }) { mut v =>
+            v.col("dialog", ui.Box { w: .Fixed(width), h: .Fixed(dialog_height(s)), style: face }) { mut v =>
+                v.describe_dialog()
+                // The shade keeps the page's own keys from working, so Back needs one here.
+                if filter.shown { v.key(.Escape, ui.Mods {}, send(.Close)) }
+                if !is_low { draw_filter_title(s, send(.Close), mut v) }
+                if types.state != .Complete {
+                    let inside = ProductScreen { width, height: dialog_height(s), safe_area: ui.Insets.all(0.0), sizes: s.sizes, palette: s.palette, entered: s.entered }
+                    draw_waiting(types.state, if is_low { inside.height } else { inside.height - dialog_title_height(s) }, inside, glyphs, send(.RetryTypes), mut v)
+                } else {
+                    v.scroll("options", ui.Box { h: .Fill }) { mut v =>
+                        if is_low { draw_filter_title(s, send(.Close), mut v) }
+                        v.col("cards", ui.Box { gap: GAP, pad: ui.Insets { left: GAP, right: GAP, bottom: GAP } }) { mut v =>
+                            draw_price_card(filter, s, mut v)
+                            for group in types.groups { draw_group_card(group, filter.types, photos, s, glyphs, send, mut v) }
+                        }
+                        if is_low { draw_filter_buttons(s, send(.Reset), send(.Confirm), mut v) }
+                    }
+                    if !is_low { draw_filter_buttons(s, send(.Reset), send(.Confirm), mut v) }
+                }
+            }
+        }
+    }
+}

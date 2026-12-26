@@ -1,0 +1,102 @@
+/// What the reader narrows the found products down by, in a dialog over their page.
+namespace shop
+
+/// Prices have at most this many digits, which keeps them below `HIGHEST_PRICE`.
+priv const PRICE_DIGITS: u64 = 9u64
+
+/// The choice in the dialog. Nothing of it counts before the reader confirms it.
+pub struct Filter {
+    pub shown: bool = false
+    pub types: Vec<u64> = []
+    pub least: Writing = Writing {}
+    pub most: Writing = Writing {}
+    pub place: ScrollPlace = ScrollPlace {}
+}
+
+@derive(Copy, Eq)
+pub enum FilterMsg {
+    Open
+    Close
+    /// Chooses the type with this id, or not any more.
+    Toggle { id: u64 }
+    Reset
+    Confirm
+    RetryTypes
+}
+
+/// The dialog as it opens over the products of [query].
+priv fn filter_for(query: ResultQuery) -> Filter {
+    Filter { shown: true, types: query.wanted.types.clone(), least: Writing.starting(price_digits(query.least_price)), most: Writing.starting(price_digits(query.most_price)), place: ScrollPlace.starting(0.0) }
+}
+
+priv fn price_digits(price: Option<u64>) -> str { if price is .Some(amount) { "$amount" } else { "" } }
+
+/// The price that [digits] stand for, if there are any.
+priv fn price_of(digits: str) -> Option<u64> {
+    try { .Some(std.num.parse_u64(digits)?) } catch {
+        // The field keeps everything else out, so this is an empty one.
+        std.Malformed { .. } => .None
+        std.Overflow { .. } => .None
+    }
+}
+
+priv fn Filter.toggle(mut f: Filter, id: u64) {
+    if f.types.contains(id) {
+        f.types = [type_id for type_id in f.types if type_id != id]
+    } else if f.types.len() < MOST_TYPES {
+        f.types.push(id)
+    }
+}
+
+/// [query] with what the dialog says.
+priv fn Filter.narrowed(f: Filter, query: ResultQuery) -> ResultQuery {
+    ResultQuery {
+        wanted: ProductQuery { keyword: query.wanted.keyword.clone(), types: f.types.clone() }
+        least_price: price_of(f.least.text), most_price: price_of(f.most.text), sorting: query.sorting
+    }
+}
+
+priv fn on_filter(mut s: Shop, msg: FilterMsg) {
+    if msg == .Open {
+        s.results.filter = filter_for(s.results.query)
+        ask_for_types(mut s)
+        return
+    }
+    // A second tap can still reach a dialog that is fading away.
+    if !s.results.filter.shown { return }
+    match msg {
+        .Open => {}
+        .Close => s.results.filter.shown = false
+        .Toggle { id } => s.results.filter.toggle(id)
+        .Reset => {
+            s.results.filter.types = []
+            s.replace_writing(.LeastPrice, "")
+            s.replace_writing(.MostPrice, "")
+            narrow(mut s)
+        }
+        .Confirm => {
+            s.results.filter.shown = false
+            narrow(mut s)
+        }
+        .RetryTypes => retry_types(mut s)
+    }
+}
+
+/// Looks for the products that the dialog leaves.
+priv fn narrow(mut s: Shop) { look_for(mut s, s.results.filter.narrowed(s.results.query)) }
+
+/// A dialog that was open, as it is saved.
+@derive(bind.Pack)
+priv struct SavedFilter { types: Vec<u64>, least: str, most: str, offset: f32 }
+
+priv fn saved_filter(f: Filter) -> Option<SavedFilter> {
+    if !f.shown { return .None }
+    .Some(SavedFilter { types: f.types.clone(), least: f.least.text.clone(), most: f.most.text.clone(), offset: f.place.offset })
+}
+
+/// None when [saved] is not a choice the reader could have made.
+priv fn restored_filter(saved: SavedFilter) -> Option<Filter> {
+    if saved.types.len() > MOST_TYPES || !is_length(saved.offset) { return .None }
+    if saved.least != fitting_digits(saved.least, PRICE_DIGITS) || saved.most != fitting_digits(saved.most, PRICE_DIGITS) { return .None }
+    .Some(Filter { shown: true, types: saved.types.clone(), least: Writing.starting(saved.least.clone()), most: Writing.starting(saved.most.clone()), place: ScrollPlace.starting(saved.offset) })
+}

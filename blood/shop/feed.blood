@@ -185,15 +185,7 @@ pub fn Feed.wanted_photos(f: Feed, limit: u64) -> Vec<Photo> {
         let card = f.cards.view_of()[i]
         near.push((std.f32.abs(card.top + card.layout.photo_height / 2.0 - f.middle), card.product.photo))
     }
-    near.sort_by_key({ entry => (entry.0 * 16.0).to_u64() })
-    let wanted: Vec<Photo> = []
-    let total: u64 = 0u64
-    for entry in near {
-        total += entry.1.bytes()
-        if total > limit { break }
-        wanted.push(entry.1)
-    }
-    wanted
+    nearest_photos(near, limit)
 }
 
 /// A title behind a short upright bar.

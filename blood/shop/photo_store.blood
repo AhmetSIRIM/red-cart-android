@@ -63,6 +63,13 @@ priv fn first_photos(photos: Vec<Photo>, limit: u64) -> Vec<Photo> {
     wanted
 }
 
+/// The photos that are least far away, which is the first part of each of [near], as many as fit in [limit] bytes once open.
+priv fn nearest_photos(near: Vec<(f32, Photo)>, limit: u64) -> Vec<Photo> {
+    let sorted = near.clone()
+    sorted.sort_by_key({ entry => (entry.0 * 16.0).to_u64() })
+    first_photos([entry.1 for entry in sorted], limit)
+}
+
 priv fn holds(photos: [Photo], number: u64) -> bool {
     for each in photos { if each.number == number { return true } }
     false

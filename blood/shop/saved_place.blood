@@ -113,6 +113,8 @@ pub fn Shop.restore(mut s: Shop, state: [u8]) -> bool {
             s.pages = PageStack.new()
             s.product = .None
             s.order = .None
+            // A dialog may have asked for them already, and nobody would ask again.
+            s.types = TypeList {}
             s.outbox = []
             return false
         }

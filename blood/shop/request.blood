@@ -16,6 +16,8 @@ pub enum Request {
     Keywords
     /// Products that the reader looks for.
     ResultPage { query: ResultQuery, page: u64 }
+    /// The types to choose from.
+    Types
 }
 
 @derive(Eq, bind.Pack)
@@ -25,6 +27,7 @@ pub enum Outcome {
     CommentPage { comments: Vec<Comment>, is_last: bool }
     CartProduct { product: Product }
     Keywords { keywords: Vec<str> }
+    Types { groups: Vec<TypeGroup> }
     /// The server does not have it any more.
     Gone
     /// [reason] is for the log.
@@ -58,6 +61,7 @@ pub fn Answer.is_lasting(a: Answer) -> bool {
     match a.outcome {
         .Feed { products, .. } => !products.is_empty() && !(a.request is .ResultPage { .. })
         .Keywords { keywords } => !keywords.is_empty()
+        .Types { groups } => !groups.is_empty()
         .ProductPage { .. } | .CommentPage { .. } | .CartProduct { .. } | .Gone | .Failed { .. } => false
     }
 }

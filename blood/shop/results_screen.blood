@@ -3,6 +3,7 @@ namespace shop
 
 priv const PILL_HEIGHT: f32 = 32.0
 priv const PILL_PAD: f32 = 16.0
+priv const FILTER_ICON: f32 = 14.0
 /// The side of each of the two arrows on a key that sorts.
 priv const ARROW: f32 = 8.0
 
@@ -22,9 +23,15 @@ priv fn pill_width(key: SortKey, sizes: TextSizes, glyphs: GlyphWidths) -> f32 {
     2.0 * PILL_PAD + line_width(sort_label(key), sizes.heading.size, 400u16, glyphs) + 2.0 + (if key == .All { 0.0 } else { ARROW + SMALL_GAP / 2.0 })
 }
 
-/// Which pills stand side by side.
+priv fn filter_pill_width(sizes: TextSizes, glyphs: GlyphWidths) -> f32 {
+    2.0 * PILL_PAD + FILTER_ICON + SMALL_GAP / 2.0 + line_width("Filter", sizes.heading.size, 400u16, glyphs) + 2.0
+}
+
+/// Which pills stand side by side. The first one is the filter, and the keys that sort follow.
 priv fn pill_rows(s: ProductScreen, glyphs: GlyphWidths) -> Vec<Vec<u64>> {
-    flow_rows([pill_width(key, s.sizes, glyphs) for key in SORT_KEYS], s.width - 2.0 * SCREEN_PAD)
+    let widths: Vec<f32> = [filter_pill_width(s.sizes, glyphs)]
+    for key in SORT_KEYS { widths.push(pill_width(key, s.sizes, glyphs)) }
+    flow_rows(widths, s.width - 2.0 * SCREEN_PAD)
 }
 
 /// The height of a pill's touch area.
@@ -47,6 +54,25 @@ priv fn spoken_order(key: SortKey, sorting: Sorting) -> str {
         .All => ""
         .Sales => match sorting { .FewestSold => "Fewest first", .MostSold => "Most first", .Standard | .Cheapest | .Dearest => "" }
         .Price => match sorting { .Cheapest => "Lowest first", .Dearest => "Highest first", .Standard | .FewestSold | .MostSold => "" }
+    }
+}
+
+/// Opens the dialog with the filter.
+priv fn draw_filter_pill<Msg>(s: ProductScreen, glyphs: GlyphWidths, move open: Msg, mut v: ui.View<Msg>) {
+    let size = s.sizes.heading
+    let height = pill_height(s.sizes)
+    let face = v.style(ui.Style { corners: .Capsule, bg: .Some(s.palette.page) })
+    let text = text_style(s.palette.ink, size.size, ui.FACE_REGULAR, mut v)
+    let touch = touch_style(height / 2.0, s.palette.ink.with_alpha(0.08), mut v)
+    v.stack("filter", ui.Box { w: .Fixed(filter_pill_width(s.sizes, glyphs)), h: .Fixed(height) }) { mut v =>
+        v.row("place", ui.Box { h: .Fixed(height), align: .Center }) { mut v =>
+            v.row("face", ui.Box { h: .Fixed(std.num.max(PILL_HEIGHT, size.height + 4.0)), gap: SMALL_GAP / 2.0, align: .Center, justify: .Center, style: face }) { mut v =>
+                draw_icon(.Filter, "icon", FILTER_ICON, s.palette.ink.with_alpha(0.6), mut v)
+                v.text("text", "Filter", text)
+            }
+        }
+        v.decorative()
+        v.button_box("button", "Filter", .Fill, .Fill, touch, move open)
     }
 }
 
@@ -84,7 +110,10 @@ pub fn draw_results_screen<Msg>(results: Results, photos: PhotoStore, s: Product
             draw_search_bar(results.writing, s, move back, send(.Search), .Some(BarButton { key: "view", icon, label, pressed: send(.SwitchView) }), mut v)
             for i: u64 in 0..rows.len() {
                 v.row("pills-$i", ui.Box { h: .Fixed(pill_height(s.sizes)), gap: SMALL_GAP, pad: ui.Insets.xy(SCREEN_PAD, 0.0) }) { mut v =>
-                    for place in rows[i] { draw_sort_pill(SORT_KEYS[place], results.query.sorting, s, glyphs, send(.Sort { key: SORT_KEYS[place] }), mut v) }
+                    for place in rows[i] {
+                        if place == 0u64 { draw_filter_pill(s, glyphs, send(.Filter { msg: .Open }), mut v) }
+                        else { draw_sort_pill(SORT_KEYS[place - 1u64], results.query.sorting, s, glyphs, send(.Sort { key: SORT_KEYS[place - 1u64] }), mut v) }
+                    }
                 }
             }
         }

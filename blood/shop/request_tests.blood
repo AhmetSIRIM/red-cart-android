@@ -13,6 +13,7 @@ test "only an answer with something in it lasts for the whole visit" {
     for (outcome, is_lasting) in [
         (Outcome.Feed { products: [stub_product(1u64)], is_last: true }, true), (Outcome.Feed { products: [], is_last: true }, false)
         (Outcome.Keywords { keywords: ["Mug"] }, true), (Outcome.Keywords { keywords: [] }, false)
+        (Outcome.Types { groups: [stub_group(1u64)] }, true), (Outcome.Types { groups: [] }, false)
         (Outcome.CartProduct { product: stub_product(1u64) }, false), (Outcome.Gone, false), (Outcome.Failed { reason: "" }, false)
     ] {
         assert Answer { request: .Home, outcome: outcome.clone() }.is_lasting() == is_lasting

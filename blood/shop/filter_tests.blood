@@ -1,0 +1,205 @@
+namespace shop
+
+priv fn tap_filter(mut app: Shop, msg: FilterMsg) { tap_results(mut app, .Filter { msg }) }
+
+/// A shop with the dialog over all products.
+priv fn shop_with_filter() -> Shop {
+    let app = shop_with_results(ProductQuery { keyword: "mug" })
+    tap_filter(mut app, .Open)
+    serve(mut app)
+    app
+}
+
+priv fn write_prices(mut app: Shop, least: str, most: str) {
+    assert app.fields() == [Field.LeastPrice, Field.MostPrice]
+    app.write(.LeastPrice, least, ui.FieldSelection {}, 0.0)
+    app.write(.MostPrice, most, ui.FieldSelection {}, 0.0)
+}
+
+test "the dialog asks for the types once, and shows them in their groups" {
+    let app = shop_with_results(ProductQuery {})
+    tap_filter(mut app, .Open)
+    assert app.sheet_shown() && screen_labels(app).contains("Loading...") && app.page_scroll() is .None
+    assert app.take_requests() == [Request.Types]
+    assert app.take_answer(stub_answer(.Types)) && !app.take_answer(stub_answer(.Types))
+    let labels = screen_labels(app)
+    assert labels.contains("Group 2") && labels.contains("Type 21") && labels.contains("Price") && labels.contains("Lowest price") && labels.contains("Reset")
+    // The page behind a dialog is out of reach.
+    assert !labels.contains("Mug 0, Easy to clean, ¥1290.00, 0 Sold")
+    tap_filter(mut app, .Close)
+    tap_filter(mut app, .Open)
+    assert app.take_requests().is_empty() && screen_labels(app).contains("Type 21")
+}
+
+test "the chosen types and prices count once the reader confirms them" {
+    let app = shop_with_filter()
+    tap_filter(mut app, .Toggle { id: 21u64 })
+    tap_filter(mut app, .Toggle { id: 33u64 })
+    tap_filter(mut app, .Toggle { id: 21u64 })
+    tap_filter(mut app, .Toggle { id: 11u64 })
+    write_prices(mut app, "20", "9a00")
+    assert app.take_requests().is_empty() && app.results.query == ResultQuery { wanted: ProductQuery { keyword: "mug" } }
+    let query = asked_after(mut app, .Filter { msg: .Confirm })
+    assert query == ResultQuery { wanted: ProductQuery { keyword: "mug", types: [33u64, 11u64] }, least_price: .Some(20u64), most_price: .Some(900u64) }
+    assert !app.sheet_shown()
+    tap_filter(mut app, .Open)
+    assert app.results.filter.types == [33u64, 11u64] && app.results.filter.least.text == "20"
+    // Sorting and searching keep what the dialog says.
+    tap_filter(mut app, .Close)
+    assert asked_after(mut app, .Sort { key: .Price }).least_price == .Some(20u64) && asked_after(mut app, .Search).wanted.types == [33u64, 11u64]
+}
+
+test "a closed dialog forgets what was not confirmed" {
+    let app = shop_with_filter()
+    tap_filter(mut app, .Toggle { id: 21u64 })
+    write_prices(mut app, "5", "")
+    tap_filter(mut app, .Close)
+    assert app.take_requests().is_empty()
+    // It is still seen fading away.
+    tap_filter(mut app, .Confirm)
+    assert app.take_requests().is_empty()
+    tap_filter(mut app, .Open)
+    assert app.results.filter.types.is_empty() && app.results.filter.least.text.is_empty()
+}
+
+test "a reset shows all products again and leaves the dialog open" {
+    let app = shop_with_filter()
+    tap_filter(mut app, .Toggle { id: 21u64 })
+    write_prices(mut app, "5", "8")
+    let _ = asked_after(mut app, .Filter { msg: .Confirm })
+    tap_filter(mut app, .Open)
+    let revision = app.results.filter.least.revision
+    let query = asked_after(mut app, .Filter { msg: .Reset })
+    assert query == ResultQuery { wanted: ProductQuery { keyword: "mug" } }
+    assert app.sheet_shown() && app.results.filter.least.text.is_empty() && app.results.filter.least.revision > revision
+}
+
+test "a price has only digits, and never more than the shop can count with" {
+    let app = shop_with_filter()
+    for (text, digits) in [("12.50", "12"), ("12,50", "12"), ("-1.5 ₺", "1"), ("₺ 20", "20"), (".5", ""), ("1\n2", "12")] {
+        write_prices(mut app, text, "")
+        assert app.results.filter.least.text == digits
+    }
+    write_prices(mut app, "15", "99999999999999999999")
+    assert app.results.filter.least.text == "15" && app.results.filter.most.text.len() == PRICE_DIGITS
+    let most = asked_after(mut app, .Filter { msg: .Confirm }).most_price ?? 0u64
+    assert most > 0u64 && most <= HIGHEST_PRICE
+}
+
+test "types that did not come can be asked for again" {
+    let app = shop_with_results(ProductQuery {})
+    tap_filter(mut app, .Open)
+    fail_requests(mut app)
+    assert has_failed(app) && screen_labels(app).contains("Close")
+    tap_filter(mut app, .RetryTypes)
+    serve(mut app)
+    assert screen_labels(app).contains("Type 21")
+}
+
+test "Back closes the dialog before the page, and the dialog is back after Android recreates the activity" {
+    let app = shop_with_filter()
+    tap_filter(mut app, .Toggle { id: 21u64 })
+    write_prices(mut app, "5", "")
+    assert app.take_page_start() == .Some(0.0)
+    let _ = app.page_scrolled(300.0)
+    let again = new_shop()
+    assert again.restore(app.saved_state(0.0).view_of())
+    let _ = again.show(PHONE, 0.0)
+    serve(mut again)
+    assert again.sheet_shown() && again.results.filter.types == [21u64] && again.results.filter.least.text == "5" && again.take_page_start() == .Some(300.0)
+    tap_filter(mut again, .Close)
+    assert again.pages.front() == .Some(.Results) && again.page_scroll() is .Some(_)
+}
+
+test "a saved dialog that makes no sense is refused" {
+    let good = SavedFilter { types: [], least: "", most: "", offset: 0.0 }
+    let wrong: Vec<SavedFilter> = [
+        SavedFilter { types: [i for i: u64 in 0..=MOST_TYPES], ..good.clone() }, SavedFilter { least: "x", ..good.clone() }
+        SavedFilter { most: "9".repeat(PRICE_DIGITS + 1u64), ..good.clone() }, SavedFilter { offset: std.f32.NAN, ..good.clone() }
+    ]
+    assert restored_filter(good) is .Some(_)
+    for each in wrong { assert restored_filter(each) is .None }
+}
+
+test "the photos of the chips in sight are wanted first" {
+    let app = shop_with_filter()
+    let _ = app.page_scrolled(0.0)
+    let top = app.wanted_photos(OPEN_PHOTO_BYTES)[0].number
+    let _ = app.page_scrolled(900.0)
+    let bottom = app.wanted_photos(OPEN_PHOTO_BYTES)[0].number
+    assert top < 60u64 && bottom >= 60u64
+}
+
+test "a keyboard on a low screen scrolls the prices into view" {
+    let app = shop_with_filter()
+    assert app.field_scroll(.LeastPrice) is .Some((_, offset)) && offset == 0.0
+    app.safe_area = ui.Insets { left: 0.0, top: 24.0, right: 0.0, bottom: 600.0 }
+    assert app.field_scroll(.LeastPrice) is .Some((_, low)) && low > 0.0
+    let labels = screen_labels(app)
+    for label in ["Lowest price", "Close", "Reset", "Confirm"] { assert labels.contains(label) }
+}
+
+test "the retry of the dialog can be reached on a low screen" {
+    let high = shop_between_bars()
+    open_results(mut high, ProductQuery {})
+    tap_filter(mut high, .Open)
+    fail_requests(mut high)
+    assert notice_fits(high, filter_dialog_in(ui.key("window")))
+    for (size, sizes) in [
+        (ui.Size { w: 640.0, h: 360.0 }, TextSizes {}), (ui.Size { w: 914.0, h: 411.0 }, TextSizes {})
+        (ui.Size { w: 914.0, h: 411.0 }, TextSizes { heading: LineSize { size: 28.0, height: 44.0 }, large_price: LineSize { size: 44.0, height: 62.0 }, title: LineSize { size: 36.0, height: 52.0 }, ..TextSizes {} })
+    ] {
+        let app = new_shop()
+        app.text_sizes = sizes
+        app.safe_area = ui.Insets { top: 24.0, bottom: 24.0, ..ui.Insets.all(0.0) }
+        let _ = app.show(size, 0.0)
+        open_results(mut app, ProductQuery {})
+        tap_filter(mut app, .Open)
+        fail_requests(mut app)
+        let scene = ui.Scene.open<Msg>(1024u64, size.w, size.h)
+        let window = ui.Window.headless(ui.tokens.Theme.Light)
+        let _ = scene.step(app, mut window, ui.OutlineText {})
+        let scroll = filter_dialog_in(ui.key("window")).child("notice").child("scroll")
+        let .Some(seen) = scene.rect_of(scroll) else { assert false; return }
+        let .Some(content) = scene.rect_of(scroll.child("content")) else { assert false; return }
+        let .Some(retry) = scene.rect_of(scroll.child("content").child("retry")) else { assert false; return }
+        // The dialog cuts off what lies outside, and what does not fit in it scrolls.
+        assert seen.h >= TOUCH_SIZE && seen.y + seen.h <= size.h - 24.0 - DIALOG_MARGIN + 0.5
+        assert retry.h >= TOUCH_SIZE && retry.y >= seen.y && retry.y + retry.h <= content.y + content.h + 0.5
+    }
+}
+
+test "the products behind a dialog that comes back are where the reader left them" {
+    let app = shop_with_results(ProductQuery {})
+    let _ = app.page_scrolled(700.0)
+    tap_filter(mut app, .Open)
+    serve(mut app)
+    let again = new_shop()
+    assert again.restore(app.saved_state(0.0).view_of())
+    let _ = again.show(PHONE, 0.0)
+    assert again.take_start_behind() is .None
+    serve(mut again)
+    assert again.take_start_behind() is .Some((scroll, start)) && scroll == results_scroll_in(page_root(.Results)) && std.f32.abs(start - 700.0) < 1.0
+    assert again.take_start_behind() is .None
+}
+
+test "products that come while the dialog is open are drawn behind it" {
+    let app = shop_with_results(ProductQuery {})
+    let _ = app.page_scrolled(app.results.found.content_height() - PHONE.h)
+    let asked = app.take_requests()
+    assert asked == [Request.ResultPage { query: app.results.query.clone(), page: app.results.found.cards.len() / PAGE_SIZE + 1u64 }]
+    let before = app.results.found.end_shown
+    tap_filter(mut app, .Open)
+    assert app.take_answer(stub_answer(asked[0])) && app.results.found.end_shown > before
+}
+
+test "after a damaged place the types are still asked for" {
+    let good = SavedResults { query: ResultQuery {}, keyword: "", as_rows: false, anchor: .None, filter: .Some(SavedFilter { types: [], least: "", most: "", offset: 0.0 }) }
+    let damaged: Vec<SavedPage> = [SavedPage { content: .Results { results: good }, offset: 0.0 }, SavedPage { content: .Cart, offset: std.f32.NAN }]
+    let app = new_shop()
+    assert !app.restore(pack_saved(SAVED_PLACE, SavedPlace { anchor: .None, pages: damaged }).view_of())
+    let _ = app.show(PHONE, 0.0)
+    open_results(mut app, ProductQuery {})
+    tap_filter(mut app, .Open)
+    assert app.take_requests().contains(.Types)
+}

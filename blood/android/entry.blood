@@ -175,6 +175,7 @@ priv fn scroll_to(mut session: Session, scroll: ui.Id, offset: f32, now_ns: u64)
 
 /// Scrolls a page that comes up to where it starts, and tells the shop what part of it is on the screen.
 priv fn fit_page(mut session: Session, now_ns: u64) {
+    if session.app.take_start_behind() is .Some((scroll, start)) { scroll_to(mut session, scroll, start, now_ns) }
     let .Some(scroll) = session.app.page_scroll() else { return }
     if session.app.take_page_start() is .Some(start) { scroll_to(mut session, scroll, start, now_ns) }
     if session.app.page_scrolled(session.surface.inner.window.scroll_of(scroll)) { session.surface.inner.window.invalidate() }
@@ -204,10 +205,11 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
         if kind == ui.android.EV_EDGES {
             if ui.android.Edges.decode(text) is .Some(edges) {
                 let covered = edges.combined()
-                if covered.bottom > session.app.safe_area.bottom && written_field(session) is .Some(field) { uncover(mut session, field, now_ns) }
+                let rises = covered.bottom > session.app.safe_area.bottom
                 session.app.safe_area = ui.Insets {
                     left: covered.left, top: covered.top, right: covered.right, bottom: covered.bottom
                 }
+                if rises && written_field(session) is .Some(field) { uncover(mut session, field, now_ns) }
                 session.surface.inner.window.invalidate()
             }
         } else if kind == ui.android.EV_TEXT_SCALE {

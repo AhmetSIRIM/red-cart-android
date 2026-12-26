@@ -33,6 +33,18 @@ priv fn fitting_line(text: str, most_bytes: u64) -> str {
     std.text.from_utf8_lossy([if byte < 0x20u8 { ' ' } else { byte } for byte in bytes].view_of())
 }
 
+/// The whole number that [text] starts with, in at most [most_digits]. A part behind a point or a comma is left out, since
+/// its digits would make another number of it.
+priv fn fitting_digits(text: str, most_digits: u64) -> str {
+    let bytes: [u8] = text
+    let digits: Vec<u8> = []
+    for byte in bytes {
+        if byte == '.' || byte == ',' || digits.len() == most_digits { break }
+        if byte >= '0' && byte <= '9' { digits.push(byte) }
+    }
+    std.text.from_utf8_lossy(digits.view_of())
+}
+
 /// Takes what the editor holds now. [fitting] is what the field takes of [text].
 pub fn Writing.write(mut w: Writing, text: str, fitting: str, selection: ui.FieldSelection, text_height: f32) {
     // The editor still has the whole text, and a new revision brings it the other one.
@@ -56,13 +68,17 @@ pub enum Field {
     Remark
     /// The one in the bar above the found products.
     Results
+    /// The two in the dialog that narrows the products down.
+    LeastPrice
+    MostPrice
 }
 
 /// The fields that the reader can write in now.
 pub fn Shop.fields(s: Shop) -> Vec<Field> {
     match s.pages.front() {
         .Some(.Order) => if can_write_remark(s) { [Field.Remark] } else { [] }
-        .Some(.Results) => [Field.Results]
+        // The bar is out of reach behind the dialog.
+        .Some(.Results) => if s.results.filter.shown { [Field.LeastPrice, Field.MostPrice] } else { [Field.Results] }
         .Some(_) | .None => []
     }
 }
@@ -71,13 +87,15 @@ pub fn Field.id(field: Field) -> ui.Id {
     match field {
         .Remark => remark_field_in(page_root(.Order))
         .Results => search_field_in(results_bars_in(page_root(.Results)))
+        .LeastPrice => least_price_field_in(ui.key("window"))
+        .MostPrice => most_price_field_in(ui.key("window"))
     }
 }
 
 /// The button that the special key of the keyboard stands for.
 pub fn Field.submit_button(field: Field) -> Option<ui.Id> {
     match field {
-        .Remark => .None
+        .Remark | .LeastPrice | .MostPrice => .None
         .Results => .Some(search_button_in(results_bars_in(page_root(.Results))))
     }
 }
@@ -87,6 +105,7 @@ priv fn Field.fitting(field: Field, text: str) -> str {
     match field {
         .Remark => fitting_text(text, MOST_REMARK_BYTES)
         .Results => fitting_line(text, MOST_KEYWORD_BYTES)
+        .LeastPrice | .MostPrice => fitting_digits(text, PRICE_DIGITS)
     }
 }
 
@@ -95,6 +114,8 @@ pub fn Shop.writing(s: Shop, field: Field) -> Option<Writing> {
     match field {
         .Remark => if s.order is .Some(order) { .Some(order.remark.clone()) } else { .None }
         .Results => .Some(s.results.writing.clone())
+        .LeastPrice => .Some(s.results.filter.least.clone())
+        .MostPrice => .Some(s.results.filter.most.clone())
     }
 }
 
@@ -108,6 +129,8 @@ priv fn change_writing(mut s: Shop, field: Field, change: |mut Writing| -> ()) {
             s.order = .Some(move order)
         }
         .Results => change(mut s.results.writing)
+        .LeastPrice => change(mut s.results.filter.least)
+        .MostPrice => change(mut s.results.filter.most)
     }
 }
 
@@ -133,5 +156,6 @@ pub fn Shop.field_scroll(s: Shop, field: Field) -> Option<(ui.Id, f32)> {
         .Remark => .Some((s.page_scroll()?, PAST_THE_END))
         // It is at the top of its page.
         .Results => .None
+        .LeastPrice | .MostPrice => .Some((filter_scroll_in(ui.key("window")), price_fields_offset(product_screen(s, s.feed.width, 1.0))))
     }
 }

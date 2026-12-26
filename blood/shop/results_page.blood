@@ -36,6 +36,7 @@ pub struct Results {
     pub found: Feed
     /// The field at the top. What it says is not looked for until the reader says so.
     pub writing: Writing
+    pub filter: Filter
     /// The card to go back to once the products have arrived.
     priv restored: Option<FeedAnchor>
 }
@@ -50,10 +51,11 @@ pub enum ResultsMsg {
     /// Looks for what the search field says.
     Search
     Retry
+    Filter { msg: FilterMsg }
 }
 
 pub fn Results.new(move query: ResultQuery) -> Results {
-    Results { writing: Writing.starting(query.wanted.keyword.clone()), query: move query, found: Feed.shaped(.Tiles), restored: .None }
+    Results { writing: Writing.starting(query.wanted.keyword.clone()), query: move query, found: Feed.shaped(.Tiles), filter: Filter {}, restored: .None }
 }
 
 /// Whether there are products to scroll through.
@@ -93,6 +95,7 @@ priv fn look_for(mut s: Shop, move query: ResultQuery) {
 
 priv fn on_results(mut s: Shop, msg: ResultsMsg, mut cmds: ui.Cmds<Msg>) {
     match msg {
+        .Filter { msg } => on_filter(mut s, msg)
         .Open { index } => if index < s.results.found.cards.len() { s.open_product(s.results.found.cards.view_of()[index].product.id) }
         .Sort { key } => {
             let sorting = s.results.query.sorting.after_tap(key)
@@ -159,8 +162,18 @@ priv fn take_result_page(mut s: Shop, query: ResultQuery, page: u64, move outcom
     if !s.shows(.Results) || query != s.results.query { return false }
     let was_waiting = s.results.found.is_waiting()
     let is_taken = if move outcome is .Feed { products, is_last } { s.results.found.take(page, .Some(products), is_last, s.glyphs) } else { s.results.found.take(page, .None, false, s.glyphs) }
-    if is_taken && was_waiting { fit_results(mut s) }
+    // Nobody scrolls the products while the dialog lies over them, and more of them can be in view now.
+    if is_taken && was_waiting { fit_results(mut s) } else if is_taken { let _ = show_results(mut s, s.pages.offset_of(.Results)) }
     is_taken
+}
+
+priv fn results_photos(s: Shop, limit: u64) -> Vec<Photo> {
+    let found = s.results.found.wanted_photos(limit)
+    if !s.results.filter.shown { return found }
+    // The products can still be seen around the dialog.
+    let photos = chip_photos(s.types.groups, s.results.filter.place.offset, product_screen(s, s.feed.width, 1.0), s.glyphs, limit)
+    for photo in found { photos.push(photo) }
+    first_photos(photos, limit)
 }
 
 /// The page without its products, which the server still has.
@@ -170,10 +183,11 @@ priv struct SavedResults {
     keyword: str
     as_rows: bool
     anchor: Option<FeedAnchor>
+    filter: Option<SavedFilter> = .None
 }
 
 priv fn saved_results(s: Shop) -> SavedResults {
-    SavedResults { query: s.results.query.clone(), keyword: s.results.writing.text.clone(), as_rows: s.results.found.shape == .Rows, anchor: results_anchor(s) }
+    SavedResults { query: s.results.query.clone(), keyword: s.results.writing.text.clone(), as_rows: s.results.found.shape == .Rows, anchor: results_anchor(s), filter: saved_filter(s.results.filter) }
 }
 
 /// Opens the page in [saved] again. Changes nothing and returns false when it makes no sense.
@@ -182,6 +196,8 @@ priv fn restore_results(mut s: Shop, saved: SavedResults) -> bool {
     if fitting_query(query.wanted) != query.wanted || saved.keyword != fitting_line(saved.keyword, MOST_KEYWORD_BYTES) { return false }
     if (query.least_price ?? 0u64) > HIGHEST_PRICE || (query.most_price ?? 0u64) > HIGHEST_PRICE { return false }
     if saved.anchor is .Some(a) { if !a.is_sound() { return false } }
+    let restored = if saved.filter is .Some(open) { restored_filter(open) } else { Option<Filter>.Some(Filter {}) }
+    let .Some(filter) = move restored else { return false }
     s.results = Results.new(query.clone())
     s.results.writing = Writing.starting(saved.keyword.clone())
     s.results.found = Feed.shaped(if saved.as_rows { .Rows } else { .Tiles })
@@ -189,5 +205,7 @@ priv fn restore_results(mut s: Shop, saved: SavedResults) -> bool {
     if saved.anchor is .Some(anchor) { s.results.found.await_card(anchor.index) }
     s.pages.open(.Results)
     fit_results(mut s)
+    s.results.filter = move filter
+    if s.results.filter.shown { ask_for_types(mut s) }
     true
 }
