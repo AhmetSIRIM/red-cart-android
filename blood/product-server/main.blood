@@ -7,6 +7,9 @@ priv const PHOTO_FOLDER: str = "../app/src/main/assets/dummy-data/product-photos
 
 priv fn answer<T: std.Json>(move data: T) -> http.Response { http.Response.json(200u16, shop_api.Answer<T> { data }) }
 
+/// The answer about a product that the catalog does not have.
+priv fn not_sold() -> http.Response { http.Response.json(404u16, shop_api.Refusal { code: shop_api.NOT_SOLD, message: "not sold" }) }
+
 /// The product at [index].
 priv fn goods_at(catalog: dummy_data.Catalog, index: u64) -> shop_api.Goods { shop_api.Goods.of(catalog.products[index], ADDRESS) }
 
@@ -74,18 +77,18 @@ layer ProductServer: http.App needs { std.sys.Fs } {
             }
             2 => if asked_product(req, "goodsId", catalog) is .Some(index) {
                 answer(shop_api.Detail { goodsInfo: goods_at(catalog, index), coupon: coupons_at(catalog, index), comment: comments_between(catalog, index, 0u64, shop.FIRST_COMMENTS) })
-            } else { http.Response.status(404u16) }
+            } else { not_sold() }
             3 => if asked_product(req, "id", catalog) is .Some(index) {
                 answer(goods_at(catalog, index))
-            } else { http.Response.status(404u16) }
+            } else { not_sold() }
             4 => {
                 let asked = try { req.json<shop_api.SpecRequest>()? } catch { http.Answered { answer: refusal } => return refusal }
-                if asked.goodsId < 1u64 || asked.goodsId > catalog.products.len() { return http.Response.status(404u16) }
+                if asked.goodsId < 1u64 || asked.goodsId > catalog.products.len() { return not_sold() }
                 answer(goods_at(catalog, asked.goodsId - 1u64).specs.clone())
             }
             6 => {
                 let asked = try { req.json<shop_api.CommentRequest>()? } catch { http.Answered { answer: refusal } => return refusal }
-                let .Some(index) = place_of(asked.goodsId, catalog) else { return http.Response.status(404u16) }
+                let .Some(index) = place_of(asked.goodsId, catalog) else { return not_sold() }
                 let start = std.num.max(asked.page, 1u64) * asked.size - asked.size
                 let pagination = shop_api.Pagination { total: catalog.comments_on(index).len(), size: asked.size, page: asked.page }
                 answer(shop_api.CommentPage { list: comments_between(catalog, index, start, start + asked.size), pagination })

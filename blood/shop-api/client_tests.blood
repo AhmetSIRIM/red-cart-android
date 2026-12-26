@@ -59,8 +59,14 @@ test "a page asks for what CoolMall asks for" {
     }
 }
 
-test "what the server does not have is gone, and every other failure says why" {
-    assert outcome_of(.CartProduct { id: 1u64 }, 404u16, "") is .Gone
+test "a product is gone only when the server itself says so" {
+    let refusal = std.json.encode(Refusal { code: NOT_SOLD, message: "not sold" })
+    assert outcome_of(.CartProduct { id: 1u64 }, 404u16, refusal) is .Gone
+    for other in ["", "<html>", r#"{"code": 1, "message": "no"}"#] { assert outcome_of(.CartProduct { id: 1u64 }, 404u16, other) is .Failed { .. } }
+    assert outcome_of(.CartProduct { id: 1u64 }, 500u16, refusal) is .Failed { .. }
+}
+
+test "every other failure says why" {
     assert outcome_of(.Home, 500u16, "") is .Failed { reason } && reason.contains("500")
     assert outcome_of(.Home, 200u16, "<html>") is .Failed { .. }
     assert outcome_of(.Home, 200u16, r#"{"code": 1001, "message": "no", "data": {"banner": [], "goods": []}}"#) is .Failed { reason: code } && code.contains("1001")

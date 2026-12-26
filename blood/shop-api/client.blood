@@ -118,6 +118,14 @@ priv fn read(request: shop.Request, response: http.ClientResponse) -> shop.Outco
     }
 }
 
+/// Whether the server itself says that it does not sell the product. A wrong address or something in between can
+/// answer 404 as well, and must not empty a cart.
+priv fn says_not_sold(status: u16, body: [u8]) -> bool {
+    if status != 404u16 { return false }
+    let refusal = try { std.json.decode_bytes<Refusal>(body)? } catch { std.json.Bad { .. } => return false }
+    refusal.code == NOT_SOLD
+}
+
 /// Asks the server at [address], and waits for its answer. Every failure is an answer too.
 pub fn fetch(address: str, request: shop.Request) -> shop.Answer needs { http.Client } {
     let question = question_of(request)
@@ -128,8 +136,9 @@ pub fn fetch(address: str, request: shop.Request) -> shop.Answer needs { http.Cl
     let outcome: shop.Outcome = try {
         read(request, http.Client.execute(asked)?.filter_status_ok()?)?
     } catch {
-        http.ClientError.Response { status: 404u16, .. } => .Gone
-        http.ClientError.Response { status, kind, .. } => .Failed { reason: "$status, ${std.text.show(kind)}" }
+        http.ClientError.Response { status, body, kind, .. } => {
+            if says_not_sold(status, body.view_of()) { .Gone } else { .Failed { reason: "$status, ${std.text.show(kind)}" } }
+        }
         http.ClientError.Request { kind, .. } => .Failed { reason: std.text.show(kind) }
         Unusable { what } => .Failed { reason: "the answer makes no sense: $what" }
     }

@@ -91,6 +91,13 @@ pub struct CommentRequest { pub goodsId: str, pub page: u64 = 1u64, pub size: u6
 @derive(std.Json)
 pub struct Answer<T> { pub code: u64 = SUCCESS, pub message: str = "success", pub data: T }
 
+/// Our own code for a product that the server does not sell. CoolMall has none.
+pub const NOT_SOLD: u64 = 1404u64
+
+/// An answer without data.
+@derive(std.Json)
+pub struct Refusal { pub code: u64, pub message: str }
+
 /// The name of the file with the photo of this [number].
 pub fn photo_file(number: u64) -> str { if number < 10u64 { "0${number}.jpg" } else { "${number}.jpg" } }
 

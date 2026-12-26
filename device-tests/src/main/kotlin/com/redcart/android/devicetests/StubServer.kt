@@ -12,7 +12,7 @@ import kotlin.concurrent.thread
 /**
  * Stands in for the product server, on the device itself, and gives the [RecordedAnswers].
  *
- * A stub: it repeats what was recorded, and says 404 to everything else. [behave] can make it a bad server.
+ * A stub: it repeats what was recorded, and says that it does not sell anything else. [behave] can make it a bad server.
  */
 class StubServer : AutoCloseable {
     enum class Behavior {
@@ -67,7 +67,7 @@ class StubServer : AutoCloseable {
         val answer = RecordedAnswers.answerTo(request)
         val (status, body) = when {
             behaviorTo(request) == Behavior.FAILS -> "500 Internal Server Error" to ""
-            answer == null -> "404 Not Found" to ""
+            answer == null -> "404 Not Found" to NOT_SOLD
             else -> "200 OK" to answer
         }
         visitor.getOutputStream().run {
@@ -100,6 +100,9 @@ class StubServer : AutoCloseable {
 
     private companion object {
         const val PORT = 8002
+
+        /** As the product server says it. */
+        const val NOT_SOLD = """{"code":1404,"message":"not sold"}"""
         const val POLL = 20L
         const val DRIP = 100L
     }

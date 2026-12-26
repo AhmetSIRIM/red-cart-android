@@ -13,6 +13,9 @@ test "what the catalog does not have is not found" {
         for path in ["/app/page/goodsDetail?goodsId=0", "/app/page/goodsDetail?goodsId=3001", "/app/goods/info/info?id=x", "/app/goods/info/info", "/photo/999.jpg", "/photo/main.blood"] {
             assert http.call(.Get, path).status == 404u16
         }
+        let refusal = std.text.from_utf8(http.call(.Get, "/app/goods/info/info?id=3001").body.as_bytes().to_vec())?
+        // The stub server of the device tests repeats these words.
+        assert refusal == r#"{"code":1404,"message":"not sold"}"#
         assert http.call(.Post, "/app/goods/spec/list", "", r#"{"goodsId": 0}"#).status == 404u16
     }
 }
