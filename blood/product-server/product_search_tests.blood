@@ -1,0 +1,56 @@
+namespace product_server
+
+priv fn all_products() -> shop_api.PageRequest { shop_api.PageRequest {} }
+
+priv fn found(asked: shop_api.PageRequest) -> Vec<shop.Product> {
+    let catalog = dummy_data.catalog()
+    let .Some(places) = found_products(catalog, asked) else { assert false; return [] }
+    [catalog.products[i].clone() for i in places]
+}
+
+test "without a wish every product is found, in the order of the catalog" {
+    let ids: Vec<u64> = [product.id for product in found(all_products())]
+    assert ids == [i for i: u64 in 1..=dummy_data.catalog().products.len()]
+}
+
+test "only products of the wanted types, with the keyword and in the price range are found" {
+    let catalog = dummy_data.catalog()
+    let lamps_and_clocks = found_products(catalog, shop_api.PageRequest { typeId: .Some([21u64, 43u64]), ..all_products() }) ?? []
+    let expected: Vec<u64> = [i for i: u64 in 0..catalog.products.len() if dummy_data.type_of(i) == 21u64 || dummy_data.type_of(i) == 43u64]
+    assert lamps_and_clocks == expected && !expected.is_empty()
+    let lamps = found(shop_api.PageRequest { keyWord: .Some("lAMP"), minPrice: .Some("1200"), maxPrice: .Some("3640"), ..all_products() })
+    assert !lamps.is_empty()
+    for lamp in lamps { assert lamp.name.contains("Lamp") && lamp.price >= 1200u64 && lamp.price <= 3640u64 }
+    let prices: Vec<u64> = [lamp.price for lamp in lamps]
+    assert prices.contains(3640u64)
+    assert found(shop_api.PageRequest { typeId: .Some([]), ..all_products() }).is_empty()
+    assert found(shop_api.PageRequest { minPrice: .Some("9"), maxPrice: .Some("8"), ..all_products() }).is_empty()
+}
+
+test "products are sorted by sales or price, both ways, and equal ones keep their order" {
+    for (order, sort) in [("sold", "asc"), ("sold", "desc"), ("price", "asc"), ("price", "desc")] {
+        let sorted = found(shop_api.PageRequest { order: .Some(order.clone()), sort: .Some(sort.clone()), ..all_products() })
+        for i in 1u64..sorted.len() {
+            let before = if order == "sold" { sorted[i - 1u64].sold } else { sorted[i - 1u64].price }
+            let after = if order == "sold" { sorted[i].sold } else { sorted[i].price }
+            assert before == after && sorted[i - 1u64].id < sorted[i].id || (sort == "asc" && before < after) || (sort == "desc" && before > after)
+        }
+    }
+}
+
+test "pages of found products follow each other, and a wish that makes no sense is refused" {
+    provide { std.sys.Host, ProductServer } {
+        let types = http.call(.Post, "/app/goods/type/list")
+        assert types.status == 200u16
+        let whole = std.json.decode_bytes<shop_api.Answer<shop_api.GoodsPage>>(http.call(.Post, "/app/goods/info/page", "", r#"{"page":1,"size":20,"typeId":[21],"order":"price","sort":"desc","recommend":false}"#).body.as_bytes())?.data
+        let second = std.json.decode_bytes<shop_api.Answer<shop_api.GoodsPage>>(http.call(.Post, "/app/goods/info/page", "", r#"{"page":2,"size":10,"typeId":[21],"order":"price","sort":"desc"}"#).body.as_bytes())?.data
+        assert [goods.id for goods in second.list] == [goods.id for goods in whole.list[10u64..20u64]]
+        assert whole.pagination.total == 210u64 && whole.list[0].typeId == 21u64
+        for body in [r#"{"minPrice":"x"}"#, r#"{"maxPrice":"-1"}"#, r#"{"maxPrice":"99999999999999999999"}"#, r#"{"order":"name"}"#, r#"{"order":"sold","sort":"up"}"#, r#"{"sort":"up"}"#] {
+            assert http.call(.Post, "/app/goods/info/page", "", body).status == 400u16
+        }
+        let far = r#"{"page":18446744073709551615,"size":18446744073709551615}"#
+        assert http.call(.Post, "/app/goods/info/page", "", far).status == 200u16
+        assert http.call(.Post, "/app/goods/comment/page", "", r#"{"goodsId":"1","page":18446744073709551615,"size":18446744073709551615}"#).status == 200u16
+    }
+}

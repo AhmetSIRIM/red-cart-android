@@ -64,7 +64,7 @@ priv fn product_at(index: u64) -> shop.Product {
     let item = PHOTO_ITEMS[number]
     let round = index / PHOTO_ITEMS.len()
     let price = item.price + round * 10u64
-    let photo = shop.Photo { number, width: PHOTO_WIDTH, height: item.height, color: item.color }
+    let photo = item_photo(number)
     let other_photos = extra_photos(number)
     let photos: Vec<shop.Photo> = [photo]
     for other in other_photos { photos.push(other) }
@@ -88,13 +88,14 @@ pub struct Catalog {
     /// Every comment once, since many products share one.
     pub comments: Vec<shop.Comment>
     pub coupons: Vec<shop.Coupon>
+    pub type_groups: Vec<shop.TypeGroup>
 }
 
 pub fn catalog() -> Catalog {
     Catalog {
         products: [product_at(i) for i in 0..CATALOG_SIZE]
         photo_count: PHOTO_ITEMS.len() + EXTRA_PHOTOS.len()
-        comments: comments(), coupons: coupons()
+        comments: comments(), coupons: coupons(), type_groups: type_groups()
     }
 }
 

@@ -1,0 +1,73 @@
+/// The invented types of products, each in a group with others.
+namespace dummy_data
+
+priv struct TypeEntry {
+    id: u64
+    name: str
+    /// The group it belongs to. A group itself has none.
+    parent: Option<u64> = .None
+}
+
+/// Each group is followed by its types.
+priv const TYPE_ENTRIES: [TypeEntry; 34] = [
+    TypeEntry { id: 1u64, name: "Kitchen and Dining" }
+    TypeEntry { id: 11u64, name: "Jugs and Pitchers", parent: .Some(1u64) }
+    TypeEntry { id: 12u64, name: "Teapots", parent: .Some(1u64) }
+    TypeEntry { id: 13u64, name: "Coffee Makers", parent: .Some(1u64) }
+    TypeEntry { id: 14u64, name: "Tableware", parent: .Some(1u64) }
+    TypeEntry { id: 2u64, name: "Lighting" }
+    TypeEntry { id: 21u64, name: "Lamps", parent: .Some(2u64) }
+    TypeEntry { id: 22u64, name: "Candles", parent: .Some(2u64) }
+    TypeEntry { id: 3u64, name: "Furniture" }
+    TypeEntry { id: 31u64, name: "Chairs", parent: .Some(3u64) }
+    TypeEntry { id: 32u64, name: "Desks and Tables", parent: .Some(3u64) }
+    TypeEntry { id: 33u64, name: "Mirrors", parent: .Some(3u64) }
+    TypeEntry { id: 4u64, name: "Home Decor" }
+    TypeEntry { id: 41u64, name: "Vases", parent: .Some(4u64) }
+    TypeEntry { id: 42u64, name: "Blankets", parent: .Some(4u64) }
+    TypeEntry { id: 43u64, name: "Clocks", parent: .Some(4u64) }
+    TypeEntry { id: 44u64, name: "Baskets", parent: .Some(4u64) }
+    TypeEntry { id: 45u64, name: "Boxes", parent: .Some(4u64) }
+    TypeEntry { id: 5u64, name: "Clothing" }
+    TypeEntry { id: 51u64, name: "Jackets and Coats", parent: .Some(5u64) }
+    TypeEntry { id: 52u64, name: "Dresses, Skirts and Tops", parent: .Some(5u64) }
+    TypeEntry { id: 53u64, name: "Shoes and Hats", parent: .Some(5u64) }
+    TypeEntry { id: 6u64, name: "Bags" }
+    TypeEntry { id: 61u64, name: "Backpacks", parent: .Some(6u64) }
+    TypeEntry { id: 62u64, name: "Handbags", parent: .Some(6u64) }
+    TypeEntry { id: 63u64, name: "Pouches", parent: .Some(6u64) }
+    TypeEntry { id: 7u64, name: "Jewelry" }
+    TypeEntry { id: 71u64, name: "Necklaces", parent: .Some(7u64) }
+    TypeEntry { id: 72u64, name: "Rings", parent: .Some(7u64) }
+    TypeEntry { id: 8u64, name: "Music and Photography" }
+    TypeEntry { id: 81u64, name: "Headphones", parent: .Some(8u64) }
+    TypeEntry { id: 82u64, name: "Cameras", parent: .Some(8u64) }
+    TypeEntry { id: 83u64, name: "Guitars", parent: .Some(8u64) }
+    TypeEntry { id: 84u64, name: "Speakers", parent: .Some(8u64) }
+]
+
+/// The photo of the product at [index] that is made of a photographed item.
+priv fn item_photo(index: u64) -> shop.Photo {
+    let item = PHOTO_ITEMS[index]
+    shop.Photo { number: index, width: PHOTO_WIDTH, height: item.height, color: item.color }
+}
+
+/// The photo of the first item of the type with this [id].
+priv fn type_photo(id: u64) -> Option<shop.Photo> {
+    for i: u64 in 0..PHOTO_ITEMS.len() { if PHOTO_ITEMS[i].type_id == id { return .Some(item_photo(i)) } }
+    .None
+}
+
+/// Every group with the types in it.
+priv fn type_groups() -> Vec<shop.TypeGroup> {
+    let groups: Vec<shop.TypeGroup> = []
+    for entry in TYPE_ENTRIES {
+        if entry.parent is .Some(_) { continue }
+        let types: Vec<shop.ProductType> = [shop.ProductType { id: each.id, name: each.name.clone(), photo: type_photo(each.id) } for each in TYPE_ENTRIES if each.parent == .Some(entry.id)]
+        groups.push(shop.TypeGroup { id: entry.id, name: entry.name.clone(), types })
+    }
+    groups
+}
+
+/// The id of the type that the product at [index] belongs to.
+pub fn type_of(index: u64) -> u64 { PHOTO_ITEMS[index % PHOTO_ITEMS.len()].type_id }
