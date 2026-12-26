@@ -14,7 +14,12 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         ndk { abiFilters += "arm64-v8a" }
+        // "-PserverAddress=http://10.0.0.5:8001" asks another server for the products. Only an address that begins with
+        // "http://" is asked without encryption.
+        buildConfigField("String", "SERVER_ADDRESS", "\"${providers.gradleProperty("serverAddress").getOrElse("http://127.0.0.1:8001")}\"")
     }
+
+    buildFeatures { buildConfig = true }
 
     buildTypes {
         release {
@@ -27,6 +32,8 @@ android {
             initWith(getByName("release"))
             signingConfig = signingConfigs.getByName("debug")
             isProfileable = true
+            // The tests bring their own server. On another port it is never mistaken for the one of `serveProducts`.
+            buildConfigField("String", "SERVER_ADDRESS", "\"http://127.0.0.1:8002\"")
         }
     }
 }
@@ -80,14 +87,21 @@ tasks.register<Exec>("testBlood") {
     group = "verification"
     usesService(bloodCompilerLock)
     workingDir(bloodWorkspace)
-    commandLine(bloodCompiler.get(), "test", "shop/", "dummy-data/", "product-server/")
+    commandLine(bloodCompiler.get(), "test", "shop/", "shop-api/", "dummy-data/", "product-server/")
 }
 
 tasks.register<Exec>("serveProducts") {
-    description = "Gives CoolMall the products of Red Cart until it is stopped."
+    description = "Gives Red Cart and CoolMall their products until it is stopped."
     group = "verification"
     workingDir(bloodWorkspace)
     commandLine(bloodCompiler.get(), "run", "product-server/", "--release")
+}
+
+tasks.register<Exec>("recordAnswers") {
+    description = "Writes down what the product server answers, for the device tests."
+    group = "verification"
+    workingDir(bloodWorkspace)
+    commandLine(bloodCompiler.get(), "run", "product-server/", "--release", "--", "record")
 }
 
 androidComponents {

@@ -74,7 +74,7 @@ priv fn saved_picker(p: SpecPicker) -> SavedPicker {
 priv fn restored_picker(saved: SavedPicker, specs: [Spec]) -> Option<SpecPicker> {
     if saved.chosen is .Some(index) && index >= specs.len() { return .None }
     let picker = SpecPicker { sheet: Sheet { shown: saved.shown }, chosen: saved.chosen, quantity: saved.quantity, as_list: saved.as_list }
-    if saved.quantity == 0u64 || saved.quantity > MOST_QUANTITY || saved.quantity > picker.most(specs) { return .None }
+    if saved.quantity == 0u64 || saved.quantity > MOST_IN_STOCK || saved.quantity > picker.most(specs) { return .None }
     .Some(picker)
 }
 

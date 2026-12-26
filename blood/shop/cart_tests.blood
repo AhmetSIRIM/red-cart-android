@@ -7,96 +7,107 @@ priv const GIFT_BOX: u64 = 2u64
 /// Small and large mugs of product 0, and a large one of product 1.
 priv fn filled_cart() -> Cart {
     let cart = Cart {}
-    let _ = cart.add(0u64, SMALL, 2u64, 3u64)
-    let _ = cart.add(1u64, LARGE, 1u64, 8u64)
-    let _ = cart.add(0u64, LARGE, 1u64, 8u64)
+    let _ = add_stub(mut cart, 0u64, SMALL, 2u64)
+    let _ = add_stub(mut cart, 1u64, LARGE, 1u64)
+    let _ = add_stub(mut cart, 0u64, LARGE, 1u64)
     cart
 }
 
 test "versions of one product stay together, and adding one again raises its quantity up to the stock" {
     let cart = filled_cart()
     assert cart.lines == [
-        CartLine { product: 0u64, spec: SMALL, quantity: 2u64 }
-        CartLine { product: 0u64, spec: LARGE, quantity: 1u64 }
-        CartLine { product: 1u64, spec: LARGE, quantity: 1u64 }
+        stub_line(0u64, SMALL, 2u64)
+        stub_line(0u64, LARGE, 1u64)
+        stub_line(1u64, LARGE, 1u64)
     ]
-    assert cart.add(0u64, SMALL, 5u64, 3u64) == 1u64
-    assert cart.add(0u64, SMALL, 1u64, 3u64) == 0u64
+    assert add_stub(mut cart, 0u64, SMALL, 5u64) == 1u64
+    assert add_stub(mut cart, 0u64, SMALL, 1u64) == 0u64
     assert cart.lines[0].quantity == 3u64
-    assert cart.add(2u64, GIFT_BOX, 1u64, 0u64) == 0u64
+    assert add_stub(mut cart, 2u64, GIFT_BOX, 1u64) == 0u64
     assert cart.lines.len() == 3u64
 }
 
 test "only selected lines count, and selecting all works both ways" {
-    let products = stub_catalog().products
     let cart = filled_cart()
-    assert cart.total(products.view_of()) == 0u64 && cart.selected_count() == 0u64
-    cart.on(.Select { index: 0u64 }, products.view_of())
-    assert cart.total(products.view_of()) == 2380u64 && cart.selected_count() == 1u64
-    cart.on(.SelectAll, products.view_of())
-    assert cart.all_selected() && cart.total(products.view_of()) == 5560u64
-    cart.on(.SelectAll, products.view_of())
+    assert cart.total() == 0u64 && cart.selected_count() == 0u64
+    cart.on(.Select { index: 0u64 })
+    assert cart.total() == 2380u64 && cart.selected_count() == 1u64
+    cart.on(.SelectAll)
+    assert cart.all_selected() && cart.total() == 5560u64
+    cart.on(.SelectAll)
     assert cart.selected_count() == 0u64
     assert !Cart {}.all_selected()
 }
 
 test "a quantity in the cart stays between one and the stock" {
-    let products = stub_catalog().products
     let cart = filled_cart()
-    for _ in 0u64..5u64 { cart.on(.More { index: 0u64 }, products.view_of()) }
+    for _ in 0u64..5u64 { cart.on(.More { index: 0u64 }) }
     assert cart.lines[0].quantity == 3u64
-    for _ in 0u64..5u64 { cart.on(.Fewer { index: 0u64 }, products.view_of()) }
+    for _ in 0u64..5u64 { cart.on(.Fewer { index: 0u64 }) }
     assert cart.lines[0].quantity == 1u64
 }
 
 test "deleted lines stop counting at once and go when they are off the screen" {
-    let products = stub_catalog().products
     let cart = filled_cart()
-    cart.on(.Select { index: 1u64 }, products.view_of())
-    cart.on(.SwitchMode, products.view_of())
+    cart.on(.Select { index: 1u64 })
+    cart.on(.SwitchMode)
     assert cart.deleting && cart.selected_count() == 0u64
-    cart.on(.Select { index: 0u64 }, products.view_of())
-    cart.on(.Delete, products.view_of())
+    cart.on(.Select { index: 0u64 })
+    cart.on(.Delete)
     assert cart.lines.len() == 3u64 && cart.selected_count() == 0u64
-    let .Some(saved) = Cart.restored(cart.saved().view_of(), products.view_of()) else { assert false; return }
+    let .Some(saved) = Cart.restored(cart.saved().view_of()) else { assert false; return }
     assert saved.cart.lines.len() == 2u64
-    cart.on(.Deleted, products.view_of())
+    cart.on(.Deleted)
     assert !cart.deleting
-    assert cart.lines == [CartLine { product: 0u64, spec: LARGE, quantity: 1u64 }, CartLine { product: 1u64, spec: LARGE, quantity: 1u64 }]
+    assert cart.lines == [stub_line(0u64, LARGE, 1u64), stub_line(1u64, LARGE, 1u64)]
 }
 
-test "a saved cart comes back, without what the shop no longer sells" {
-    let products = stub_catalog().products
+test "a saved cart comes back, without what is sold out" {
     let cart = filled_cart()
-    cart.on(.Select { index: 2u64 }, products.view_of())
-    let .Some(same) = Cart.restored(cart.saved().view_of(), products.view_of()) else { assert false; return }
+    cart.on(.Select { index: 2u64 })
+    let .Some(same) = Cart.restored(cart.saved().view_of()) else { assert false; return }
     assert same.cart.lines == cart.lines && same.dropped == 0u64
 
     let changed = Cart { lines: [
-        CartLine { product: 9000u64, spec: SMALL, quantity: 1u64 }
-        CartLine { product: 0u64, spec: 7u64, quantity: 1u64 }
-        CartLine { product: 0u64, spec: GIFT_BOX, quantity: 1u64 }
-        CartLine { product: 0u64, spec: SMALL, quantity: 50u64 }
+        stub_line(0u64, GIFT_BOX, 1u64)
+        stub_line(0u64, SMALL, 50u64)
     ] }
-    let .Some(rest) = Cart.restored(changed.saved().view_of(), products.view_of()) else { assert false; return }
-    assert rest.dropped == 3u64
-    assert rest.cart.lines == [CartLine { product: 0u64, spec: SMALL, quantity: 3u64 }]
+    let .Some(rest) = Cart.restored(changed.saved().view_of()) else { assert false; return }
+    assert rest.dropped == 1u64
+    assert rest.cart.lines == [stub_line(0u64, SMALL, 3u64)]
 }
 
 test "a saved line never comes back on its way out" {
-    let products = stub_catalog().products
-    let lines: Vec<CartLine> = [CartLine { product: 0u64, spec: SMALL, quantity: 1u64, leaving: true }]
-    assert Cart.restored(pack_saved(SAVED_CART, lines).view_of(), products.view_of()) is .Some(saved) && !saved.cart.lines[0].leaving
+    let lines: Vec<CartLine> = [CartLine { leaving: true, ..stub_line(0u64, SMALL, 1u64) }]
+    assert Cart.restored(pack_saved(SAVED_CART, lines).view_of()) is .Some(saved) && !saved.cart.lines[0].leaving
+}
+
+test "a cart the shop could not have made is refused" {
+    let line = stub_line(0u64, SMALL, 1u64)
+    let wrong: Vec<CartLine> = [
+        CartLine { quantity: 0u64, ..line.clone() }
+        CartLine { spec: Spec { price: std.u64.MAX, ..line.spec.clone() }, ..line.clone() }
+        CartLine { spec: Spec { stock: std.u64.MAX, ..line.spec.clone() }, ..line.clone() }
+        CartLine { spec: Spec { photo: Photo { number: MOST_PHOTOS, ..line.spec.photo }, ..line.spec.clone() }, ..line.clone() }
+        CartLine { spec: Spec { photo: Photo { width: 0u64, ..line.spec.photo }, ..line.spec.clone() }, ..line.clone() }
+    ]
+    for each in wrong { assert Cart.restored(Cart { lines: [each.clone()] }.saved().view_of()) is .None }
+}
+
+test "a product that changed since it came into the cart brings the change along" {
+    let cart = filled_cart()
+    let dearer = Product { name: "Mug", ..stub_product(0u64) }
+    let _ = cart.add(dearer, Spec { price: 1290u64, ..dearer.specs[SMALL].clone() }, 1u64)
+    assert cart.lines[0].quantity == 3u64 && cart.lines[0].name == "Mug" && cart.lines[0].spec.price == 1290u64
 }
 
 test "bytes that are not a cart are refused" {
-    let products = stub_catalog().products
     let saved = filled_cart().saved()
     let empty: [u8; 0] = []
     let other_version = saved.clone()
     other_version[SAVED_CART.len()] = SAVED_VERSION + 1u8
-    assert Cart.restored(empty, products.view_of()) is .None
-    assert Cart.restored(other_version.view_of(), products.view_of()) is .None
-    assert Cart.restored(saved.view_of()[0u64..saved.len() - 1u64], products.view_of()) is .None
-    assert Cart.restored(Cart {}.saved().view_of(), products.view_of()) is .Some(_)
+    assert Cart.restored(empty) is .None
+    assert Cart.restored(other_version.view_of()) is .None
+    assert Cart.restored(saved.view_of()[0u64..saved.len() - 1u64]) is .None
+    assert Cart.restored(Cart {}.saved().view_of()) is .Some(_)
 }

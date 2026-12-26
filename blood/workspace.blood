@@ -1,7 +1,7 @@
 Workspace {
-    members: ["shop", "dummy-data", "product-server", "android"]
+    members: ["shop", "shop-api", "dummy-data", "product-server", "android"]
     toolchain: "0.0.23"
-    // What `http` needs. Only the product server uses it, not the app.
+    // What `http` needs, in the product server and in the app.
     grants: [
         Grant { via: ["http", "schedule"], caps: [.Clock] }
         Grant { via: ["http", "tls"], caps: [.Fs] }

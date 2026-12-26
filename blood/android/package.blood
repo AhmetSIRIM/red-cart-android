@@ -1,11 +1,13 @@
 /// Bridges `shop` to Android's BloodView and links the native host into one shared library.
 Package {
     name: "shop.android"
-    // The cart and the coupons are kept in files, and an order has a time.
-    caps: [.Fs, .Clock]
+    // The cart and the coupons are kept in files, an order has a time, and the products come from a server.
+    caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler]
     deps: [
         Dep { name: "shop", allow_ffi: true }
+        Dep { name: "shop_api", allow_ffi: true, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
         Dep { name: "dummy_data", allow_ffi: true }
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
         Dep {
             name: "ui"
             source: .Blood
@@ -25,6 +27,10 @@ Package {
             "blood_android_editor"
             "blood_android_register_view"
             "red_cart_log_warn"
+            "red_cart_server_register"
+            "red_cart_server_ask"
+            "red_cart_server_fetch"
+            "red_cart_server_answer"
             "JNI_OnLoad"
         ]
         common: Link {
@@ -35,6 +41,7 @@ Package {
                 "native/android/host/text_android.c"
                 "native/android/host/text_atlas_android.c"
                 "native/red_cart_log.c"
+                "native/red_cart_server.c"
             ]
             include_dirs: ["native/android"]
             c_flags: ["-std=c23", "-DBLOOD_ANDROID_VIEW"]

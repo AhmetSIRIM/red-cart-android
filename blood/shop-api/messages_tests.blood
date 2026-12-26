@@ -1,0 +1,21 @@
+namespace shop_api
+
+priv fn stub_photo(number: u64) -> shop.Photo { shop.Photo { number, width: 400u64, height: 300u64 + number, color: 0x123456u32 } }
+
+priv fn stub_product() -> shop.Product {
+    shop.Product {
+        id: 7u64, name: "Mug", summary: "Easy to clean", price: 1290u64, sold: 25u64, photo: stub_photo(3u64), other_photos: [stub_photo(12u64)]
+        specs: [
+            shop.Spec { id: 70u64, name: "Small", price: 1190u64, stock: 3u64, photo: stub_photo(3u64) }
+            shop.Spec { id: 71u64, name: "Large", price: 1590u64, stock: 8u64, photo: stub_photo(12u64) }
+        ]
+    }
+}
+
+test "a product tells the size and the color of the photos CoolMall gets as addresses" {
+    let goods = Goods.of(stub_product(), "http://shop")
+    assert goods.pics == ["http://shop/photo/03.jpg", "http://shop/photo/12.jpg"] && goods.mainPic == goods.pics[0]
+    assert [photo.url.clone() for photo in goods.photos] == goods.pics
+    assert goods.photos[1].height == 312u64 && goods.photos[1].color == 0x123456u32
+    assert goods.specs[1].goodsId == 7u64 && goods.specs[1].images == ["http://shop/photo/12.jpg"]
+}

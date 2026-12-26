@@ -24,11 +24,16 @@ test "the comments open over the product, and closing them leads back to it" {
     let app = opened_shop(1u64)
     let cmds = ui.Cmds.new<Msg>()
     app.on(Msg.OpenComments, mut cmds)
+    serve(mut app)
     assert app.comments_scroll() is .Some(_)
     assert app.product_scroll() is .None
     let labels = screen_labels(app)
     assert labels.contains("Product Reviews")
-    assert labels.contains("Buyer 3, 4 of 5 stars, Fine, 2026-01-04 10:00")
+    assert labels.contains("Buyer 2, 3 of 5 stars, Fine, 2026-01-03 10:00")
+    assert !labels.contains("Buyer 3, 4 of 5 stars, Fine, 2026-01-04 10:00")
+    app.near_comments_end()
+    serve(mut app)
+    assert screen_labels(app).contains("Buyer 3, 4 of 5 stars, Fine, 2026-01-04 10:00")
     app.on(Msg.CloseComments, mut cmds)
     assert app.product_scroll() is .Some(_)
     assert app.product_shown
@@ -50,19 +55,22 @@ test "the reader comes back to the same place in the comments" {
     let app = opened_shop(1u64)
     let cmds = ui.Cmds.new<Msg>()
     app.on(Msg.OpenComments, mut cmds)
+    serve(mut app)
     let _ = app.take_comments_start()
     app.comments_scrolled(70.0)
     let state = app.saved_state(0.0)
-    let again = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
+    let again = new_shop()
     assert again.restore(state.view_of())
     assert again.comments_shown
-    let _ = again.show(ui.Size { w: 400.0, h: 800.0 }, 0.0)
+    let _ = again.show(PHONE, 0.0)
+    // Without an answer of the server.
+    assert screen_labels(again).contains("Buyer 2, 3 of 5 stars, Fine, 2026-01-03 10:00")
     assert again.take_comments_start() == .Some(70.0)
 }
 
 test "a saved place in the comments of a product without any is refused" {
     let with = product_of(opened_shop(1u64))?
     let without = product_of(opened_shop(4u64))?
-    assert takes_back(SavedProduct { over: .Comments { offset: 0.0 }, ..move with })
-    assert !takes_back(SavedProduct { over: .Comments { offset: 0.0 }, ..move without })
+    assert takes_back(SavedProduct { over: .Comments { list: CommentList {}, offset: 0.0 }, ..move with })
+    assert !takes_back(SavedProduct { over: .Comments { list: CommentList {}, offset: 0.0 }, ..move without })
 }

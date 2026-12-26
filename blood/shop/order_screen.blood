@@ -32,7 +32,7 @@ priv fn goods_line_height(name: Vec<str>, sizes: TextSizes) -> f32 {
     std.num.max(name.len().to_f32() * sizes.body.height + SMALL_GAP + GAP + sizes.price.height, LINE_PHOTO)
 }
 
-priv fn lay_out_goods(order: Order, products: [Product], s: ProductScreen, glyphs: GlyphWidths) -> Vec<GoodsCard> {
+priv fn lay_out_goods(order: Order, s: ProductScreen, glyphs: GlyphWidths) -> Vec<GoodsCard> {
     let texts = goods_texts_width(std.num.max(s.width - 2.0 * SCREEN_PAD, 1.0))
     let cards: Vec<GoodsCard> = []
     let first: u64 = 0u64
@@ -42,7 +42,7 @@ priv fn lay_out_goods(order: Order, products: [Product], s: ProductScreen, glyph
         let height = title_height(s.sizes) + CART_GAP
         let end = first
         while end < order.lines.len() && order.lines[end].product == product {
-            let name = break_lines(products[product].specs[order.lines[end].spec].name, s.sizes.body.size, 400u16, std.num.max(texts - 2.0 * SMALL_GAP, 1.0), 2u16, glyphs)
+            let name = break_lines(order.lines[end].spec.name, s.sizes.body.size, 400u16, std.num.max(texts - 2.0 * SMALL_GAP, 1.0), 2u16, glyphs)
             height += goods_line_height(name, s.sizes) + CARD_SIDE
             names.push(move name)
             end += 1u64
@@ -88,23 +88,22 @@ priv fn goods_in_view(cards: Vec<GoodsCard>, address_height: f32, offset: f32, h
 }
 
 /// Whether other goods have to be drawn at the scroll position [to] than at [from].
-pub fn brings_other_goods(order: Order, catalog: Catalog, from: f32, to: f32, s: ProductScreen, glyphs: GlyphWidths) -> bool {
+pub fn brings_other_goods(order: Order, address: Address, from: f32, to: f32, s: ProductScreen, glyphs: GlyphWidths) -> bool {
     if order.page == .Pay { return false }
-    let cards = lay_out_goods(order, catalog.products.view_of(), s, glyphs)
-    let address = lay_out_address(catalog.address, s, glyphs).height
-    goods_in_view(cards, address, from, s.height) != goods_in_view(cards, address, to, s.height)
+    let cards = lay_out_goods(order, s, glyphs)
+    let above = lay_out_address(address, s, glyphs).height
+    goods_in_view(cards, above, from, s.height) != goods_in_view(cards, above, to, s.height)
 }
 
 /// The photos of the drawn goods, from top to bottom.
-pub fn order_photos(order: Order, catalog: Catalog, offset: f32, s: ProductScreen, glyphs: GlyphWidths) -> Vec<Photo> {
+pub fn order_photos(order: Order, address: Address, offset: f32, s: ProductScreen, glyphs: GlyphWidths) -> Vec<Photo> {
     let photos: Vec<Photo> = []
     if order.page == .Pay { return photos }
-    let cards = lay_out_goods(order, catalog.products.view_of(), s, glyphs)
-    let (first, end) = goods_in_view(cards, lay_out_address(catalog.address, s, glyphs).height, offset, s.height)
+    let cards = lay_out_goods(order, s, glyphs)
+    let (first, end) = goods_in_view(cards, lay_out_address(address, s, glyphs).height, offset, s.height)
     if first == end { return photos }
     for at in cards[first].first..cards[end - 1u64].end {
-        let line = order.lines[at]
-        photos.push(catalog.products[line.product].specs[line.spec].photo)
+        photos.push(order.lines[at].spec.photo)
     }
     photos
 }
@@ -132,8 +131,9 @@ priv fn draw_address<Msg>(address: Address, layout: AddressLayout, s: ProductScr
     }
 }
 
-priv fn draw_goods_line<Msg>(key: str, line: OrderLine, spec: Spec, name: Vec<str>, card: f32, photos: PhotoStore, s: ProductScreen, mut v: ui.View<Msg>) {
+priv fn draw_goods_line<Msg>(key: str, line: OrderLine, name: Vec<str>, card: f32, photos: PhotoStore, s: ProductScreen, mut v: ui.View<Msg>) {
     let sizes = s.sizes
+    let spec = line.spec
     let height = goods_line_height(name, sizes)
     let chip = v.style(ui.Style { radius: 4.0, bg: .Some(s.palette.inset), pad: ui.Insets.xy(SMALL_GAP, SMALL_GAP / 2.0) })
     let second = text_style(s.palette.secondary, sizes.body.size, ui.FACE_REGULAR, mut v)
@@ -145,32 +145,32 @@ priv fn draw_goods_line<Msg>(key: str, line: OrderLine, spec: Spec, name: Vec<st
             v.col("facts", ui.Box { w: .Fixed(goods_texts_width(card)), gap: GAP }) { mut v =>
                 v.col("chip", ui.Box { w: .Hug, style: chip }) { mut v => draw_lines(name, "name", sizes.body.height, .Hug, second, mut v) }
                 v.row("buy", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
-                    draw_price("${line.price}", sizes.price.size, sizes.body.size, mut v)
+                    draw_price("${spec.price}", sizes.price.size, sizes.body.size, mut v)
                     v.text("count", "x${line.quantity}", count)
                 }
             }
         }
         v.decorative()
-        v.text_box("spoken", "${spec.name}, ¥${line.price}.00, quantity ${line.quantity}", .Fill, .Fill, spoken)
+        v.text_box("spoken", "${spec.name}, ¥${spec.price}.00, quantity ${line.quantity}", .Fill, .Fill, spoken)
     }
 }
 
-priv fn draw_goods_card<Msg>(card: GoodsCard, order: Order, product: Product, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, mut v: ui.View<Msg>) {
+priv fn draw_goods_card<Msg>(card: GoodsCard, order: Order, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, mut v: ui.View<Msg>) {
     let sizes = s.sizes
     let width = std.num.max(s.width - 2.0 * SCREEN_PAD, 1.0)
     let title = title_height(sizes)
     let surface = card_style(s.palette, 0.0, mut v)
     let divider = v.style(ui.Style { bg: .Some(s.palette.outline) })
     let ink = text_style(s.palette.ink, sizes.heading.size, ui.FACE_REGULAR, mut v)
-    let name = break_lines(product.name, sizes.heading.size, 400u16, std.num.max(width - 2.0 * SCREEN_PAD, 1.0), 1u16, glyphs)
+    let name = break_lines(order.lines[card.first].name, sizes.heading.size, 400u16, std.num.max(width - 2.0 * SCREEN_PAD, 1.0), 1u16, glyphs)
     v.col("${order.lines[card.first].product}", ui.Box { h: .Fixed(card.height), style: surface }) { mut v =>
         v.row("title", ui.Box { h: .Fixed(title), align: .Center, pad: ui.Insets.xy(SCREEN_PAD, 0.0) }) { mut v => draw_lines(name, "name", sizes.heading.height, .Fill, ink, mut v) }
         v.rect("divider", ui.Box { h: .Fixed(0.5), style: divider })
         v.rect("space", ui.Box { h: .Fixed(CART_GAP - 0.5) })
         for i in card.first..card.end {
             let line = order.lines[i]
-            draw_goods_line("line-${line.spec}", line, product.specs[line.spec], card.names[i - card.first], width, photos, s, mut v)
-            v.rect("space-${line.spec}", ui.Box { h: .Fixed(CARD_SIDE) })
+            draw_goods_line("line-${line.spec.id}", line, card.names[i - card.first], width, photos, s, mut v)
+            v.rect("space-${line.spec.id}", ui.Box { h: .Fixed(CARD_SIDE) })
         }
     }
 }
@@ -241,13 +241,13 @@ priv fn draw_card_title<Msg>(title: str, s: ProductScreen, mut v: ui.View<Msg>) 
 }
 
 /// What the goods cost, what a coupon takes off, and what is left to pay.
-priv fn draw_price_detail<Msg>(order: Order, coupons: Vec<Coupon>, s: ProductScreen, glyphs: GlyphWidths, send: |OrderMsg| -> Msg, mut v: ui.View<Msg>) {
+priv fn draw_price_detail<Msg>(order: Order, s: ProductScreen, glyphs: GlyphWidths, send: |OrderMsg| -> Msg, mut v: ui.View<Msg>) {
     let ink = s.palette.ink
     let card = v.style(ui.Style { radius: 12.0, clip_children: true, bg: .Some(s.palette.card) })
     let line = v.style(ui.Style { bg: .Some(s.palette.outline) })
     let confirming = order.page == .Confirm
-    let discount = order.discount(coupons)
-    let coupon = match order.coupon { .Some(place) => coupons[place].title.clone(), .None => if confirming { "Select" } else { "None" } }
+    let discount = order.discount()
+    let coupon = match order.coupon { .Some(coupon) => coupon.title.clone(), .None => if confirming { "Select" } else { "None" } }
     let change: Option<Msg> = if confirming { .Some(send(.Coupon { msg: .Open })) } else { .None }
     v.col("price-detail", ui.Box { style: card }) { mut v =>
         draw_card_title("Price Detail", s, mut v)
@@ -260,7 +260,7 @@ priv fn draw_price_detail<Msg>(order: Order, coupons: Vec<Coupon>, s: ProductScr
             draw_order_row("discount", .Some(.Minus), if confirming { "Coupon Discount" } else { "Discount Amount" }, .Money { amount: discount, sign: "-", color: price_color() }, .None, s, glyphs, mut v)
         }
         v.rect("line-4", ui.Box { h: .Fixed(0.5), style: line })
-        draw_order_row("total", .Some(.Money), if confirming { "Total" } else { "Actual Payment" }, .Money { amount: order.total(coupons), sign: "", color: ink }, .None, s, glyphs, mut v)
+        draw_order_row("total", .Some(.Money), if confirming { "Total" } else { "Actual Payment" }, .Money { amount: order.total(), sign: "", color: ink }, .None, s, glyphs, mut v)
     }
 }
 
@@ -399,9 +399,9 @@ pub fn order_scroll_in(screen: ui.Id, page: OrderPage) -> ui.Id { screen.child(p
 pub fn remark_field_in(screen: ui.Id) -> ui.Id { order_scroll_in(screen, .Confirm).child("cards").child("remark").child("field") }
 
 /// Declares the page of [order] that is shown, with only those goods that are near the scroll position [offset].
-pub fn draw_order_screen<Msg>(order: Order, catalog: Catalog, offset: f32, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, send: |OrderMsg| -> Msg, mut v: ui.View<Msg>) {
+pub fn draw_order_screen<Msg>(order: Order, address: Address, offset: f32, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, send: |OrderMsg| -> Msg, mut v: ui.View<Msg>) {
     let page = v.style(ui.Style { bg: .Some(s.palette.page) })
-    let total = order.total(catalog.coupons)
+    let total = order.total()
     let title = match order.page { .Confirm => "Confirm Order", .Pay => "Checkout", .Detail => if order.paid_at is .Some(_) { "Pending Shipment" } else { "Pending Payment" } }
     let status_bar = v.style(ui.Style { bg: .Some(s.palette.card) })
     let is_crowded = order.page == .Confirm && free_height(s) < CROWDED_HEIGHT
@@ -417,19 +417,19 @@ pub fn draw_order_screen<Msg>(order: Order, catalog: Catalog, offset: f32, photo
                 if order.page == .Pay {
                     draw_pay_methods(order.method, total, s, glyphs, send, mut v)
                 } else {
-                    let address = lay_out_address(catalog.address, s, glyphs)
-                    let cards = lay_out_goods(order, catalog.products.view_of(), s, glyphs)
-                    let (first, end) = goods_in_view(cards, address.height, offset, s.height)
-                    draw_address(catalog.address, address, s, mut v)
+                    let place = lay_out_address(address, s, glyphs)
+                    let cards = lay_out_goods(order, s, glyphs)
+                    let (first, end) = goods_in_view(cards, place.height, offset, s.height)
+                    draw_address(address, place, s, mut v)
                     for i: u64 in 0..cards.len() {
                         let product = order.lines[cards[i].first].product
                         if i >= first && i < end {
-                            draw_goods_card(cards[i], order, catalog.products[product], photos, s, glyphs, mut v)
+                            draw_goods_card(cards[i], order, photos, s, glyphs, mut v)
                         } else {
                             v.rect("$product", ui.Box { h: .Fixed(cards[i].height) })
                         }
                     }
-                    draw_price_detail(order, catalog.coupons, s, glyphs, send, mut v)
+                    draw_price_detail(order, s, glyphs, send, mut v)
                     if order.page == .Confirm { draw_remark(order.remark, s, mut v) } else { draw_order_info(order, s, glyphs, mut v) }
                 }
             }

@@ -1,0 +1,121 @@
+/// What stands in for something that has not arrived: laid out as CoolMall's `PageLoading`, `Empty` and `LoadMore`, see
+/// `licenses/CoolMall.txt`.
+namespace shop
+
+priv const SPINNER_SIZE: f32 = 20.0
+priv const SPINNER_WIDTH: f32 = 2.5
+/// In radians a second.
+priv const SPINNER_SPEED: f32 = 5.5
+priv const ERROR_ICON: f32 = 120.0
+priv const LARGE_GAP: f32 = 32.0
+priv const RETRY_WIDTH: f32 = 200.0
+priv const FOOTER_PAD: f32 = 20.0
+
+/// Turns by itself, without a new drawing for every frame.
+priv fn draw_spinner<Msg>(palette: Palette, mut v: ui.View<Msg>) {
+    let ink = palette.ink.with_alpha(0.6)
+    v.canvas("spinner", ui.Size { w: SPINNER_SIZE, h: SPINNER_SIZE }) { mut c, _time =>
+        let middle = ui.canvas.Pt.new(0.5 * SPINNER_SIZE, 0.5 * SPINNER_SIZE)
+        c.arc(middle, 0.5 * (SPINNER_SIZE - SPINNER_WIDTH), 0.0, ui.motion.TAU * 0.75, ui.canvas.StrokeStyle { width: SPINNER_WIDTH, ink, caps: ui.CAP_ROUND, drift: .Spin { rad_per_s: SPINNER_SPEED } })
+    }
+    v.decorative()
+}
+
+/// Fills the space of a page that has nothing to show yet. When it is not on its way either, a button sends [retry].
+pub fn draw_waiting<Msg>(state: PageState, s: ProductScreen, glyphs: GlyphWidths, move retry: Msg, mut v: ui.View<Msg>) {
+    if state == .Failed { draw_failure(s, glyphs, move retry, mut v) } else { draw_loading(s, mut v) }
+}
+
+priv fn draw_loading<Msg>(s: ProductScreen, mut v: ui.View<Msg>) {
+    let text = text_style(s.palette.ink, s.sizes.heading.size, ui.FACE_REGULAR, mut v)
+    let page = v.style(ui.Style { bg: .Some(s.palette.page) })
+    v.col("loading", ui.Box { h: .Fill, gap: SMALL_GAP, align: .Center, justify: .Center, style: page }) { mut v =>
+        draw_spinner(s.palette, mut v)
+        v.text("text", "Loading...", text)
+    }
+}
+
+priv fn draw_failure<Msg>(s: ProductScreen, glyphs: GlyphWidths, move retry: Msg, mut v: ui.View<Msg>) {
+    let sizes = s.sizes
+    let width = std.num.max(s.width - 2.0 * LARGE_GAP, 1.0)
+    let page = v.style(ui.Style { bg: .Some(s.palette.page) })
+    let title = v.style(ui.Style { color: .Some(s.palette.ink), font: ui.Font.aligned(sizes.large_price.size, ui.FACE_REGULAR, .Center) })
+    let hint = v.style(ui.Style { color: .Some(s.palette.ink.with_alpha(0.6)), font: ui.Font.aligned(sizes.heading.size, ui.FACE_REGULAR, .Center) })
+    let hint_text = "Please check your connection"
+    let title_lines = break_lines("Network Error", sizes.large_price.size, 400u16, width, 0u16, glyphs)
+    let hint_lines = break_lines(hint_text, sizes.heading.size, 400u16, width, 0u16, glyphs)
+    let height = std.num.max(BUTTON_HEIGHT, sizes.heading.height + SMALL_GAP)
+    let touch_height = std.num.max(height, TOUCH_SIZE)
+    let button = v.style(ui.Style { corners: .Capsule, border_w: 0.5, border: .Some(accent_color()) })
+    let label = text_style(accent_color(), sizes.heading.size, ui.FACE_MEDIUM, mut v)
+    let touch = touch_style(touch_height / 2.0, accent_color().with_alpha(0.12), mut v)
+    // On a low screen the picture gives way to the texts.
+    let texts = title_lines.len().to_f32() * sizes.large_price.height + hint_lines.len().to_f32() * sizes.heading.height + touch_height + 2.0 * LARGE_GAP + SMALL_GAP
+    let has_room = s.height - s.safe_area.top - s.safe_area.bottom - page_bar_height(s) >= texts + ERROR_ICON
+    v.col("failure", ui.Box { h: .Fill, align: .Center, justify: .Center, style: page }) { mut v =>
+        if has_room {
+            // Opaque, since the lines of the icon cross each other.
+            draw_icon(.Offline, "icon", ERROR_ICON, s.palette.page.over_srgb(s.palette.ink, 0.2), mut v)
+            v.rect("space-1", ui.Box { h: .Fixed(LARGE_GAP) })
+        }
+        v.col("title", ui.Box { w: .Fixed(width) }) { mut v => draw_lines(title_lines, "lines", sizes.large_price.height, .Fill, title, mut v) }
+        v.rect("space-2", ui.Box { h: .Fixed(SMALL_GAP) })
+        v.stack("hint", ui.Box { w: .Fixed(width) }) { mut v =>
+            draw_lines(hint_lines, "lines", sizes.heading.height, .Fill, hint, mut v)
+            v.decorative()
+            v.text_box("spoken", hint_text, .Fill, .Fill, spoken_style(mut v))
+        }
+        v.rect("space-3", ui.Box { h: .Fixed(LARGE_GAP) })
+        v.stack("retry", ui.Box { w: .Hug, h: .Fixed(touch_height) }) { mut v =>
+            v.row("picture", ui.Box { w: .Hug, h: .Fixed(touch_height), align: .Center }) { mut v =>
+                v.row("face", ui.Box { w: .Fixed(std.num.min(RETRY_WIDTH, width)), h: .Fixed(height), align: .Center, justify: .Center, style: button }) { mut v => v.text("text", "Retry", label) }
+            }
+            v.decorative()
+            v.button_box("button", "Retry", .Fill, .Fill, touch, move retry)
+        }
+    }
+}
+
+priv fn footer_height(sizes: TextSizes) -> f32 { std.num.max(2.0 * FOOTER_PAD + sizes.heading.height, TOUCH_SIZE) }
+
+/// The end of a list, [width] wide: more is on its way, or did not come and a tap sends [retry], or there is no more.
+priv fn draw_footer<Msg>(state: PageState, width: f32, sizes: TextSizes, palette: Palette, glyphs: GlyphWidths, move retry: Msg, mut v: ui.View<Msg>) {
+    let faint = palette.divider
+    let line = v.style(ui.Style { bg: .Some(faint) })
+    let height = footer_height(sizes)
+    match state {
+        .Idle => v.rect("footer", ui.Box { h: .Fixed(height) })
+        .Loading => {
+            let text = text_style(palette.ink.with_alpha(0.6), sizes.heading.size, ui.FACE_REGULAR, mut v)
+            v.row("footer", ui.Box { h: .Fixed(height), gap: SMALL_GAP, align: .Center, justify: .Center }) { mut v =>
+                draw_spinner(palette, mut v)
+                v.text("text", "Loading...", text)
+            }
+        }
+        .Failed => {
+            let word = "Load Failed, Click to Retry"
+            // Large text gets smaller rather than leaving the line.
+            let room = std.num.max(width - 2.0 * SCREEN_PAD, 1.0)
+            let size = sizes.heading.size * std.num.min(room / (line_width(word, sizes.heading.size, 400u16, glyphs) + 2.0 * SMALL_GAP), 1.0)
+            let text = text_style(price_color(), size, ui.FACE_REGULAR, mut v)
+            let touch = touch_style(8.0, palette.ink.with_alpha(0.08), mut v)
+            v.stack("footer", ui.Box { h: .Fixed(height) }) { mut v =>
+                v.row("face", ui.Box { h: .Fixed(height), gap: SMALL_GAP, align: .Center, pad: ui.Insets.xy(SCREEN_PAD, 0.0) }) { mut v =>
+                    v.rect("left", ui.Box { h: .Fixed(0.5), style: line })
+                    v.text("text", word, text)
+                    v.rect("right", ui.Box { h: .Fixed(0.5), style: line })
+                }
+                v.decorative()
+                v.button_box("button", word, .Fill, .Fill, touch, move retry)
+            }
+        }
+        .Complete => {
+            let dot = v.style(ui.Style { radius: 2.0, bg: .Some(faint) })
+            v.row("footer", ui.Box { h: .Fixed(height), gap: 8.0, align: .Center, pad: ui.Insets.xy(32.0, 0.0) }) { mut v =>
+                v.rect("left", ui.Box { h: .Fixed(0.5), style: line })
+                v.rect("dot", ui.Box { w: .Fixed(4.0), h: .Fixed(4.0), style: dot })
+                v.rect("right", ui.Box { h: .Fixed(0.5), style: line })
+            }
+        }
+    }
+}

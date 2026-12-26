@@ -1,0 +1,225 @@
+/// What the reader sees while the server is slow or cannot be reached.
+namespace shop
+
+/// Answers what [app] has asked so far with failures.
+priv fn fail_requests(mut app: Shop) { for request in app.take_requests() { let _ = app.take_answer(failed(request)) } }
+
+priv fn has_failed(app: Shop) -> bool {
+    let labels = screen_labels(app)
+    labels.contains("Network Error") && labels.contains("Please check your connection") && labels.contains("Retry")
+}
+
+test "the feed says that it is loading, then that it failed, and a retry brings the products" {
+    let app = new_shop()
+    let _ = app.show(PHONE, 0.0)
+    assert screen_labels(app).contains("Loading...")
+    fail_requests(mut app)
+    assert has_failed(app) && app.take_requests().is_empty()
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.RetryFeed, mut cmds)
+    assert screen_labels(app).contains("Loading...") || app.feed.pages.state == .Idle
+    serve(mut app)
+    let _ = app.show(PHONE, 0.0)
+    assert screen_labels(app).contains("All Products") && !has_failed(app)
+}
+
+test "the end of the feed offers a retry when a later page does not come" {
+    let app = started_shop(PHONE)
+    let end = app.feed.content_height() - PHONE.h
+    let _ = app.show(PHONE, end)
+    fail_requests(mut app)
+    assert app.feed.pages.state == .Failed && screen_labels(app).contains("Load Failed, Click to Retry")
+    let before = app.feed.cards.len()
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.RetryFeed, mut cmds)
+    serve(mut app)
+    assert app.feed.cards.len() == before + PAGE_SIZE
+}
+
+test "a product says that it is loading, then that it failed, and a retry brings it" {
+    let app = started_shop(PHONE)
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.Open { index: 3u64 }, mut cmds)
+    assert screen_labels(app).contains("Loading...") && app.product_scroll() is .None
+    fail_requests(mut app)
+    assert has_failed(app)
+    app.on(Msg.RetryProduct, mut cmds)
+    assert !has_failed(app)
+    serve(mut app)
+    assert screen_labels(app).contains("Mug 3") && app.product_scroll() is .Some(_)
+}
+
+test "a product the server no longer has fails like any other" {
+    let app = started_shop(PHONE)
+    app.open_product(5u64)
+    let _ = app.take_requests()
+    assert app.take_answer(Answer { request: .ProductPage { id: 5u64 }, outcome: .Gone })
+    assert has_failed(app)
+}
+
+test "an answer for a product the reader has left changes nothing" {
+    let app = started_shop(PHONE)
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.Open { index: 3u64 }, mut cmds)
+    let _ = app.take_requests()
+    app.on(Msg.Close, mut cmds)
+    assert !app.take_answer(stub_answer(.ProductPage { id: 4u64 }))
+    app.on(Msg.Open { index: 5u64 }, mut cmds)
+    assert !app.take_answer(stub_answer(.ProductPage { id: 4u64 }))
+    assert !app.take_answer(failed(.ProductPage { id: 4u64 }))
+    assert app.arrival == .Loading { id: 6u64 } && app.product is .None
+    serve(mut app)
+    assert !app.take_answer(failed(.ProductPage { id: 6u64 }))
+    assert app.product is .Some(open) && open.product.id == 6u64
+}
+
+test "an answer that comes twice counts once" {
+    let app = started_shop(PHONE)
+    let before = app.feed.cards.len()
+    assert !app.take_answer(stub_answer(.Home)) && !app.take_answer(failed(.Home))
+    assert app.feed.cards.len() == before
+}
+
+test "the comments say that they are loading, then that they failed, and a retry brings them" {
+    let app = opened_shop(1u64)
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.OpenComments, mut cmds)
+    let labels = screen_labels(app)
+    assert labels.contains("Product Reviews") && labels.contains("Loading...") && app.comments_scroll() is .None
+    fail_requests(mut app)
+    assert has_failed(app)
+    app.on(Msg.RetryComments, mut cmds)
+    serve(mut app)
+    assert !has_failed(app) && app.comment_list.comments.len() == 3u64
+    app.near_comments_end()
+    app.near_comments_end()
+    fail_requests(mut app)
+    assert screen_labels(app).contains("Load Failed, Click to Retry") && app.comment_list.comments.len() == 3u64
+    app.on(Msg.RetryComments, mut cmds)
+    serve(mut app)
+    assert app.comment_list.comments.len() == 4u64 && app.comment_list.pages.state == .Complete
+}
+
+test "comments on a product the reader has left change nothing" {
+    let app = opened_shop(1u64)
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.OpenComments, mut cmds)
+    let late = stub_answer(app.take_requests()[0])
+    app.on(Msg.CloseComments, mut cmds)
+    assert !app.take_answer(Answer { request: late.request, outcome: .Failed { reason: "" } })
+    app.on(Msg.Close, mut cmds)
+    app.open_product(3u64)
+    serve(mut app)
+    app.on(Msg.OpenComments, mut cmds)
+    assert !app.take_answer(late)
+    assert app.comment_list.comments.is_empty()
+}
+
+test "a product that has not arrived is asked for again after Android recreates the activity" {
+    let app = started_shop(PHONE)
+    app.open_product(5u64)
+    for _i: u64 in 0..2 {
+        let again = new_shop()
+        assert again.restore(app.saved_state(0.0).view_of())
+        assert again.product_shown && again.take_requests().contains(.ProductPage { id: 5u64 })
+        fail_requests(mut app)
+    }
+}
+
+test "comments that were on their way are asked for again after Android recreates the activity" {
+    let app = opened_shop(1u64)
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.OpenComments, mut cmds)
+    let again = new_shop()
+    assert again.restore(app.saved_state(0.0).view_of())
+    assert again.comments_shown && again.take_requests().contains(.CommentPage { product: 2u64, page: 1u64 })
+}
+
+test "too many comments are not saved, and then load again from the first" {
+    let app = opened_shop(1u64)
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.OpenComments, mut cmds)
+    let long = Comment { text: "Fine. ".repeat(20000u64), ..stub_comment(0u64) }
+    let _ = app.take_requests()
+    assert app.take_answer(Answer { request: .CommentPage { product: 2u64, page: 1u64 }, outcome: .CommentPage { comments: [long], is_last: true } })
+    app.comments_scrolled(500.0)
+    let state = app.saved_state(0.0)
+    assert state.len() < 10000u64
+    let again = new_shop()
+    assert again.restore(state.view_of())
+    assert again.comment_list.comments.is_empty() && again.take_requests().contains(.CommentPage { product: 2u64, page: 1u64 })
+}
+
+test "a product with too much text is not saved, and loads again" {
+    let app = started_shop(PHONE)
+    app.open_product(1u64)
+    let long = Comment { text: "Fine. ".repeat(100000u64), ..stub_comment(0u64) }
+    assert app.take_answer(Answer { request: .ProductPage { id: 1u64 }, outcome: .ProductPage { product: stub_product(0u64), coupons: [], first_comments: [long] } })
+    let state = app.saved_state(0.0)
+    assert state.len() < 10000u64
+    let again = new_shop()
+    assert again.restore(state.view_of())
+    assert again.product_shown && again.take_requests().contains(.ProductPage { id: 1u64 })
+}
+
+test "the retry page fits a low screen and the largest text" {
+    let app = new_shop()
+    let low = ui.Size { w: 640.0, h: 300.0 }
+    app.text_sizes = TextSizes { heading: LineSize { size: 28.0, height: 44.0 }, large_price: LineSize { size: 44.0, height: 62.0 }, ..TextSizes {} }
+    let _ = app.show(low, 0.0)
+    fail_requests(mut app)
+    assert has_failed(app)
+}
+
+/// Opens the cart of [app].
+priv fn open_cart_of(mut app: Shop) {
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.Cart { msg: .Open }, mut cmds)
+}
+
+test "an open cart learns new prices and leaves out what is gone" {
+    let app = opened_shop(1u64)
+    let _ = add_stub(mut app.cart, 1u64, 1u64, 5u64)
+    let _ = add_stub(mut app.cart, 1u64, 0u64, 2u64)
+    let _ = add_stub(mut app.cart, 2u64, 1u64, 1u64)
+    let _ = add_stub(mut app.cart, 3u64, 1u64, 1u64)
+    open_cart_of(mut app)
+    assert app.take_requests() == [Request.CartProduct { id: 2u64 }]
+    let now = Product { name: "New Mug", specs: [stub_spec(21u64, "Large", 900u64, 4u64), stub_spec(20u64, "Small", 1u64, 0u64)], ..stub_product(1u64) }
+    assert app.take_answer(Answer { request: .CartProduct { id: 2u64 }, outcome: .CartProduct { product: now } })
+    assert app.take_requests() == [Request.CartProduct { id: 3u64 }]
+    assert app.take_answer(Answer { request: .CartProduct { id: 3u64 }, outcome: .Gone })
+    assert app.take_requests() == [Request.CartProduct { id: 4u64 }]
+    assert !app.take_answer(stub_answer(.CartProduct { id: 4u64 }))
+    assert app.take_requests().is_empty() && app.cart.lines.len() == 2u64
+    let line = app.cart.lines[0]
+    assert line.name == "New Mug" && line.spec.price == 900u64 && line.quantity == 4u64
+}
+
+test "without a server the cart stays as it is, and the next opening asks again" {
+    let app = opened_shop(1u64)
+    let _ = add_stub(mut app.cart, 1u64, 1u64, 5u64)
+    let _ = add_stub(mut app.cart, 2u64, 1u64, 1u64)
+    let before = app.cart.saved()
+    open_cart_of(mut app)
+    fail_requests(mut app)
+    assert app.cart.saved() == before && app.take_requests().is_empty()
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.Cart { msg: .Close }, mut cmds)
+    assert !app.take_answer(Answer { request: .CartProduct { id: 2u64 }, outcome: .Gone })
+    open_cart_of(mut app)
+    app.on(Msg.Cart { msg: .Close }, mut cmds)
+    assert !app.take_answer(Answer { request: .CartProduct { id: 2u64 }, outcome: .Gone })
+    assert app.cart.saved() == before
+}
+
+test "a cart that is open when Android recreates the activity is checked once its file is read" {
+    let app = opened_shop(1u64)
+    let _ = add_stub(mut app.cart, 1u64, 1u64, 5u64)
+    open_cart_of(mut app)
+    let again = new_shop()
+    assert again.restore(app.saved_state(0.0).view_of())
+    assert !again.take_requests().contains(.CartProduct { id: 2u64 })
+    assert again.restore_cart(app.cart.saved().view_of()) is .Some(_)
+    assert again.take_requests().contains(.CartProduct { id: 2u64 })
+}

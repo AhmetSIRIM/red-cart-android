@@ -4,10 +4,10 @@ test "every photo opens at the size the catalog says" {
     provide { std.sys.Host } {
         try {
             let count = catalog().photo_count
-            let store = shop.PhotoStore.new(count)
+            let store = shop.PhotoStore.new()
             let opened: u64 = 0u64
             for item: u64 in 0..PHOTO_ITEMS.len() {
-                for photo in product_at(item, 1u64, 1u64).photos() {
+                for photo in product_at(item).photos() {
                     let name = if photo.number < 10u64 { "0${photo.number}" } else { "${photo.number}" }
                     let file = std.sys.Fs.read("../app/src/main/assets/dummy-data/product-photos/${name}.jpg")?
                     assert store.add_file(photo.number, file.view_of())

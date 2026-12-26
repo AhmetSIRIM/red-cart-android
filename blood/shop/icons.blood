@@ -2,7 +2,7 @@
 namespace shop
 
 @derive(Copy)
-pub enum Icon { Back, Forward, Share, Box, Cart, Headset, Plus, Minus, List, Tiles, Circle, CheckedCircle, Up, Down, Coupon, Shop, Money }
+pub enum Icon { Back, Forward, Share, Box, Cart, Headset, Plus, Minus, List, Tiles, Circle, CheckedCircle, Up, Down, Coupon, Shop, Money, Offline }
 
 /// Straight lines on a 24 by 24 grid, as x and y of both ends.
 priv fn icon_lines(icon: Icon) -> Vec<[f32; 4]> {
@@ -43,6 +43,7 @@ priv fn icon_lines(icon: Icon) -> Vec<[f32; 4]> {
         ]
         .Money => [[8.5, 8.0, 12.0, 11.5], [12.0, 11.5, 15.5, 8.0], [12.0, 11.5, 12.0, 17.0], [8.7, 11.5, 15.3, 11.5], [8.7, 14.2, 15.3, 14.2]]
         .Circle => []
+        .Offline => [[4.0, 4.0, 20.0, 20.0]]
         .CheckedCircle => [[7.5, 12.5, 10.5, 15.5], [10.5, 15.5, 16.5, 9.0]]
         .Headset => [[4.0, 12.0, 4.0, 17.0], [20.0, 12.0, 20.0, 17.0], [4.0, 17.0, 7.0, 17.0], [7.0, 17.0, 7.0, 12.5], [7.0, 12.5, 4.0, 12.5], [20.0, 17.0, 17.0, 17.0], [17.0, 17.0, 17.0, 12.5], [17.0, 12.5, 20.0, 12.5]]
     }
@@ -55,6 +56,7 @@ priv fn icon_arcs(icon: Icon) -> Vec<[f32; 5]> {
         .Cart => [[9.0, 20.5, 1.2, 0.0, 1.0], [18.0, 20.5, 1.2, 0.0, 1.0]]
         .Headset => [[12.0, 12.0, 8.0, 0.5, 1.0]]
         .Shop => [[5.7, 9.0, 3.2, 0.0, 0.5], [12.0, 9.0, 3.1, 0.0, 0.5], [18.3, 9.0, 3.2, 0.0, 0.5]]
+        .Offline => [[12.0, 18.0, 0.8, 0.0, 1.0], [12.0, 18.0, 4.5, 0.625, 0.875], [12.0, 18.0, 8.5, 0.625, 0.875], [12.0, 18.0, 12.5, 0.625, 0.875]]
         .Circle | .CheckedCircle | .Money => [[12.0, 12.0, 9.5, 0.0, 1.0]]
         .Back | .Forward | .Box | .Plus | .Minus | .List | .Tiles | .Up | .Down | .Coupon => []
     }

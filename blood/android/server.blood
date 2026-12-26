@@ -1,0 +1,27 @@
+/// Asks the server on a thread of `ServerConnection`, which waits for the answer.
+namespace shop.android
+
+priv const CLEARTEXT: str = "http://"
+
+extern service WaitingThread { fn answer(waiting: u64, bytes: [u8]) = "red_cart_server_answer"; }
+
+/// Sends [request], a packed `shop.Request`, to the server at [address]. The answer is a packed `shop.Answer` behind one
+/// byte, which is 1 when the connection may give the same answer again.
+///
+/// Unencrypted requests go only to an address that itself asks for them. No request goes anywhere else, since the client
+/// does not follow a server that points to another address.
+@export("red_cart_server_fetch")
+pub fn fetch(address: [u8], request: [u8], waiting: u64) {
+    let server = std.text.from_utf8_lossy(address)
+    let config = http.ClientFetchConfig { allow_http: server.starts_with(CLEARTEXT), allow_private_ips: true }
+    provide { WaitingThread, AndroidLog, std.sys.Host, http.DnsLookup, http.ClientFetch(config) } {
+        let .Some(asked) = shop.Request.unpacked(request) else {
+            AndroidLog.warn("a request was lost on its way to the server")
+            return
+        }
+        let answer = shop_api.fetch(server, asked)
+        let bytes: Vec<u8> = [if answer.is_lasting() { 1u8 } else { 0u8 }]
+        bytes.append_move(answer.packed())
+        WaitingThread.answer(waiting, bytes.view_of())
+    }
+}

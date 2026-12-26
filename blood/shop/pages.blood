@@ -1,0 +1,36 @@
+/// Follows a list that the server sends page by page.
+namespace shop
+
+@derive(Copy, Eq, Show, bind.Pack)
+pub enum PageState {
+    /// More may be asked for.
+    Idle
+    Loading
+    /// The reader has to ask again.
+    Failed
+    Complete
+}
+
+@derive(Copy, Eq, Show, bind.Pack)
+pub struct Pages {
+    /// How many pages have arrived.
+    pub loaded: u64 = 0u64
+    pub state: PageState = PageState.Idle
+}
+
+/// The number of the page to ask for now. None while that would be one too many.
+pub fn Pages.begin(mut p: Pages) -> Option<u64> {
+    if p.state != .Idle { return .None }
+    p.state = .Loading
+    .Some(p.loaded + 1u64)
+}
+
+/// Takes the answer for [page], which is the last one or has failed. Returns false for one that nobody waits for any more.
+pub fn Pages.end(mut p: Pages, page: u64, failed: bool, is_last: bool) -> bool {
+    if p.state != .Loading || page != p.loaded + 1u64 { return false }
+    p.state = if failed { .Failed } else if is_last { .Complete } else { .Idle }
+    if !failed { p.loaded = page }
+    true
+}
+
+pub fn Pages.retry(mut p: Pages) { if p.state == .Failed { p.state = .Idle } }

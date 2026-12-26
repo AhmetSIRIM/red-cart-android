@@ -2,24 +2,29 @@ namespace shop
 
 test "a coupon is received once, and comes back from the file" {
     let wallet = CouponWallet {}
-    wallet.receive(2u64)
-    wallet.receive(0u64)
-    wallet.receive(2u64)
+    wallet.receive(stub_coupon(1u64))
+    wallet.receive(stub_coupon(0u64))
+    wallet.receive(stub_coupon(1u64))
     let bytes = wallet.saved()
-    assert CouponWallet.restored(bytes.view_of(), 3u64) is .Some(again) && again.received == [2u64, 0u64]
-    assert CouponWallet.restored(CouponWallet {}.saved().view_of(), 3u64) is .Some(empty) && empty.received.is_empty()
+    assert CouponWallet.restored(bytes.view_of()) is .Some(again) && again.received == [stub_coupon(1u64), stub_coupon(0u64)]
+    assert CouponWallet.restored(CouponWallet {}.saved().view_of()) is .Some(empty) && empty.received.is_empty()
 }
 
-test "a coupon the shop no longer has is left out, and a damaged file is refused" {
+test "a damaged file of coupons is refused" {
     let wallet = CouponWallet {}
-    wallet.receive(2u64)
-    wallet.receive(0u64)
+    wallet.receive(stub_coupon(1u64))
     let bytes = wallet.saved()
-    assert CouponWallet.restored(bytes.view_of(), 1u64) is .Some(fewer) && fewer.received == [0u64]
-    assert CouponWallet.restored(bytes.view_of()[0u64..bytes.len() - 1u64], 3u64) is .None
-    assert CouponWallet.restored([], 3u64) is .None
+    assert CouponWallet.restored(bytes.view_of()[0u64..bytes.len() - 1u64]) is .None
+    assert CouponWallet.restored([]) is .None
     bytes[0] = 9u8
-    assert CouponWallet.restored(bytes.view_of(), 3u64) is .None
+    assert CouponWallet.restored(bytes.view_of()) is .None
+}
+
+test "instructions open for as many coupons as there is room to remember" {
+    let sheet = CouponSheet {}
+    sheet.on(.Expand { index: MOST_COUPONS - 1u64 }, 0u64)
+    sheet.on(.Expand { index: MOST_COUPONS }, 0u64)
+    assert sheet.is_expanded(MOST_COUPONS - 1u64) && !sheet.is_expanded(MOST_COUPONS) && !sheet.is_expanded(0u64)
 }
 
 test "the open coupons can be read, received once, and come back after a restart of the screen" {
@@ -33,14 +38,14 @@ test "the open coupons can be read, received once, and come back after a restart
     assert labels.contains("Summer, 20 off when you spend 200, Valid until 2030-01-01")
     assert labels.contains("Receive: Summer") && labels.contains("Receive: Winter")
     assert labels.contains("Once per order")
-    let again = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
+    let again = new_shop()
     assert again.restore(app.saved_state(0.0).view_of())
     let _ = again.show(PHONE, 0.0)
     assert screen_labels(again).contains("Once per order")
     again.on(Msg.Coupon { msg: .Receive { index: 0u64 } }, mut cmds)
     let after = screen_labels(again)
     assert !after.contains("Receive: Summer") && after.contains("Received: Summer")
-    assert again.wallet.holds(0u64) && !again.wallet.holds(1u64)
+    assert again.wallet.holds(1u64) && !again.wallet.holds(2u64)
 }
 
 test "only one sheet is open at a time, and a product without coupons opens none" {

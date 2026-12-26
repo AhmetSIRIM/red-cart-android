@@ -17,8 +17,7 @@ priv fn screen_labels(app: Shop) -> Vec<str> {
 }
 
 test "the first screen shows the heading and reads each card out as one item" {
-    let app = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
-    let _ = app.show(ui.Size { w: 400.0, h: 800.0 }, 0.0)
+    let app = started_shop(PHONE)
     let labels = screen_labels(app)
     assert labels.contains("All Products")
     assert labels.contains("Mug 0, Easy to clean, ¥1290.00, 0 Sold")
@@ -26,13 +25,13 @@ test "the first screen shows the heading and reads each card out as one item" {
 }
 
 test "a new width keeps the same product at the top" {
-    let app = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
     let wide = ui.Size { w: 800.0, h: 800.0 }
-    let _ = app.show(wide, 0.0)
+    let app = started_shop(wide)
     let offset: f32 = 0.0
     for step: u64 in 1..=40 {
         offset = step.to_f32() * 500.0
         let _ = app.show(wide, offset)
+        serve(mut app)
     }
     let loaded = app.feed.cards.len()
     let .Some(before) = app.feed.anchor_at(offset) else { assert false; return }
@@ -45,10 +44,12 @@ test "a new width keeps the same product at the top" {
 }
 
 test "a scroll position past the end is repaired by showing the feed again" {
-    let app = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
     let size = ui.Size { w: 400.0, h: 800.0 }
-    let _ = app.show(size, 0.0)
-    while !app.feed.complete { let _ = app.show(size, app.feed.content_height() - size.h) }
+    let app = started_shop(size)
+    while app.feed.pages.state != .Complete {
+        let _ = app.show(size, app.feed.content_height() - size.h)
+        serve(mut app)
+    }
     let end = app.feed.content_height() - size.h
     let _ = app.show(size, end + 5000.0)
     assert app.show(size, end).redraw
@@ -56,15 +57,21 @@ test "a scroll position past the end is repaired by showing the feed again" {
 }
 
 test "a new shop goes back to the saved product, also on a wider screen and with another font" {
-    let app = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
     let tall = ui.Size { w: 400.0, h: 800.0 }
-    let _ = app.show(tall, 0.0)
-    for step: u64 in 1..=40 { let _ = app.show(tall, step.to_f32() * 500.0) }
+    let app = started_shop(tall)
+    for step: u64 in 1..=40 {
+        let _ = app.show(tall, step.to_f32() * 500.0)
+        serve(mut app)
+    }
     let .Some(anchor) = app.feed.anchor_at(20000.0) else { assert false; return }
 
-    let again = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
+    let again = new_shop()
     assert again.restore(app.saved_state(20000.0).view_of())
     let wide = ui.Size { w: 800.0, h: 400.0 }
+    // The products come after the first layout.
+    assert again.show(wide, 0.0).scroll_by == 0.0
+    assert screen_labels(again).contains("Loading...")
+    serve(mut again)
     let offset = again.show(wide, 0.0).scroll_by
     again.use_glyphs(GlyphWidths.uniform(0.6))
     offset += again.show(wide, offset).scroll_by
@@ -73,7 +80,7 @@ test "a new shop goes back to the saved product, also on a wider screen and with
 }
 
 test "the place survives when Android asks for it again before the first layout" {
-    let app = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
+    let app = new_shop()
     let state = pack_saved(SAVED_PLACE, SavedPlace { anchor: .Some(FeedAnchor { index: 296u64, hidden: 0.5 }), product: .None })
     assert app.restore(state.view_of())
     let _ = app.show(ui.Size { w: 0.0, h: 0.0 }, 0.0)
@@ -81,26 +88,33 @@ test "the place survives when Android asks for it again before the first layout"
 }
 
 test "a saved place that makes no sense is refused" {
-    let app = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
+    let app = new_shop()
     let short: [u8; 3] = [1, 2, 3]
     assert !app.restore(short)
-    for anchor in [FeedAnchor { index: 65535u64, hidden: 0.0 }, FeedAnchor { index: 1u64, hidden: std.f32.NAN }] {
-        assert !app.restore(pack_saved(SAVED_PLACE, SavedPlace { anchor: .Some(anchor), product: .None }).view_of())
+    for hidden in [std.f32.NAN, -1.0, 2.0] {
+        assert !app.restore(pack_saved(SAVED_PLACE, SavedPlace { anchor: .Some(FeedAnchor { index: 1u64, hidden }), product: .None }).view_of())
     }
 }
 
+test "a saved place beyond the end of the feed leads to its last card" {
+    let app = new_shop()
+    assert app.restore(pack_saved(SAVED_PLACE, SavedPlace { anchor: .Some(FeedAnchor { index: std.u64.MAX, hidden: 0.0 }), product: .None }).view_of())
+    serve(mut app)
+    let offset = app.show(PHONE, 0.0).scroll_by
+    assert app.feed.cards.len() == STUB_PRODUCTS && offset == app.feed.cards[STUB_PRODUCTS - 1u64].top
+}
+
 test "nothing is saved at the top of the feed" {
-    let app = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
-    let _ = app.show(ui.Size { w: 400.0, h: 800.0 }, 0.0)
+    let app = started_shop(PHONE)
     assert app.saved_state(0.0).is_empty()
 }
 
 priv const PHONE: ui.Size = ui.Size { w: 400.0, h: 800.0 }
 
 priv fn opened_shop(index: u64) -> Shop {
-    let app = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
-    let _ = app.show(PHONE, 0.0)
-    app.open_product(index)
+    let app = started_shop(PHONE)
+    app.open_product(index + 1u64)
+    serve(mut app)
     app
 }
 
@@ -113,12 +127,12 @@ test "an open product hides the feed from a screen reader and reads its price as
 }
 
 test "a second tap while a product opens changes nothing, and closing brings the feed back" {
-    let app = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
-    let _ = app.show(PHONE, 0.0)
+    let app = started_shop(PHONE)
     let cmds = ui.Cmds.new<Msg>()
     app.on(Msg.Open { index: 3u64 }, mut cmds)
     app.on(Msg.Open { index: 4u64 }, mut cmds)
-    assert app.product is .Some(open) && open.index == 3u64
+    serve(mut app)
+    assert app.product is .Some(open) && open.product.id == 4u64
     app.on(Msg.Close, mut cmds)
     assert app.product_scroll() is .None
     assert screen_labels(app).contains("All Products")
@@ -128,7 +142,8 @@ test "every visit to a product starts at its top" {
     let app = opened_shop(3u64)
     assert app.take_start_offset() == .Some(0.0)
     let _ = app.product_scrolled(300.0)
-    app.open_product(3u64)
+    app.open_product(4u64)
+    serve(mut app)
     assert app.take_start_offset() == .Some(0.0)
     assert app.take_start_offset() is .None
 }
@@ -137,10 +152,10 @@ test "the open product and its scroll position are saved, also with the feed at 
     let app = opened_shop(7u64)
     let _ = app.take_start_offset()
     let _ = app.product_scrolled(120.0)
-    let again = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
+    let again = new_shop()
     assert again.restore(app.saved_state(0.0).view_of())
     assert again.saved_state(0.0) == app.saved_state(0.0)
-    assert again.product is .Some(open) && open.index == 7u64
+    assert again.product is .Some(open) && open.product.id == 8u64
     assert again.take_start_offset() is .None
     let _ = again.show(PHONE, 0.0)
     assert again.take_start_offset() == .Some(120.0)
@@ -155,16 +170,17 @@ priv fn product_of(app: Shop) -> SavedProduct fails { std.NotFound } {
 
 /// Whether a new shop goes back to [saved].
 priv fn takes_back(move saved: SavedProduct) -> bool {
-    let app = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
+    let app = new_shop()
     let taken = app.restore(pack_saved(SAVED_PLACE, SavedPlace { anchor: .None, product: .Some(saved) }).view_of())
     assert app.product_shown == taken
     taken
 }
 
-test "a saved product outside the catalog, or scrolled nowhere, is refused" {
+test "a saved product that cannot be drawn, or scrolled nowhere, is refused" {
     let app = opened_shop(1u64)
     assert takes_back(product_of(app)?)
-    assert !takes_back(SavedProduct { index: 65535u64, ..product_of(app)? })
+    let flat = Photo { height: 0u64, ..stub_photo(0u64) }
+    assert !takes_back(SavedProduct { product: Product { photo: flat, ..stub_product(1u64) }, ..product_of(app)? })
     assert !takes_back(SavedProduct { offset: std.f32.INFINITY, ..product_of(app)? })
     assert !takes_back(SavedProduct { order_offset: -1.0, ..product_of(app)? })
     assert !takes_back(SavedProduct { over: .Cart { deleting: false, offset: std.f32.NAN }, ..product_of(app)? })
@@ -191,7 +207,7 @@ test "the shown photo of the open product is saved, and a photo it does not have
     app.on(Msg.DragPhotos { event: finger(.Start, 0.0) }, mut cmds)
     app.on(Msg.DragPhotos { event: finger(.End, -300.0) }, mut cmds)
     let state = app.saved_state(0.0)
-    let again = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
+    let again = new_shop()
     assert again.restore(state.view_of())
     assert again.product is .Some(open) && open.gallery.page == 1u64
     assert again.wanted_photos(OPEN_PHOTO_BYTES)[0] == stub_product(3u64).other_photos[0]

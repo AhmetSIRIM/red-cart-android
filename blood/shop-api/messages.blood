@@ -1,0 +1,135 @@
+/// The JSON of CoolMall's API: its addresses, its fields and their names. CoolMall ignores fields it does not
+/// know, so `Goods.photos` can tell more than CoolMall asks for.
+namespace shop_api
+
+pub const HOME_PATH: str = "/app/page/home"
+pub const FEED_PATH: str = "/app/goods/info/page"
+pub const DETAIL_PATH: str = "/app/page/goodsDetail"
+pub const PRODUCT_PATH: str = "/app/goods/info/info"
+pub const SPECS_PATH: str = "/app/goods/spec/list"
+pub const COMMENTS_PATH: str = "/app/goods/comment/page"
+
+/// CoolMall's code for an answer without an error.
+pub const SUCCESS: u64 = 1000u64
+
+@derive(std.Json)
+pub struct Goods {
+    pub id: u64
+    pub typeId: u64 = 1u64
+    pub title: str
+    pub subTitle: str
+    pub mainPic: str
+    pub pics: Vec<str>
+    pub contentPics: Vec<str>
+    pub price: u64
+    pub sold: u64
+    pub status: u64 = 1u64
+    pub specs: Vec<GoodsSpec>
+    /// Not in CoolMall's API: the photos of `pics` with what a page needs to keep their place free.
+    pub photos: Vec<GoodsPhoto>
+}
+
+@derive(std.Json)
+pub struct GoodsPhoto {
+    pub url: str
+    /// Size in pixels.
+    pub width: u64
+    pub height: u64
+    /// The average color as 0xRRGGBB.
+    pub color: u32
+}
+
+@derive(std.Json)
+pub struct GoodsSpec { pub id: u64, pub goodsId: u64, pub name: str, pub price: u64, pub stock: u64, pub images: Vec<str> }
+
+@derive(std.Json)
+pub struct Banner { pub id: u64, pub pic: str }
+
+@derive(std.Json)
+pub struct Home {
+    /// CoolMall crashes without a banner.
+    pub banner: Vec<Banner>
+    pub category: Vec<Banner> = []
+    pub categoryAll: Vec<Banner> = []
+    pub flashSale: Vec<Goods> = []
+    pub recommend: Vec<Goods> = []
+    pub coupon: Vec<Banner> = []
+    pub goods: Vec<Goods>
+}
+
+@derive(std.Json, Copy)
+pub struct Pagination { pub total: u64, pub size: u64, pub page: u64 }
+
+@derive(std.Json)
+pub struct GoodsPage { pub list: Vec<Goods>, pub pagination: Pagination }
+
+@derive(std.Json)
+pub struct GoodsComment { pub id: u64, pub goodsId: u64, pub content: str, pub starCount: u64, pub pics: Vec<str>, pub nickName: str, pub createTime: str }
+
+@derive(std.Json)
+pub struct CommentPage { pub list: Vec<GoodsComment>, pub pagination: Pagination }
+
+@derive(std.Json)
+pub struct Detail { pub goodsInfo: Goods, pub coupon: Vec<GoodsCoupon>, pub comment: Vec<GoodsComment> }
+
+@derive(std.Json, Copy)
+pub struct PageRequest { pub page: u64 = 1u64, pub size: u64 = shop.PAGE_SIZE }
+
+@derive(std.Json, Copy)
+pub struct SpecRequest { pub goodsId: u64 }
+
+@derive(std.Json, Copy)
+pub struct CouponCondition { pub fullAmount: u64 }
+
+@derive(std.Json)
+pub struct GoodsCoupon { pub id: u64, pub title: str, pub description: str, pub amount: u64, pub endTime: str, pub condition: CouponCondition }
+
+/// Here CoolMall sends the product as text.
+@derive(std.Json)
+pub struct CommentRequest { pub goodsId: str, pub page: u64 = 1u64, pub size: u64 = shop.PAGE_SIZE }
+
+@derive(std.Json)
+pub struct Answer<T> { pub code: u64 = SUCCESS, pub message: str = "success", pub data: T }
+
+/// Our own code for a product that the server does not sell. CoolMall has none.
+pub const NOT_SOLD: u64 = 1404u64
+
+/// An answer without data.
+@derive(std.Json)
+pub struct Refusal { pub code: u64, pub message: str }
+
+/// The name of the file with the photo of this [number].
+pub fn photo_file(number: u64) -> str { if number < 10u64 { "0${number}.jpg" } else { "${number}.jpg" } }
+
+/// Where the server at [address] has [photo].
+priv fn photo_url(address: str, photo: shop.Photo) -> str { "$address/photo/${photo_file(photo.number)}" }
+
+/// [product] as the server at [address] sends it.
+pub fn Goods.of(product: shop.Product, address: str) -> Goods {
+    let pics: Vec<str> = [photo_url(address, photo) for photo in product.photos()]
+    Goods {
+        id: product.id, title: product.name.clone(), subTitle: product.summary.clone(), mainPic: photo_url(address, product.photo)
+        pics: pics.clone(), contentPics: pics, price: product.price, sold: product.sold
+        specs: [GoodsSpec {
+            id: spec.id, goodsId: product.id, name: spec.name.clone()
+            price: spec.price, stock: spec.stock, images: [photo_url(address, spec.photo)]
+        } for spec in product.specs]
+        photos: [GoodsPhoto { url: photo_url(address, photo), width: photo.width, height: photo.height, color: photo.color } for photo in product.photos()]
+    }
+}
+
+/// [comment] about [product] as the server at [address] sends it.
+pub fn GoodsComment.of(comment: shop.Comment, product: shop.Product, address: str) -> GoodsComment {
+    GoodsComment {
+        id: comment.id, goodsId: product.id, content: comment.text.clone(), starCount: comment.stars
+        pics: [photo_url(address, photo) for photo in comment.photos(product)]
+        nickName: comment.author.clone(), createTime: comment.written.clone()
+    }
+}
+
+pub fn GoodsCoupon.of(coupon: shop.Coupon) -> GoodsCoupon {
+    GoodsCoupon {
+        id: coupon.id, title: coupon.title.clone(), description: coupon.instructions.clone(), amount: coupon.amount
+        endTime: coupon.valid_until.clone(), condition: CouponCondition { fullAmount: coupon.least_total }
+    }
+}

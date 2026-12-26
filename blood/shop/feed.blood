@@ -4,7 +4,6 @@ namespace shop
 priv const FEED_PAD: f32 = 12.0
 priv const CARD_SPACING: f32 = 12.0
 priv const HEADING_PAD: f32 = 8.0
-priv const FOOTER_PAD: f32 = 20.0
 pub const PAGE_SIZE: u64 = 10u64
 /// The next page loads once the last visible card is among this many at the end.
 priv const LOAD_AHEAD: u64 = 3u64
@@ -23,10 +22,13 @@ pub struct PlacedCard {
 /// Blood's own virtual list has one column, so the feed places its cards itself. A card goes to the
 /// shorter column, which also means that a later card never starts above an earlier one.
 ///
-/// Pages come from the catalog at once, so the feed has no loading or error state.
+/// Pages come from the server one after another. While there is nothing to show yet, the whole page says that the
+/// products are loading or did not come. Later the end of the list says so.
 pub struct Feed {
     pub cards: Vec<PlacedCard>
-    pub complete: bool
+    pub pages: Pages
+    /// How many cards there have to be before any are shown, so that the reader comes back to the right one.
+    priv awaited: u64
     pub first_shown: u64
     pub end_shown: u64
     pub width: f32
@@ -34,20 +36,19 @@ pub struct Feed {
     priv tallest: f32
     /// The middle of the screen, in the feed's own coordinates.
     priv middle: f32
-    pub catalog: Catalog
+    /// The lower edge of the screen, also in the feed's own coordinates.
+    priv bottom: f32
     priv sizes: TextSizes
 }
 
-pub fn Feed.new(move catalog: Catalog) -> Feed {
+pub fn Feed.new() -> Feed {
     Feed {
-        cards: [], complete: false, first_shown: 0u64, end_shown: 0u64, width: 0.0
-        column_ends: [0.0, 0.0], tallest: 0.0, middle: 0.0, catalog, sizes: TextSizes {}
+        cards: [], pages: Pages {}, awaited: 1u64, first_shown: 0u64, end_shown: 0u64, width: 0.0
+        column_ends: [0.0, 0.0], tallest: 0.0, middle: 0.0, bottom: 0.0, sizes: TextSizes {}
     }
 }
 
 priv fn heading_height(sizes: TextSizes) -> f32 { 2.0 * HEADING_PAD + sizes.heading.height }
-
-priv fn footer_height(sizes: TextSizes) -> f32 { 2.0 * FOOTER_PAD + sizes.heading.height }
 
 pub fn Feed.card_width(f: Feed) -> f32 { std.num.max((f.width - 2.0 * FEED_PAD - CARD_SPACING) / 2.0, 1.0) }
 
@@ -65,11 +66,25 @@ priv fn Feed.place(mut f: Feed, move product: Product, glyphs: GlyphWidths) {
     f.cards.push(PlacedCard { product: move product, layout: move layout, column, top })
 }
 
-priv fn Feed.load_next_page(mut f: Feed, glyphs: GlyphWidths) {
-    let from = f.cards.len()
-    let end = std.num.min(from + PAGE_SIZE, f.catalog.products.len())
-    for index in from..end { f.place(f.catalog.products[index].clone(), glyphs) }
-    f.complete = end == f.catalog.products.len()
+/// Whether there is nothing to show yet.
+pub fn Feed.is_waiting(f: Feed) -> bool { f.cards.len() < f.awaited && f.pages.state != .Complete }
+
+/// Shows nothing before the card at [index] is there, or the last one.
+pub fn Feed.await_card(mut f: Feed, index: u64) { f.awaited = std.num.min(index, std.u64.MAX - 1u64) + 1u64 }
+
+/// The page to ask the server for, when the reader needs one that has not been asked for yet.
+pub fn Feed.next_request(mut f: Feed) -> Option<Request> {
+    let visible = f.cards.view_of().partition_point({ card => card.top < f.bottom })
+    if !f.is_waiting() && visible + LOAD_AHEAD <= f.cards.len() { return .None }
+    let page = f.pages.begin()?
+    .Some(if page == 1u64 { .Home } else { .FeedPage { page } })
+}
+
+/// Takes the products of [page], or none when they did not come. Returns false when nobody waits for them any more.
+pub fn Feed.take(mut f: Feed, page: u64, products: Option<Vec<Product>>, is_last: bool, glyphs: GlyphWidths) -> bool {
+    if !f.pages.end(page, products is .None, is_last) { return false }
+    if products is .Some(found) { for product in found { f.place(product.clone(), glyphs) } }
+    true
 }
 
 /// Places every loaded card again for a new width or new text sizes.
@@ -97,31 +112,26 @@ pub fn Feed.anchor_at(f: Feed, offset: f32) -> Option<FeedAnchor> {
     .None
 }
 
-/// Where to scroll to bring [anchor] back to the top. Loads the pages up to it first.
-pub fn Feed.offset_of(mut f: Feed, anchor: Option<FeedAnchor>, glyphs: GlyphWidths) -> Option<f32> {
+/// Where to scroll to bring [anchor] back to the top, or the last card when the feed has become shorter.
+pub fn Feed.offset_of(f: Feed, anchor: Option<FeedAnchor>) -> Option<f32> {
     let .Some(a) = anchor else { return .None }
-    while a.index >= f.cards.len() && !f.complete { f.load_next_page(glyphs) }
-    let card = f.cards.view_of()[a.index]
+    if f.cards.is_empty() { return .None }
+    let card = f.cards.view_of()[std.num.min(a.index, f.cards.len() - 1u64)]
     .Some(card.top + a.hidden * card.layout.height)
 }
 
-/// Loads the pages needed to fill the screen at [offset] and picks the cards to draw.
+/// Picks the cards to draw on a screen that is scrolled down by [offset].
 /// Returns whether the picture has to be drawn again.
-pub fn Feed.show(mut f: Feed, offset: f32, height: f32, glyphs: GlyphWidths) -> bool {
+pub fn Feed.show(mut f: Feed, offset: f32, height: f32) -> bool {
     if f.width <= 0.0 || height <= 0.0 { return false }
-    let loaded = f.cards.len()
     let bottom = offset + height
-    while !f.complete {
-        let visible = f.cards.view_of().partition_point({ card => card.top < bottom })
-        if visible + LOAD_AHEAD <= f.cards.len() { break }
-        f.load_next_page(glyphs)
-    }
+    f.bottom = bottom
     f.middle = offset + height / 2.0
     let from = offset - OVERDRAW - f.tallest
     let to = bottom + OVERDRAW
     let first = f.cards.view_of().partition_point({ card => card.top < from })
     let end = f.cards.view_of().partition_point({ card => card.top < to })
-    let changed = f.cards.len() != loaded || first != f.first_shown || end != f.end_shown
+    let changed = first != f.first_shown || end != f.end_shown
     f.first_shown = first
     f.end_shown = end
     changed
@@ -158,25 +168,11 @@ pub fn draw_title<Msg>(title: str, height: f32, sizes: TextSizes, palette: Palet
     }
 }
 
-/// A line, a dot and a line once everything is loaded.
-priv fn draw_footer<Msg>(f: Feed, palette: Palette, mut v: ui.View<Msg>) {
-    let faint = palette.divider
-    let line = v.style(ui.Style { bg: .Some(faint) })
-    let dot = v.style(ui.Style { radius: 2.0, bg: .Some(faint) })
-    v.row("footer", ui.Box { h: .Fixed(footer_height(f.sizes)), gap: 8.0, align: .Center, pad: ui.Insets.xy(32.0, 0.0) }) { mut v =>
-        if f.complete {
-            v.rect("left", ui.Box { h: .Fixed(0.5), style: line })
-            v.rect("dot", ui.Box { w: .Fixed(4.0), h: .Fixed(4.0), style: dot })
-            v.rect("right", ui.Box { h: .Fixed(0.5), style: line })
-        }
-    }
-}
-
 /// Declares the feed's content, to be put inside a scroll view. A tap on a card sends what [open]
-/// makes of its place in the catalog.
+/// makes of its place in the feed, and one on the end of a list that did not load sends [retry].
 ///
-/// Cards come in catalog order and not column by column, so a screen reader reads them in that order.
-pub fn draw_feed<Msg>(f: Feed, photos: PhotoStore, palette: Palette, open: |u64| -> Msg, mut v: ui.View<Msg>) {
+/// Cards come in the order of the feed and not column by column, so a screen reader reads them in that order.
+pub fn draw_feed<Msg>(f: Feed, photos: PhotoStore, palette: Palette, glyphs: GlyphWidths, open: |u64| -> Msg, move retry: Msg, mut v: ui.View<Msg>) {
     let card_width = f.card_width()
     let wide = ui.Sizing.Fixed(std.num.max(f.width - FEED_PAD, 1.0))
     v.stack("content", ui.Box { h: .Fixed(f.content_height()) }) { mut v =>
@@ -189,6 +185,6 @@ pub fn draw_feed<Msg>(f: Feed, photos: PhotoStore, palette: Palette, open: |u64|
             }
         }
         let end = f.content_height() - FEED_PAD - footer_height(f.sizes)
-        v.col("bottom", ui.Box { w: wide, pad: ui.Insets { left: FEED_PAD, top: end } }) { mut v => draw_footer(f, palette, mut v) }
+        v.col("bottom", ui.Box { w: wide, pad: ui.Insets { left: FEED_PAD, top: end } }) { mut v => draw_footer(f.pages.state, f.width - 2.0 * FEED_PAD, f.sizes, palette, glyphs, move retry, mut v) }
     }
 }

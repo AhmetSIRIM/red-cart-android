@@ -11,6 +11,7 @@ pre-alpha, and the tests show us where it still breaks.
 | Lifecycle         | Nothing is lost on a kill, rotation or theme change                    | Every night        | Yes      | `./gradlew :device-tests:connectedDeviceTestAndroidTest -Ptest=Lifecycle`        |
 | Gesture           | Scrolling, pulling, Back                                               | Every night        | Yes      | `./gradlew :device-tests:connectedDeviceTestAndroidTest -Ptest=Gesture`          |
 | Data robustness   | Damaged, outdated and very long data                                   | Every night        |          | `./gradlew :device-tests:connectedDeviceTestAndroidTest -Ptest=DataRobustness`   |
+| Loading           | A slow, silent or broken server                                        | Every night        |          | `./gradlew :device-tests:connectedDeviceTestAndroidTest -Ptest=Loading`          |
 | Accessibility     | Labels, touch areas, screen reader actions                             | Every night        | Yes      | `./gradlew :device-tests:connectedDeviceTestAndroidTest -Ptest=Accessibility`    |
 | Screenshot        | Dark theme, large text, landscape                                      | Every night        |          | `./gradlew :device-tests:connectedDeviceTestAndroidTest -Ptest=Screenshot`       |
 | Startup benchmark | Time until the app can be used                                         | Every night        | Yes      | `./gradlew :device-tests:connectedDeviceTestAndroidTest -Ptest=StartupBenchmark` |
@@ -31,7 +32,14 @@ device before, and get its products from us:
 3. `adb reverse tcp:8001 tcp:8001` lets the device reach them. The device also needs an internet connection,
    or CoolMall does not even try to load photos.
 
+Red Cart needs none of this. In the device tests it gets its products from a server inside the test itself, which
+gives the answers that `./gradlew :app:recordAnswers` has recorded from the real one.
+
 ## All tests
+
+- After changing the products or the product server, record its answers again with `./gradlew :app:recordAnswers`.
+
+  Why: the device tests would go on with the old answers. A unit test fails until the recording is up to date.
 
 - We recommend running all device tests before opening a pull request that changes how the app works or looks.
 
@@ -104,6 +112,17 @@ device before, and get its products from us:
   Why: an app must not crash on a file it wrote itself, and an update may change what the file refers to.
 
   Source: Android Developers, "What to test in Android", which lists corrupted data and a full storage as edge cases
+  (https://developer.android.com/training/testing/fundamentals/what-to-test)
+
+### Loading
+
+- Start and use the app while its server is slow, silent or broken, then let the server work again.
+
+  Why: a phone loses its connection all the time. The app has to say so, offer another try and lose nothing.
+
+  Limit: the app gives up when nothing has arrived for 10 seconds, as CoolMall does.
+
+  Source: Android Developers, "What to test in Android", which lists network connection errors as an edge case
   (https://developer.android.com/training/testing/fundamentals/what-to-test)
 
 ### Accessibility

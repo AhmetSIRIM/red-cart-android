@@ -15,17 +15,18 @@ pub enum CartMsg {
     Delete
     /// The deleted lines are off the screen.
     Deleted
-    /// A tap on the name of the product at this place in the catalog.
+    /// A tap on the name of the product with this id.
     Visit { product: u64 }
     Checkout
 }
 
-/// One version of a product, and how many of it.
-@derive(Copy, Eq, Show, bind.Pack)
+/// One version of a product, and how many of it. It keeps all that the cart and an order show, so both work without a server.
+@derive(Eq, bind.Pack)
 pub struct CartLine {
-    /// Places in the catalog and in the product's versions.
+    /// The id and the name of the product.
     pub product: u64
-    pub spec: u64
+    pub name: str
+    pub spec: Spec
     pub quantity: u64
     pub selected: bool = false
     /// Deleted, and still seen sliding away.
@@ -38,25 +39,26 @@ pub struct Cart {
     pub deleting: bool = false
 }
 
-/// Adds as many as are in stock and returns how many that is.
-pub fn Cart.add(mut c: Cart, product: u64, spec: u64, quantity: u64, stock: u64) -> u64 {
+/// Adds as many of [spec], a version of [product], as are in stock, and returns how many that is.
+pub fn Cart.add(mut c: Cart, product: Product, spec: Spec, quantity: u64) -> u64 {
     let end = c.lines.len()
     for i in 0u64..c.lines.len() {
-        let line = c.lines[i]
-        if line.product != product || line.leaving { continue }
+        let line = c.lines[i].clone()
+        if line.product != product.id || line.leaving { continue }
         end = i + 1u64
-        if line.spec == spec {
-            let total = std.num.min(line.quantity + quantity, std.num.max(stock, line.quantity))
-            c.lines[i] = CartLine { quantity: total, ..line }
-            return total - line.quantity
+        if line.spec.id == spec.id {
+            let before = line.quantity
+            let total = std.num.min(before + quantity, std.num.max(spec.stock, before))
+            c.lines[i] = CartLine { quantity: total, name: product.name.clone(), spec: spec.clone(), ..line }
+            return total - before
         }
     }
-    let added = std.num.min(quantity, stock)
+    let added = std.num.min(quantity, spec.stock)
     if added == 0u64 { return 0u64 }
     let lines: Vec<CartLine> = []
-    for i in 0u64..end { lines.push(c.lines[i]) }
-    lines.push(CartLine { product, spec, quantity: added })
-    for i in end..c.lines.len() { lines.push(c.lines[i]) }
+    for i in 0u64..end { lines.push(c.lines[i].clone()) }
+    lines.push(CartLine { product: product.id, name: product.name.clone(), spec: spec.clone(), quantity: added })
+    for i in end..c.lines.len() { lines.push(c.lines[i].clone()) }
     c.lines = move lines
     added
 }
@@ -75,10 +77,10 @@ pub fn Cart.all_selected(c: Cart) -> bool {
 }
 
 /// The price of everything selected.
-pub fn Cart.total(c: Cart, products: [Product]) -> u64 {
+pub fn Cart.total(c: Cart) -> u64 {
     let total: u64 = 0u64
     for line in c.lines {
-        if line.selected && !line.leaving { total += products[line.product].specs[line.spec].price * line.quantity }
+        if line.selected && !line.leaving { total += line.spec.price * line.quantity }
     }
     total
 }
@@ -88,10 +90,35 @@ pub fn Cart.remove_ordered(mut c: Cart, ordered: Vec<OrderLine>) {
     let kept: Vec<CartLine> = []
     for line in c.lines {
         let is_ordered = false
-        for taken in ordered { if taken.product == line.product && taken.spec == line.spec { is_ordered = true } }
-        if !is_ordered { kept.push(line) }
+        for taken in ordered { if taken.product == line.product && taken.spec.id == line.spec.id { is_ordered = true } }
+        if !is_ordered { kept.push(line.clone()) }
     }
     c.lines = move kept
+}
+
+/// The ids of the products in the cart, each once.
+pub fn Cart.products(c: Cart) -> Vec<u64> {
+    let ids: Vec<u64> = []
+    for line in c.lines { if !line.leaving && !ids.contains(line.product) { ids.push(line.product) } }
+    ids
+}
+
+/// Brings the lines with the product [id] up to date with what the shop sells [now], if it still sells it. Versions that
+/// are gone or sold out leave the cart, and no line keeps more than there is in stock. Returns whether anything changed.
+pub fn Cart.renew(mut c: Cart, id: u64, now: Option<Product>) -> bool {
+    let lines: Vec<CartLine> = []
+    for line in c.lines {
+        if line.product != id || line.leaving { lines.push(line.clone()); continue }
+        let .Some(product) = now else { continue }
+        for spec in product.specs {
+            if spec.id != line.spec.id || spec.stock == 0u64 { continue }
+            lines.push(CartLine { name: product.name.clone(), spec: spec.clone(), quantity: std.num.min(line.quantity, spec.stock), ..line.clone() })
+            break
+        }
+    }
+    let changed = lines != c.lines
+    c.lines = move lines
+    changed
 }
 
 priv fn Cart.select_every(mut c: Cart, selected: bool) {
@@ -99,32 +126,32 @@ priv fn Cart.select_every(mut c: Cart, selected: bool) {
 }
 
 priv fn Cart.set_quantity(mut c: Cart, index: u64, quantity: u64) {
-    c.lines[index] = CartLine { quantity, ..c.lines[index] }
+    c.lines[index].quantity = quantity
 }
 
 /// Carries out what happens to the lines. Whoever holds the cart shows and hides its screen.
-pub fn Cart.on(mut c: Cart, msg: CartMsg, products: [Product]) {
+pub fn Cart.on(mut c: Cart, msg: CartMsg) {
     match msg {
         .Open => { c.deleting = false; c.select_every(false) }
         .Select { index } => {
             if index >= c.lines.len() { return }
-            c.lines[index] = CartLine { selected: !c.lines[index].selected, ..c.lines[index] }
+            c.lines[index].selected = !c.lines[index].selected
         }
         .SelectAll => c.select_every(!c.all_selected())
         .More { index } => {
             if index >= c.lines.len() { return }
-            let line = c.lines[index]
-            if line.quantity < products[line.product].specs[line.spec].stock { c.set_quantity(index, line.quantity + 1u64) }
+            let quantity = c.lines[index].quantity
+            if quantity < c.lines[index].spec.stock { c.set_quantity(index, quantity + 1u64) }
         }
         .Fewer { index } => {
             if index >= c.lines.len() { return }
             c.set_quantity(index, std.num.max(c.lines[index].quantity, 2u64) - 1u64)
         }
         .SwitchMode => { c.deleting = !c.deleting; c.select_every(false) }
-        .Delete => { for i in 0u64..c.lines.len() { if c.lines[i].selected { c.lines[i] = CartLine { leaving: true, ..c.lines[i] } } } }
+        .Delete => { for i in 0u64..c.lines.len() { if c.lines[i].selected { c.lines[i].leaving = true } } }
         .Deleted => {
             let kept: Vec<CartLine> = []
-            for line in c.lines { if !line.leaving { kept.push(line) } }
+            for line in c.lines { if !line.leaving { kept.push(line.clone()) } }
             c.lines = move kept
             c.deleting = false
             c.select_every(false)
@@ -137,29 +164,27 @@ priv const SAVED_CART: str = "cart"
 
 /// The cart as a file, for `Cart.restored`.
 pub fn Cart.saved(c: Cart) -> Vec<u8> {
-    let kept: Vec<CartLine> = [line for line in c.lines if !line.leaving]
+    let kept: Vec<CartLine> = [line.clone() for line in c.lines if !line.leaving]
     pack_saved(SAVED_CART, kept)
 }
 
 /// A cart read from a file.
 pub struct RestoredCart {
     pub cart: Cart
-    /// How many lines are left out, because the shop no longer sells them.
+    /// How many lines are left out, because they are sold out.
     pub dropped: u64
 }
 
 /// None when [bytes] are not a saved cart.
-pub fn Cart.restored(bytes: [u8], products: [Product]) -> Option<RestoredCart> {
+pub fn Cart.restored(bytes: [u8]) -> Option<RestoredCart> {
     let saved: Option<Vec<CartLine>> = unpack_saved(SAVED_CART, bytes)
     let .Some(all) = saved else { return .None }
     let lines: Vec<CartLine> = []
     let dropped: u64 = 0u64
     for line in all {
-        if line.product >= products.len() || line.spec >= products[line.product].specs.len() || line.quantity == 0u64 || products[line.product].specs[line.spec].stock == 0u64 {
-            dropped += 1u64
-            continue
-        }
-        lines.push(CartLine { quantity: std.num.min(line.quantity, products[line.product].specs[line.spec].stock), leaving: false, ..line })
+        if !line.spec.is_sound() || line.quantity == 0u64 { return .None }
+        if line.spec.stock == 0u64 { dropped += 1u64; continue }
+        lines.push(CartLine { quantity: std.num.min(line.quantity, line.spec.stock), leaving: false, ..line.clone() })
     }
     .Some(RestoredCart { cart: Cart { lines: move lines }, dropped })
 }

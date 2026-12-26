@@ -1,6 +1,9 @@
 namespace shop
 
+@derive(Eq, bind.Pack)
 pub struct Product {
+    /// The shop's own number for it.
+    pub id: u64
     pub name: str
     pub summary: str
     pub price: u64
@@ -10,19 +13,32 @@ pub struct Product {
     pub other_photos: Vec<Photo> = []
     /// What the reader chooses from before buying.
     pub specs: Vec<Spec> = []
-    /// Where its comments are in `Catalog.comments`, the newest first.
-    pub comments: Vec<u64> = []
-    /// Where the coupons that count for it are in `Catalog.coupons`.
-    pub coupons: Vec<u64> = []
 }
 
 /// One version of a product, such as a size.
+@derive(Eq, bind.Pack)
 pub struct Spec {
+    pub id: u64
     pub name: str
     pub price: u64
     /// How many are left.
     pub stock: u64
     pub photo: Photo
+}
+
+/// No price and no stock goes beyond these. Damaged bytes and answers may, and then the sums would overflow.
+pub const HIGHEST_PRICE: u64 = 1000000000u64
+pub const MOST_IN_STOCK: u64 = 100000u64
+
+/// Whether the shop can count with [s] and draw it. What comes from a file or a server may be anything.
+pub fn Spec.is_sound(s: Spec) -> bool { s.price <= HIGHEST_PRICE && s.stock <= MOST_IN_STOCK && s.photo.is_sound() }
+
+/// The same for a whole product.
+pub fn Product.is_sound(p: Product) -> bool {
+    if p.price > HIGHEST_PRICE { return false }
+    for photo in p.photos() { if !photo.is_sound() { return false } }
+    for spec in p.specs { if !spec.is_sound() { return false } }
+    true
 }
 
 /// All photos of the product, the one on its card first.
@@ -32,7 +48,7 @@ pub fn Product.photos(p: Product) -> Vec<Photo> {
     photos
 }
 
-@derive(Copy, Eq, Show)
+@derive(Copy, Eq, Show, bind.Pack)
 pub struct Photo {
     /// The number a host delivers the photo's file with.
     pub number: u64
@@ -43,20 +59,15 @@ pub struct Photo {
     pub color: u32
 }
 
+/// Anything longer is not a photo a phone can open.
+priv const LONGEST_SIDE: u64 = 10000u64
+
+pub fn Photo.is_sound(p: Photo) -> bool {
+    p.number < MOST_PHOTOS && p.width > 0u64 && p.width <= LONGEST_SIDE && p.height > 0u64 && p.height <= LONGEST_SIDE && p.bytes() <= OPEN_PHOTO_BYTES
+}
+
 /// Height as a share of the width.
 pub fn Photo.ratio(p: Photo) -> f32 { p.height.to_f32() / p.width.to_f32() }
 
 /// Size once open, at four bytes per pixel.
 pub fn Photo.bytes(p: Photo) -> u64 { p.width * p.height * 4u64 }
-
-/// All products of the shop. The host passes it in, so the shop does not depend on one source.
-pub struct Catalog {
-    pub products: Vec<Product>
-    /// Every photo's number is below this.
-    pub photo_count: u64
-    /// Every comment once, since many products can share one.
-    pub comments: Vec<Comment> = []
-    pub coupons: Vec<Coupon> = []
-    /// Where the reader gets orders sent to.
-    pub address: Address
-}

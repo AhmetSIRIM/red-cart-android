@@ -1,0 +1,36 @@
+/// Writes down what the server answers, so that the device tests can do without it.
+namespace product_server
+
+/// Where the device tests find the answers.
+priv const RECORDED_ANSWERS: str = "../device-tests/src/main/assets/dummy-data/server-answers.tsv"
+/// How far the tests scroll, open products and read. Everything further away is not found.
+priv const RECORDED_PAGES: u64 = 30u64
+priv const RECORDED_PRODUCTS: u64 = 100u64
+priv const PRODUCTS_WITH_COMMENTS: u64 = 10u64
+
+priv fn json_of(answer: http.Response) -> str fails { std.Malformed } {
+    assert answer.status == 200u16
+    std.text.from_utf8(answer.body.as_bytes().to_vec())?
+}
+
+/// The answer to [request] on a line of its own: method, address and body, a tab, and the JSON.
+priv fn recorded_line(request: shop.Request) -> str needs { http.App } fails { std.Malformed } {
+    let question = shop_api.question_of(request)
+    let body = question.body.clone()
+    if body.is_empty() { "GET ${question.target}\t${json_of(http.call(.Get, question.target))?}\n" }
+    else { "POST ${question.target} $body\t${json_of(http.call(.Post, question.target, "", body))?}\n" }
+}
+
+priv fn recorded_answers() -> str needs { http.App } fails { std.Malformed } {
+    let lines = recorded_line(.Home)?
+    for page: u64 in 2..=RECORDED_PAGES { lines.push(recorded_line(.FeedPage { page })?) }
+    for id: u64 in 1..=RECORDED_PRODUCTS {
+        lines.push(recorded_line(.ProductPage { id })?)
+        lines.push(recorded_line(.CartProduct { id })?)
+    }
+    // Two pages hold the comments of any product.
+    for product: u64 in 1..=PRODUCTS_WITH_COMMENTS {
+        for page: u64 in 1..=2 { lines.push(recorded_line(.CommentPage { product, page })?) }
+    }
+    lines
+}
