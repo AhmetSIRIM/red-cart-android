@@ -29,7 +29,7 @@ test "a saved order with a damaged byte is refused or can be drawn" {
                 let _ = again.show(PHONE, 0.0)
                 assert !screen_labels(again).is_empty()
             } else {
-                assert !again.product_shown && again.order is .None
+                assert !again.shows(.Product) && again.order is .None
             }
         }
     }

@@ -1,0 +1,73 @@
+/// The cart, as a tab and as a page over a product, and how its lines stay up to date.
+namespace shop
+
+priv fn open_cart(mut s: Shop) {
+    s.cart.start_over()
+    s.pages.open(.Cart)
+    check_cart(mut s)
+}
+
+/// Whether the reader has the cart open, though pages may lie over it.
+priv fn is_cart_open(s: Shop) -> bool { s.tab == .Cart || s.shows(.Cart) }
+
+/// Asks what the products in the cart cost now, one after another, and leaves out what is no longer sold.
+priv fn check_cart(mut s: Shop) {
+    s.unchecked = s.cart.products()
+    ask_for_next_line(mut s)
+}
+
+priv fn ask_for_next_line(mut s: Shop) { if !s.unchecked.is_empty() { s.outbox.push(.CartProduct { id: s.unchecked[0] }) } }
+
+priv fn take_cart_product(mut s: Shop, id: u64, move outcome: Outcome) -> bool {
+    if !is_cart_open(s) || s.unchecked.is_empty() || s.unchecked[0] != id { return false }
+    let changed = match move outcome {
+        .CartProduct { product } => s.cart.renew(id, .Some(product))
+        .Gone => s.cart.renew(id, .None)
+        // The cart stays as it is, and the next opening asks again.
+        .Failed { .. } | .Feed { .. } | .ProductPage { .. } | .CommentPage { .. } => {
+            s.unchecked = []
+            return false
+        }
+    }
+    s.unchecked = s.unchecked[1u64..s.unchecked.len()].to_vec()
+    ask_for_next_line(mut s)
+    changed
+}
+
+priv fn on_cart(mut s: Shop, msg: CartMsg, mut cmds: ui.Cmds<Msg>) {
+    s.cart.on(msg)
+    match msg {
+        .Visit { product } => s.open_product(product)
+        .Delete => cmds.after(std.time.millis(LEAVING_MILLIS), Msg.Cart { msg: .Deleted })
+        .Checkout => check_out(mut s)
+        .Select | .SelectAll | .More | .Fewer | .SwitchMode | .Deleted => {}
+    }
+}
+
+/// An order of what is selected in the cart.
+priv fn check_out(mut s: Shop) {
+    start_order(mut s, [OrderLine { product: line.product, name: line.name.clone(), spec: line.spec.clone(), quantity: line.quantity } for line in s.cart.lines if line.selected && !line.leaving], .Cart)
+}
+
+/// Whether other lines are near the [screen] after a scroll.
+priv fn brings_other_lines(s: Shop, screen: ProductScreen, from: f32, to: f32) -> bool {
+    let cards = lay_out_cart(s.cart, screen.width, s.text_sizes, s.glyphs)
+    cards_in_view(cards.view_of(), to, cart_room(screen)) != cards_in_view(cards.view_of(), from, cart_room(screen))
+}
+
+/// The photos of the lines near a [screen] that is scrolled to [offset].
+priv fn photos_near_lines(s: Shop, screen: ProductScreen, offset: f32, limit: u64) -> Vec<Photo> {
+    let cards = lay_out_cart(s.cart, screen.width, s.text_sizes, s.glyphs)
+    first_photos(cart_photos(s.cart, cards.view_of(), offset, cart_room(screen)), limit)
+}
+
+/// Takes the cart a host has kept from an earlier run, after `Shop.restore` if there is a place to go back to. Without
+/// one, nothing is selected. Returns how many lines are sold out and left out, or none when [bytes] are not a cart.
+pub fn Shop.restore_cart(mut s: Shop, bytes: [u8]) -> Option<u64> {
+    let .Some(restored) = Cart.restored(bytes) else { return .None }
+    s.cart = Cart { deleting: s.cart.deleting && !restored.cart.is_empty(), ..move restored.cart }
+    // What was marked to be deleted must not come back as something to buy.
+    if !s.is_resumed { s.cart.start_over() }
+    if is_cart_open(s) { check_cart(mut s) }
+    .Some(restored.dropped)
+}

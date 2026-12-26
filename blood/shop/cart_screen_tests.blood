@@ -5,7 +5,7 @@ priv fn shop_with_cart(count: u64) -> Shop {
     let app = opened_shop(0u64)
     for product in 0u64..count { let _ = add_stub(mut app.cart, product, LARGE, 1u64) }
     let cmds = ui.Cmds.new<Msg>()
-    app.on(Msg.Cart { msg: .Open }, mut cmds)
+    app.on(Msg.OpenCart, mut cmds)
     app
 }
 
@@ -49,12 +49,12 @@ test "the cart reads out its lines, and an empty one says so" {
 
 test "a long cart draws only what is near the screen, and scrolling brings the rest" {
     let app = shop_with_cart(200u64)
-    let _ = app.take_cart_start()
+    let _ = app.take_page_start()
     let labels = screen_labels(app)
     assert labels.contains("Mug 0, Large") && !labels.contains("Mug 150, Large")
-    assert !app.cart_scrolled(1.0)
+    assert !app.page_scrolled(1.0)
     let cards = lay_out_cart(app.cart, 400.0, app.text_sizes, app.glyphs)
-    assert app.cart_scrolled(cards[150].top)
+    assert app.page_scrolled(cards[150].top)
     let later = screen_labels(app)
     assert later.contains("Mug 150, Large") && !later.contains("Mug 0, Large")
     assert app.wanted_photos(OPEN_PHOTO_BYTES)[0].number == 0u64
@@ -65,24 +65,24 @@ test "the name of a product leads to its screen, and Back leaves the cart first"
     let cmds = ui.Cmds.new<Msg>()
     app.on(Msg.Cart { msg: .Visit { product: 3u64 } }, mut cmds)
     serve(mut app)
-    assert !app.cart_shown && app.product is .Some(open) && open.product.id == 3u64
-    app.on(Msg.Cart { msg: .Open }, mut cmds)
-    app.on(Msg.Cart { msg: .Close }, mut cmds)
-    assert !app.cart_shown && app.product_shown
+    assert !app.shows(.Cart) && app.product is .Some(open) && open.product.id == 3u64
+    app.on(Msg.OpenCart, mut cmds)
+    app.on(Msg.Close { page: .Cart }, mut cmds)
+    assert !app.shows(.Cart) && app.shows(.Product)
 }
 
 test "the cart screen comes back with its mode and scroll position, and an unknown mode is refused" {
     let app = shop_with_cart(30u64)
     let cmds = ui.Cmds.new<Msg>()
-    let _ = app.take_cart_start()
+    let _ = app.take_page_start()
     app.on(Msg.Cart { msg: .SwitchMode }, mut cmds)
     app.on(Msg.Cart { msg: .Select { index: 1u64 } }, mut cmds)
-    let _ = app.cart_scrolled(250.0)
+    let _ = app.page_scrolled(250.0)
     let state = app.saved_state(0.0)
     let again = new_shop()
     assert again.restore(state.view_of())
     assert again.restore_cart(app.cart.saved().view_of()) == .Some(0u64)
-    assert again.cart_shown && again.cart.deleting && again.cart.lines == app.cart.lines
+    assert again.shows(.Cart) && again.cart.deleting && again.cart.lines == app.cart.lines
     assert again.saved_state(0.0) == state
 }
 

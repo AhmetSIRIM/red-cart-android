@@ -35,6 +35,23 @@ class GestureTest {
     }
 
     @Test
+    fun backLeavesTheAppFromEveryTab() {
+        shop.start()
+        shop.waitFor("All Products")
+        shop.tap("Cart")
+        shop.waitFor("Cart is Empty")
+        shop.back()
+        shop.waitUntilLeft()
+        assertTrue("the app crashed", shop.process().isNotEmpty())
+        shop.start()
+        shop.tap("Home")
+        shop.waitFor("All Products")
+        shop.back()
+        shop.waitUntilLeft()
+        assertTrue("the app crashed", shop.process().isNotEmpty())
+    }
+
+    @Test
     fun backLeavesAnOrderForWhereItBegan() {
         shop.start()
         shop.openJug()

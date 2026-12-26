@@ -1,0 +1,130 @@
+/// The bar with the tabs of the main screen, laid out as CoolMall's `BottomNavigationBar`: see `licenses/CoolMall.txt`.
+namespace shop
+
+/// The pages that the bar leads to, from left to right.
+@derive(Copy, Eq, Show, bind.Pack)
+pub enum Tab { Home, Cart }
+
+priv const TABS: [Tab; 2] = [.Home, .Cart]
+priv const TAB_ICON: f32 = 30.0
+priv const TAB_PAD: f32 = 4.0
+/// How thick the lines of an icon are on its grid.
+priv const TAB_STROKE: f32 = 1.2
+/// Points on each round corner.
+priv const CORNER_STEPS: u64 = 6u64
+
+/// The name of a tab among the items on the screen.
+priv fn tab_key(tab: Tab) -> str { match tab { .Home => "home", .Cart => "cart" } }
+
+priv fn tab_label(tab: Tab) -> str { match tab { .Home => "Home", .Cart => "Cart" } }
+
+/// The item that holds everything a tab draws.
+priv fn tab_root(tab: Tab) -> ui.Id { ui.key("window").child("screen").child("main-slot").child("main-page").child(tab_key(tab)) }
+
+priv fn tab_bar_height(sizes: TextSizes, safe_area: ui.Insets) -> f32 { 2.0 * TAB_PAD + TAB_ICON + sizes.small.height + safe_area.bottom }
+
+/// What a tab is drawn with, above the bar.
+priv fn tab_screen(s: Shop, width: f32) -> ProductScreen {
+    let whole = product_screen(s, width, 1.0)
+    ProductScreen { height: s.height - tab_bar_height(s.text_sizes, s.safe_area), safe_area: ui.Insets { bottom: 0.0, ..s.safe_area }, ..whole }
+}
+
+/// Goes to another tab. Each of them stays as the reader has left it.
+priv fn select_tab(mut s: Shop, tab: Tab) {
+    if tab == s.tab { return }
+    s.tab = tab
+    if tab == .Cart { check_cart(mut s) }
+}
+
+/// The photos the tab in front needs.
+priv fn tab_photos(s: Shop, limit: u64) -> Vec<Photo> {
+    match s.tab {
+        .Home => s.feed.wanted_photos(limit)
+        .Cart => photos_near_lines(s, tab_screen(s, s.feed.width), s.cart_tab.offset, limit)
+    }
+}
+
+/// The corners of an icon's outline on a 24 by 24 grid, going around it.
+priv fn icon_corners(tab: Tab) -> Vec<ui.canvas.Pt> {
+    match tab {
+        .Home => [ui.canvas.Pt.new(12.0, 3.6), ui.canvas.Pt.new(20.0, 9.2), ui.canvas.Pt.new(19.2, 20.0), ui.canvas.Pt.new(4.8, 20.0), ui.canvas.Pt.new(4.0, 9.2)]
+        .Cart => [ui.canvas.Pt.new(6.6, 5.6), ui.canvas.Pt.new(17.4, 5.6), ui.canvas.Pt.new(19.8, 19.0), ui.canvas.Pt.new(4.2, 19.0)]
+    }
+}
+
+/// The line inside an icon, as both ends and the point it bends to.
+priv fn icon_line(tab: Tab) -> [ui.canvas.Pt; 3] {
+    match tab {
+        .Home => [ui.canvas.Pt.new(9.6, 16.4), ui.canvas.Pt.new(12.0, 16.4), ui.canvas.Pt.new(14.4, 16.4)]
+        .Cart => [ui.canvas.Pt.new(9.6, 9.0), ui.canvas.Pt.new(12.0, 12.6), ui.canvas.Pt.new(14.4, 9.0)]
+    }
+}
+
+/// The point that is [share] of the way from [a] to [b].
+priv fn between(a: ui.canvas.Pt, b: ui.canvas.Pt, share: f32) -> ui.canvas.Pt { ui.canvas.Pt.new(a.x + (b.x - a.x) * share, a.y + (b.y - a.y) * share) }
+
+/// The outline through [corners], with a curve from a third of each side to a third of the next in place of each corner.
+priv fn rounded(corners: Vec<ui.canvas.Pt>) -> Vec<ui.canvas.Pt> {
+    let outline: Vec<ui.canvas.Pt> = []
+    let count = corners.len()
+    for i in 0u64..count {
+        let from = between(corners[i], corners[(i + count - 1u64) % count], 0.33)
+        let to = between(corners[i], corners[(i + 1u64) % count], 0.33)
+        for step in 0u64..=CORNER_STEPS {
+            let share = step.to_f32() / CORNER_STEPS.to_f32()
+            outline.push(between(between(from, corners[i], share), between(corners[i], to, share), share))
+        }
+    }
+    outline
+}
+
+/// Where a point of the grid lies in an icon drawn at [scale] around its middle.
+priv fn on_icon(p: ui.canvas.Pt, scale: f32) -> ui.canvas.Pt { ui.canvas.Pt.new(TAB_ICON / 2.0 + (p.x - 12.0) * scale, TAB_ICON / 2.0 + (p.y - 12.0) * scale) }
+
+/// An outline while the tab is not selected, and a filled face with a line on it once it is. [selected] goes from 0 to 1
+/// meanwhile, and the icon shrinks a little on the way, as in CoolMall's animation.
+priv fn draw_tab_icon<Msg>(tab: Tab, selected: f32, card: ui.Color, mut v: ui.View<Msg>) {
+    let shown = std.num.clamp(selected, 0.0, 1.0)
+    let scale = TAB_ICON / 24.0 * (1.0 - 0.8 * selected * (1.0 - selected))
+    let outline = rounded(icon_corners(tab))
+    let line = icon_line(tab)
+    // Opaque, since the parts of the icon lie on each other.
+    let edge = card.over_srgb(accent_color(), 0.7 - 0.2 * shown)
+    let face = card.over_srgb(accent_color(), 0.5 * shown)
+    let ink = card.over_srgb(accent_color(), 0.7 + 0.3 * shown)
+    v.canvas("icon", ui.Size { w: TAB_ICON, h: TAB_ICON }) { mut c, _time =>
+        let middle = ui.canvas.Pt.new(TAB_ICON / 2.0, TAB_ICON / 2.0)
+        for i in 0u64..outline.len() {
+            let from = on_icon(outline[i], scale)
+            let to = on_icon(outline[(i + 1u64) % outline.len()], scale)
+            c.tri_solid(middle, from, to, face, 0u32)
+            c.line(from, to, ui.canvas.StrokeStyle { width: TAB_STROKE * scale, ink: edge, caps: ui.CAP_ROUND })
+        }
+        c.quad_bezier(on_icon(line[0], scale), on_icon(line[1], scale), on_icon(line[2], scale), ui.canvas.StrokeStyle { width: TAB_STROKE * scale, ink, caps: ui.CAP_ROUND })
+    }
+    v.decorative()
+}
+
+/// Declares the bar. A tap on a tab sends what [select] makes of it.
+pub fn draw_tab_bar<Msg>(current: Tab, s: ProductScreen, select: |Tab| -> Msg, mut v: ui.View<Msg>) {
+    let height = tab_bar_height(s.sizes, s.safe_area)
+    let bar = v.style(ui.Style { bg: .Some(s.palette.card), pad: ui.Insets { bottom: s.safe_area.bottom } })
+    let touch = touch_style(0.0, ui.Color.clear(), mut v)
+    v.row("tabs", ui.Box { h: .Fixed(height), style: bar }) { mut v =>
+        for tab in TABS {
+            let is_current = tab == current
+            let color = if is_current { accent_color() } else { s.palette.ink.with_alpha(0.5) }
+            let text = v.style(ui.Style { color: .Some(color), font: ui.Font.aligned(s.sizes.small.size, ui.FACE_REGULAR, .Center) })
+            v.stack(tab_key(tab), ui.Box { h: .Fill }) { mut v =>
+                v.col("face", ui.Box { h: .Fill, align: .Center, pad: ui.Insets.xy(0.0, TAB_PAD) }) { mut v =>
+                    let selected = v.spring("selected", if is_current { 1.0 } else { 0.0 }, ui.motion.SETTLE)
+                    draw_tab_icon(tab, if is_current { selected } else { 0.0 }, s.palette.card, mut v)
+                    v.text_box("text", tab_label(tab), .Fill, .Fixed(s.sizes.small.height), text)
+                }
+                v.decorative()
+                v.button_box("button", tab_label(tab), .Fill, .Fill, touch, select(tab))
+                v.describe(if is_current { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
+            }
+        }
+    }
+}

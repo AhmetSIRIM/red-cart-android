@@ -83,7 +83,7 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
     /** Leaves the app and ends its process, as Android does when it needs the memory. The next start brings the screens back. */
     fun killInBackground() {
         device.pressHome()
-        check(device.wait(Until.gone(By.pkg(app.id)), TIMEOUT)) { "${app.id} is still in front" }
+        waitUntilLeft()
         repeat(20) {
             device.shell("am kill ${app.id}")
             if (process().isEmpty()) return
@@ -92,6 +92,8 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         }
         error("${app.id} still runs")
     }
+
+    fun waitUntilLeft() = check(device.wait(Until.gone(By.pkg(app.id)), TIMEOUT)) { "${app.id} is still in front" }
 
     /** Puts [bytes] in place of the saved cart. */
     fun replaceSavedCart(bytes: ByteArray) = prepareStorage("--es cart ${bytes.inBase64()}")
@@ -229,6 +231,12 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
     }
 
     fun shows(label: String): Boolean = find(label, 0) != null
+
+    /** Waits until a screen reader says that the button called [label] is selected, or that it is not. */
+    fun waitUntilSelected(label: String, selected: Boolean = true) {
+        val button = described(label).clickable(true).selected(selected)
+        check(device.wait(Until.hasObject(button), TIMEOUT)) { "no button \"$label\" says selected: $selected" }
+    }
 
     /** Whether at least a line of the item called [label] can be seen. */
     fun showsALine(label: String): Boolean {
@@ -538,7 +546,7 @@ fun ShopRobot.startOrder() {
     waitFor("Confirm Order")
 }
 
-/** The cart is reached from a product. */
+/** Opens the cart over a product. */
 fun ShopRobot.openCart() {
     openJug()
     tap("Cart")

@@ -1,0 +1,122 @@
+/// Where the reader is, kept while Android recreates the activity or stops the app.
+namespace shop
+
+priv const SAVED_PLACE: str = "pages"
+
+/// What of an open page is kept.
+@derive(bind.Pack)
+priv enum SavedContent {
+    Product { product: SavedProduct }
+    /// A product that has not arrived.
+    Awaited { id: u64 }
+    Comments { list: CommentList }
+    Cart
+    Order { order: SavedOrder }
+}
+
+@derive(bind.Pack)
+priv struct SavedPage {
+    content: SavedContent
+    offset: f32
+}
+
+/// It names the first card in the feed and not the offset, because a rotation or a new text size gives every card another place.
+@derive(bind.Pack)
+priv struct SavedPlace {
+    anchor: Option<FeedAnchor>
+    /// The open pages, the lowest first.
+    pages: Vec<SavedPage> = []
+    tab: Tab = .Home
+    /// How far the tab with the cart is scrolled.
+    cart_offset: f32 = 0.0
+    /// Whether the cart is there to delete from it. Its lines are not part of the place.
+    deleting: bool = false
+}
+
+/// Whether this is where the shop begins.
+priv fn SavedPlace.is_first(p: SavedPlace) -> bool {
+    p.anchor is .None && p.pages.is_empty() && p.tab == .Home && p.cart_offset == 0.0 && !p.deleting
+}
+
+/// None when [page] is too much to keep.
+priv fn saved_page(s: Shop, page: Page) -> Option<SavedPage> {
+    let content = match page {
+        .Product => match s.arrival {
+            .Loading { id } | .Failed { id } => SavedContent.Awaited { id }
+            .Here => SavedContent.Product { product: saved_product(s)? }
+        }
+        .Comments => match saved_comments(s.comment_list) {
+            .Some(list) => SavedContent.Comments { list }
+            // They load again from the first.
+            .None => return .Some(SavedPage { content: .Comments { list: CommentList {} }, offset: 0.0 })
+        }
+        .Cart => SavedContent.Cart
+        .Order => {
+            let .Some(order) = s.order else { return .None }
+            SavedContent.Order { order: saved_order(order)? }
+        }
+    }
+    .Some(SavedPage { content, offset: s.pages.offset_of(page) })
+}
+
+/// Android refuses to keep more than about a megabyte while it recreates an activity.
+priv const MOST_SAVED_BYTES: u64 = 200000u64
+
+/// Where the reader is, for `Shop.restore`. Empty while every tab is as it was at first,
+/// nothing is open and nothing in the cart is selected. The cart itself is not part of it.
+pub fn Shop.saved_state(s: Shop, offset: f32) -> Vec<u8> {
+    let anchor = if s.restored is .Some(_) { s.restored } else { s.feed.anchor_at(offset) }
+    let pages: Vec<SavedPage> = []
+    for page in s.pages.shown() {
+        // What lies over a page that is not kept has nothing to go back to.
+        let .Some(saved) = saved_page(s, page) else { break }
+        pages.push(saved)
+    }
+    let place = SavedPlace { anchor, pages, tab: s.tab, cart_offset: s.cart_tab.offset, deleting: s.cart.deleting }
+    if place.is_first() && s.cart.selected_count() == 0u64 { return [] }
+    let state = pack_saved(SAVED_PLACE, place)
+    if state.len() <= MOST_SAVED_BYTES { return state }
+    // Too much to keep, so the product is asked for again.
+    let again: Vec<SavedPage> = []
+    if s.shows(.Product) && s.product is .Some(open) { again.push(SavedPage { content: .Awaited { id: open.product.id }, offset: 0.0 }) }
+    pack_saved(SAVED_PLACE, SavedPlace { pages: again, ..place })
+}
+
+/// Opens [saved] over the pages that are open already. Returns false when it makes no sense.
+priv fn restore_page(mut s: Shop, saved: SavedPage) -> bool {
+    if !is_length(saved.offset) { return false }
+    let is_back = match saved.content {
+        .Product { product } => restore_product(mut s, product)
+        .Awaited { id } => { s.open_product(id); true }
+        .Comments { list } => restore_comments(mut s, list)
+        .Cart => { open_cart(mut s); true }
+        .Order { order } => restore_order(mut s, order)
+    }
+    if is_back && s.pages.front() is .Some(page) { s.pages.scroll(page, saved.offset) }
+    is_back
+}
+
+/// Goes back to the place in [state], in the feed as soon as its products are there again. Anything that is not such a
+/// place is refused, and the feed then starts at its top.
+pub fn Shop.restore(mut s: Shop, state: [u8]) -> bool {
+    let saved: Option<SavedPlace> = unpack_saved(SAVED_PLACE, state)
+    let .Some(place) = saved else { return false }
+    if place.anchor is .Some(a) && !(a.hidden >= 0.0 && a.hidden <= 1.0) { return false }
+    if !is_length(place.cart_offset) || place.pages.len() > PAGES.len() { return false }
+    for page in place.pages {
+        if !restore_page(mut s, page) {
+            s.pages = PageStack.new()
+            s.product = .None
+            s.order = .None
+            s.outbox = []
+            return false
+        }
+    }
+    s.tab = place.tab
+    s.cart_tab = ScrollPlace.starting(place.cart_offset)
+    s.cart.deleting = place.deleting
+    if place.anchor is .Some(anchor) { s.feed.await_card(anchor.index) }
+    s.restored = place.anchor
+    s.is_resumed = true
+    true
+}

@@ -25,30 +25,28 @@ test "the comments open over the product, and closing them leads back to it" {
     let cmds = ui.Cmds.new<Msg>()
     app.on(Msg.OpenComments, mut cmds)
     serve(mut app)
-    assert app.comments_scroll() is .Some(_)
-    assert app.product_scroll() is .None
+    assert app.page_scroll() == .Some(comment_scroll_in(page_root(.Comments)))
     let labels = screen_labels(app)
     assert labels.contains("Product Reviews")
     assert labels.contains("Buyer 2, 3 of 5 stars, Fine, 2026-01-03 10:00")
     assert !labels.contains("Buyer 3, 4 of 5 stars, Fine, 2026-01-04 10:00")
-    app.near_comments_end()
+    app.near_list_end()
     serve(mut app)
     assert screen_labels(app).contains("Buyer 3, 4 of 5 stars, Fine, 2026-01-04 10:00")
-    app.on(Msg.CloseComments, mut cmds)
-    assert app.product_scroll() is .Some(_)
-    assert app.product_shown
+    app.on(Msg.Close { page: .Comments }, mut cmds)
+    assert app.page_scroll() == .Some(product_scroll_in(page_root(.Product)))
 }
 
 test "the cart and the comments never lie over the product together" {
     let cmds = ui.Cmds.new<Msg>()
     let reading = opened_shop(1u64)
     reading.on(Msg.OpenComments, mut cmds)
-    reading.on(Msg.Cart { msg: .Open }, mut cmds)
-    assert reading.comments_shown && !reading.cart_shown
+    reading.on(Msg.OpenCart, mut cmds)
+    assert reading.shows(.Comments) && !reading.shows(.Cart)
     let buying = opened_shop(1u64)
-    buying.on(Msg.Cart { msg: .Open }, mut cmds)
+    buying.on(Msg.OpenCart, mut cmds)
     buying.on(Msg.OpenComments, mut cmds)
-    assert buying.cart_shown && !buying.comments_shown
+    assert buying.shows(.Cart) && !buying.shows(.Comments)
 }
 
 test "the reader comes back to the same place in the comments" {
@@ -56,21 +54,20 @@ test "the reader comes back to the same place in the comments" {
     let cmds = ui.Cmds.new<Msg>()
     app.on(Msg.OpenComments, mut cmds)
     serve(mut app)
-    let _ = app.take_comments_start()
-    app.comments_scrolled(70.0)
+    let _ = app.take_page_start()
+    let _ = app.page_scrolled(70.0)
     let state = app.saved_state(0.0)
     let again = new_shop()
     assert again.restore(state.view_of())
-    assert again.comments_shown
+    assert again.shows(.Comments)
     let _ = again.show(PHONE, 0.0)
     // Without an answer of the server.
     assert screen_labels(again).contains("Buyer 2, 3 of 5 stars, Fine, 2026-01-03 10:00")
-    assert again.take_comments_start() == .Some(70.0)
+    assert again.take_page_start() == .Some(70.0)
 }
 
 test "a saved place in the comments of a product without any is refused" {
-    let with = product_of(opened_shop(1u64))?
-    let without = product_of(opened_shop(4u64))?
-    assert takes_back(SavedProduct { over: .Comments { list: CommentList {}, offset: 0.0 }, ..move with })
-    assert !takes_back(SavedProduct { over: .Comments { list: CommentList {}, offset: 0.0 }, ..move without })
+    let at_start = SavedPage { content: .Comments { list: CommentList {} }, offset: 0.0 }
+    assert takes_back(product_of(opened_shop(1u64))?, [at_start.clone()])
+    assert !takes_back(product_of(opened_shop(4u64))?, [at_start])
 }

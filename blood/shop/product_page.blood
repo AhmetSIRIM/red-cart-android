@@ -1,0 +1,200 @@
+/// The page of one product: opening it, its photos, and the sheets for its versions and coupons.
+namespace shop
+
+/// How far the product is that the reader wants to see. Its id tells which answer to wait for.
+@derive(Copy, Eq, Show)
+pub enum Arrival {
+    /// In `Shop.product`, if there has been any.
+    Here
+    Loading { id: u64 }
+    Failed { id: u64 }
+}
+
+/// Shows the page of the product with this [id], which first has to come from the server.
+pub fn Shop.open_product(mut s: Shop, id: u64) {
+    s.product = .None
+    s.coupon_sheet = CouponSheet {}
+    s.pages.open(.Product)
+    ask_for_product(mut s, id)
+}
+
+priv fn ask_for_product(mut s: Shop, id: u64) {
+    s.arrival = .Loading { id }
+    s.outbox.push(.ProductPage { id })
+}
+
+priv fn retry_product(mut s: Shop) { if s.arrival is .Failed { id } { ask_for_product(mut s, id) } }
+
+priv fn take_product(mut s: Shop, id: u64, move outcome: Outcome) -> bool {
+    if !s.shows(.Product) || s.arrival != (.Loading { id }) { return false }
+    if move outcome is .ProductPage { product, coupons, first_comments } {
+        s.product = .Some(OpenProduct { product, comments: first_comments, coupons })
+        s.arrival = .Here
+    } else {
+        s.arrival = .Failed { id }
+    }
+    true
+}
+
+pub fn Shop.show_photo(mut s: Shop, page: u64) {
+    let .Some(open) = std.mem.replace(mut s.product, .None) else { return }
+    s.product = .Some(OpenProduct { gallery: Gallery { page }, ..open })
+}
+
+/// The item a screen reader finds where the photos are, while there are several to choose from.
+pub fn Shop.gallery_item(s: Shop) -> Option<ui.Id> {
+    if s.pages.front() != .Some(.Product) { return .None }
+    let .Some(open) = s.product else { return .None }
+    if open.product.other_photos.is_empty() { return .None }
+    .Some(product_scroll_in(page_root(.Product)).child("gallery").child(GALLERY_ITEM))
+}
+
+/// Which way to go through the photos of a product.
+@derive(Copy, Eq)
+pub enum PhotoTurn { Next, Previous }
+
+/// The photo after the shown one, or before it.
+pub fn Shop.photo_beside(s: Shop, turn: PhotoTurn) -> Option<u64> {
+    let .Some(open) = s.product else { return .None }
+    let page = open.gallery.page
+    match turn {
+        .Next => if page < open.product.other_photos.len() { .Some(page + 1u64) } else { .None }
+        .Previous => if page > 0u64 { .Some(page - 1u64) } else { .None }
+    }
+}
+
+priv fn drag_photos(mut s: Shop, event: ui.DragEvent) {
+    let .Some(open) = std.mem.replace(mut s.product, .None) else { return }
+    let gallery = open.gallery
+    gallery.drag(event, s.feed.width, open.product.photos().len(), s.now_ns)
+    s.product = .Some(OpenProduct { gallery, ..open })
+}
+
+priv fn set_picker(mut s: Shop, picker: SpecPicker) {
+    let .Some(open) = std.mem.replace(mut s.product, .None) else { return }
+    s.product = .Some(OpenProduct { picker, ..open })
+}
+
+/// The sheet over the product screen, while it is up.
+pub fn Shop.open_picker(s: Shop) -> Option<SpecPicker> {
+    if s.shows(.Product) && s.product is .Some(open) && open.picker.sheet.shown { .Some(open.picker) } else { .None }
+}
+
+priv fn on_picker(mut s: Shop, msg: PickerMsg, mut cmds: ui.Cmds<Msg>) {
+    let .Some(open) = s.product else { return }
+    let picker = open.picker
+    picker.on(msg, open.product.specs.view_of(), s.now_ns)
+    set_picker(mut s, picker)
+    match msg {
+        .AddToCart => add_to_cart(mut s, mut cmds)
+        .BuyNow => buy_now(mut s)
+        .Open | .Choose | .More | .Fewer | .SwitchView | .Sheet => {}
+    }
+}
+
+/// Puts the chosen version of the open product into the cart, as many of it as are in stock.
+priv fn add_to_cart(mut s: Shop, mut cmds: ui.Cmds<Msg>) {
+    let .Some(open) = s.product else { return }
+    let .Some(chosen) = open.picker.chosen else { return }
+    let wanted = open.picker.quantity
+    let added = s.cart.add(open.product, open.product.specs[chosen], wanted)
+    if added == wanted {
+        tell(mut s, .Success, "Added to cart successfully", mut cmds)
+    } else if added > 0u64 {
+        tell(mut s, .Notice, "Only ${added} more in stock, now in your cart", mut cmds)
+    } else {
+        tell(mut s, .Notice, "All we have in stock is in your cart", mut cmds)
+    }
+}
+
+/// An order of the chosen version of the open product.
+priv fn buy_now(mut s: Shop) {
+    let .Some(open) = s.product else { return }
+    let .Some(chosen) = open.picker.chosen else { return }
+    start_order(mut s, [OrderLine { product: open.product.id, name: open.product.name.clone(), spec: open.product.specs[chosen].clone(), quantity: open.picker.quantity }], .Product)
+}
+
+priv fn on_coupon(mut s: Shop, msg: CouponMsg, mut cmds: ui.Cmds<Msg>) {
+    let .Some(open) = s.product else { return }
+    if msg == .Open && (open.coupons.is_empty() || s.sheet_shown()) { return }
+    s.coupon_sheet.on(msg, s.now_ns)
+    if msg is .Receive { index } {
+        s.wallet.receive(open.coupons[index])
+        tell(mut s, .Success, "Coupon received", mut cmds)
+    }
+}
+
+/// Takes the coupons a host has kept from an earlier run. Returns false when [bytes] are none.
+pub fn Shop.restore_wallet(mut s: Shop, bytes: [u8]) -> bool {
+    let .Some(wallet) = CouponWallet.restored(bytes) else { return false }
+    s.wallet = move wallet
+    true
+}
+
+/// The photos of the open product, the shown one first, and then those that are wanted behind it.
+priv fn product_photos(s: Shop, limit: u64) -> Vec<Photo> {
+    let .Some(open) = s.product else { return tab_photos(s, limit) }
+    let shown = open.product.photos()
+    let wanted: Vec<Photo> = [shown[open.gallery.page]]
+    let bytes = wanted[0].bytes()
+    for photo in shown {
+        if photo != wanted[0] && bytes + photo.bytes() <= limit {
+            wanted.push(photo)
+            bytes += photo.bytes()
+        }
+    }
+    for photo in tab_photos(s, limit - bytes) { if !holds(wanted.view_of(), photo.number) { wanted.push(photo) } }
+    wanted
+}
+
+/// The open product, the photo it shows, the choice of a version and the sheet over it.
+///
+/// It is kept as a whole, so that the reader finds it again without the server.
+@derive(bind.Pack)
+priv struct SavedProduct {
+    product: Product
+    coupons: Vec<Coupon>
+    comments: Vec<Comment>
+    photo: u64
+    picker: SavedPicker
+    /// Which coupons show their instructions, while the sheet with the coupons is up.
+    coupon_sheet: Option<u32>
+}
+
+priv fn saved_product(s: Shop) -> Option<SavedProduct> {
+    let .Some(open) = s.product else { return .None }
+    .Some(SavedProduct {
+        product: open.product.clone(), coupons: open.coupons.clone(), comments: open.comments.clone(), photo: open.gallery.page, picker: saved_picker(open.picker)
+        coupon_sheet: if s.coupon_sheet.sheet.shown { .Some(s.coupon_sheet.expanded) } else { .None }
+    })
+}
+
+/// Opens the product in [saved] again. Changes nothing and returns false when it makes no sense.
+priv fn restore_product(mut s: Shop, saved: SavedProduct) -> bool {
+    let product = saved.product
+    if !product.is_sound() || saved.coupons.len() > MOST_COUPONS || saved.photo > product.other_photos.len() { return false }
+    if saved.coupon_sheet is .Some(_) && saved.coupons.is_empty() { return false }
+    let .Some(picker) = restored_picker(saved.picker, product.specs.view_of()) else { return false }
+    s.product = .Some(OpenProduct { product: product.clone(), comments: saved.comments.clone(), coupons: saved.coupons.clone(), gallery: Gallery { page: saved.photo }, picker })
+    s.arrival = .Here
+    if saved.coupon_sheet is .Some(expanded) { s.coupon_sheet = CouponSheet { sheet: Sheet { shown: true }, expanded } }
+    s.pages.open(.Product)
+    true
+}
+
+/// Draws the page, which has [slid] so far from the side.
+priv fn draw_product_page(s: Shop, width: f32, slid: f32, mut v: ui.View<Msg>) {
+    // It starts at zero, since the first draw of a visit still has the page off the screen.
+    let entered = v.spring("entered", if slid > 0.0 { 1.0 } else { 0.0 }, ui.motion.DRIFT)
+    match s.product {
+        .Some(open) => draw_product_screen(open, s.pages.offset_of(.Product), s.photos, product_screen(s, width, entered), s.glyphs, Msg.Close { page: .Product }, { event => Msg.DragPhotos { event } }, { => Msg.Picker { msg: .Open } }, Msg.Coupon { msg: .Open }, { => Msg.OpenComments }, Msg.OpenCart, mut v)
+        .None => draw_waiting(if s.arrival is .Failed { .. } { .Failed } else { .Loading }, product_screen(s, width, 1.0), s.glyphs, Msg.RetryProduct, mut v)
+    }
+}
+
+priv fn draw_product_sheets(s: Shop, width: f32, mut v: ui.View<Msg>) {
+    let .Some(open) = s.product else { return }
+    let offers: Vec<CouponOffer> = [if s.wallet.holds(coupon.id) { CouponOffer.Received } else { CouponOffer.Receive } for coupon in open.coupons]
+    draw_coupon_sheet("coupon-sheet", "Receive Coupons", s.coupon_sheet, open.coupons, offers, product_screen(s, width, 1.0), s.glyphs, { msg => Msg.Coupon { msg } }, mut v)
+    draw_spec_picker(open.product, open.picker, s.photos, product_screen(s, width, 1.0), s.glyphs, { msg => Msg.Picker { msg } }, mut v)
+}
