@@ -18,10 +18,9 @@ priv const TILE_PHOTO_HEIGHT: f32 = 100.0
 priv const MIN_TILE_TEXT_HEIGHT: f32 = 46.0
 priv const LINE_PHOTO_SIZE: f32 = 50.0
 priv const BUTTON_HEIGHT: f32 = 40.0
-/// A round button's face, and the larger square around it that takes the taps.
+/// The face of a round button, which takes taps in a larger square around it.
 priv const STEP_SIZE: f32 = 24.0
-priv const STEP_TOUCH: f32 = 40.0
-priv const MIN_QUANTITY_WIDTH: f32 = 32.0
+priv const MIN_QUANTITY_WIDTH: f32 = 24.0
 priv const SCRIM: f32 = 0.32
 /// A finger that pulls the sheet down this far closes it, also without a flick.
 priv const CLOSING_WAY: f32 = 56.0
@@ -224,9 +223,9 @@ priv fn draw_list<Msg>(specs: Vec<Spec>, chosen: Option<u64>, photos: PhotoStore
 
 priv fn draw_step<Msg>(key: str, icon: Icon, label: str, quantity: u64, enabled: bool, face: ui.Color, ink: ui.Color, move step: Msg, mut v: ui.View<Msg>) {
     let disc = v.style(ui.Style { corners: .Circle, bg: .Some(face) })
-    let touch = touch_style(STEP_TOUCH / 2.0, ink.with_alpha(if enabled { 0.12 } else { 0.0 }), mut v)
-    v.stack(key, ui.Box { w: .Fixed(STEP_TOUCH), h: .Fixed(STEP_TOUCH) }) { mut v =>
-        v.row("picture", ui.Box { h: .Fixed(STEP_TOUCH), align: .Center, justify: .Center }) { mut v =>
+    let touch = touch_style(TOUCH_SIZE / 2.0, ink.with_alpha(if enabled { 0.12 } else { 0.0 }), mut v)
+    v.stack(key, ui.Box { w: .Fixed(TOUCH_SIZE), h: .Fixed(TOUCH_SIZE) }) { mut v =>
+        v.row("picture", ui.Box { h: .Fixed(TOUCH_SIZE), align: .Center, justify: .Center }) { mut v =>
             v.row("face", ui.Box { w: .Fixed(STEP_SIZE), h: .Fixed(STEP_SIZE), align: .Center, justify: .Center, style: disc }) { mut v =>
                 draw_icon(icon, "icon", 16.0, ink, mut v)
             }
@@ -248,7 +247,7 @@ priv fn draw_stepper<Msg>(quantity: u64, most: u64, of_what: str, s: ProductScre
     let white = ui.Color.from_rgb(0xFFFFFFu32, 1.0)
     let can_grow = quantity < most
     v.row("stepper", ui.Box { w: .Hug, align: .Center }) { mut v =>
-        draw_step("fewer", .Minus, "One fewer${of_what}", quantity, quantity > 1u64, palette.inset, palette.ink.with_alpha(if quantity > 1u64 { 0.6 } else { 0.3 }), move fewer, mut v)
+        draw_step("fewer", .Minus, "One fewer${of_what}", quantity, quantity > 1u64, palette.inset, palette.ink.with_alpha(if quantity > 1u64 { 0.9 } else { 0.3 }), move fewer, mut v)
         v.text_box("number", number, .Fixed(width), .Fixed(size.height), text)
         draw_step("more", .Plus, "One more${of_what}", quantity, can_grow, accent_color().with_alpha(if can_grow { 1.0 } else { 0.5 }), white, move more, mut v)
     }
@@ -267,6 +266,7 @@ priv fn draw_buy_row<Msg>(enabled: bool, s: ProductScreen, send: |PickerMsg| -> 
     let accent = accent_color().with_alpha(strength)
     let size = s.sizes.heading
     let height = std.num.max(BUTTON_HEIGHT, size.height + 8.0)
+    let touch_height = std.num.max(height, TOUCH_SIZE)
     let radius = height / 2.0
     let bordered = v.style(ui.Style { radius, border_w: 1.0, border: .Some(accent) })
     let filled = v.style(ui.Style { radius, gradient: .Some(ui.Gradient { from: accent, to: accent_end_color().with_alpha(strength) }) })
@@ -275,14 +275,18 @@ priv fn draw_buy_row<Msg>(enabled: bool, s: ProductScreen, send: |PickerMsg| -> 
     let flags = if enabled { 0u8 } else { ui.DISABLED }
     let touch = touch_style(radius, ui.Color.from_rgb(0u32, if enabled { 0.12 } else { 0.0 }), mut v)
     v.row("buy", ui.Box { gap: GAP }) { mut v =>
-        v.stack("add", ui.Box { h: .Fixed(height) }) { mut v =>
-            v.row("face", ui.Box { h: .Fixed(height), align: .Center, justify: .Center, style: bordered }) { mut v => v.text("text", "Add to Cart", bordered_text) }
+        v.stack("add", ui.Box { h: .Fixed(touch_height) }) { mut v =>
+            v.row("picture", ui.Box { h: .Fixed(touch_height), align: .Center }) { mut v =>
+                v.row("face", ui.Box { h: .Fixed(height), align: .Center, justify: .Center, style: bordered }) { mut v => v.text("text", "Add to Cart", bordered_text) }
+            }
             v.decorative()
             v.button_box("button", "Add to Cart", .Fill, .Fill, touch, send(.AddToCart))
             v.describe(flags, "")
         }
-        v.stack("now", ui.Box { h: .Fixed(height) }) { mut v =>
-            v.row("face", ui.Box { h: .Fixed(height), align: .Center, justify: .Center, style: filled }) { mut v => v.text("text", "Buy Now", filled_text) }
+        v.stack("now", ui.Box { h: .Fixed(touch_height) }) { mut v =>
+            v.row("picture", ui.Box { h: .Fixed(touch_height), align: .Center }) { mut v =>
+                v.row("face", ui.Box { h: .Fixed(height), align: .Center, justify: .Center, style: filled }) { mut v => v.text("text", "Buy Now", filled_text) }
+            }
             v.decorative()
             v.button_box("button", "Buy Now", .Fill, .Fill, touch, send(.BuyNow))
             v.describe(flags, "")
@@ -303,7 +307,8 @@ priv fn draw_sheet<Msg>(product: Product, picker: SpecPicker, photos: PhotoStore
     let line = v.style(ui.Style { bg: .Some(palette.outline) })
     let touch = touch_style(8.0, palette.ink.with_alpha(0.08), mut v)
     let top = HANDLE_HEIGHT + sizes.title.height + LARGE_GAP
-    let end = LARGE_GAP + std.num.max(BUTTON_HEIGHT, sizes.heading.height + 8.0) + GAP + s.safe_area.bottom
+    let end = GAP + std.num.max(TOUCH_SIZE, sizes.heading.height + 8.0) + SMALL_GAP + s.safe_area.bottom
+    let heading = std.num.max(sizes.heading.height, TOUCH_SIZE)
     let room = std.num.max(s.height - s.safe_area.top - ABOVE_SHEET - top - end, 1.0)
     let sides = ui.Insets.xy(SHEET_PAD, 0.0)
     v.col("sheet", ui.Box { w: .Fixed(wide), style: sheet }) { mut v =>
@@ -321,29 +326,27 @@ priv fn draw_sheet<Msg>(product: Product, picker: SpecPicker, photos: PhotoStore
             draw_cover(product, picker, photos, inner, s, glyphs, mut v)
             v.rect("space-1", ui.Box { h: .Fixed(GAP) })
             v.rect("line", ui.Box { h: .Fixed(0.5), style: line })
-            v.rect("space-2", ui.Box { h: .Fixed(GAP) })
             v.row("heading", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
                 v.col("title", ui.Box { w: .Hug }) { mut v => draw_title("Specification Category", sizes.heading.height, sizes, palette, mut v) }
-                v.stack("view", ui.Box { w: .Fixed(STEP_TOUCH), h: .Fixed(sizes.heading.height) }) { mut v =>
-                    v.row("picture", ui.Box { h: .Fixed(sizes.heading.height), align: .Center, justify: .End }) { mut v =>
+                v.stack("view", ui.Box { w: .Fixed(TOUCH_SIZE), h: .Fixed(heading) }) { mut v =>
+                    v.row("picture", ui.Box { h: .Fixed(heading), align: .Center, justify: .End }) { mut v =>
                         draw_icon(if picker.as_list { .Tiles } else { .List }, "icon", 20.0, palette.ink.with_alpha(0.6), mut v)
                     }
                     v.decorative()
                     v.button_box("button", if picker.as_list { "Show as tiles" } else { "Show as list" }, .Fill, .Fill, touch, send(.SwitchView))
                 }
             }
-            v.rect("space-3", ui.Box { h: .Fixed(GAP) })
             if picker.as_list {
                 draw_list(product.specs, picker.chosen, photos, inner, s, glyphs, send, mut v)
             } else {
                 draw_tiles(product.specs, picker.chosen, photos, inner, s, glyphs, send, mut v)
             }
             if picker.chosen is .Some(_) {
-                v.rect("space-4", ui.Box { h: .Fixed(SMALL_GAP) })
+                v.rect("space-2", ui.Box { h: .Fixed(SMALL_GAP / 2.0) })
                 draw_quantity(picker.quantity, picker.most(product.specs.view_of()), s, glyphs, send, mut v)
             }
         }
-        v.col("end", ui.Box { h: .Fixed(end), pad: ui.Insets { left: SHEET_PAD, top: LARGE_GAP, right: SHEET_PAD } }) { mut v =>
+        v.col("end", ui.Box { h: .Fixed(end), pad: ui.Insets { left: SHEET_PAD, top: GAP, right: SHEET_PAD } }) { mut v =>
             draw_buy_row(picker.chosen is .Some(index) && product.specs[index].stock > 0u64, s, send, mut v)
         }
     }

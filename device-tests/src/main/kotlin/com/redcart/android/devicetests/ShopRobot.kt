@@ -1,0 +1,429 @@
+package com.redcart.android.devicetests
+
+import android.graphics.Bitmap
+import android.graphics.Rect
+import android.os.Build
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Configurator
+import androidx.test.uiautomator.StaleObjectException
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
+import androidx.test.uiautomator.Until
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.random.Random
+import org.junit.Assume.assumeTrue
+import org.junit.rules.ExternalResource
+
+/**
+ * Uses [app] as a reader would, and finds everything by what a screen reader says.
+ *
+ * Every test starts with an empty app and leaves the device's settings as it found them.
+ */
+class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val device = UiDevice.getInstance(instrumentation)
+    private val frames = FrameTimes(device, app)
+    private lateinit var fontScale: String
+    private lateinit var nightMode: String
+
+    override fun before() {
+        fontScale = device.shell("settings get system font_scale").takeUnless { it == "null" } ?: "1.0"
+        nightMode = device.shell("cmd uimode night").substringAfterLast(' ')
+        device.wakeUp()
+        device.setOrientationPortrait()
+        device.shell("pm clear ${app.id}")
+        if (app == TestedApp.CoolMall) passIntroduction()
+    }
+
+    override fun after() {
+        device.shell("settings put system font_scale $fontScale")
+        device.shell("cmd uimode night $nightMode")
+        // While the app is still in front. A home screen that is always upright, as Samsung's, hides that the phone
+        // is set to landscape, and the next test would start that way.
+        device.setOrientationPortrait()
+        device.unfreezeRotation()
+        device.shell("am force-stop ${app.id}")
+    }
+
+    /** CoolMall speaks Chinese at first, and introduces itself on the first start. */
+    private fun passIntroduction() {
+        device.shell("cmd locale set-app-locales ${app.id} --locales en")
+        start()
+        // The introduction ignores a tap that comes while it still moves in.
+        repeat(3) { if (find("Skip", 1_500) != null) tap("Skip") }
+        waitFor("All Products")
+        kill()
+    }
+
+    fun start() {
+        val answer = device.shell("am start -W -n ${app.id}/.MainActivity")
+        check("Status: ok" in answer) { answer }
+        check(device.wait(Until.hasObject(By.pkg(app.id)), TIMEOUT)) { "${app.id} did not start" }
+    }
+
+    /** Stops the app and forgets its screens, as a user can do in the settings. */
+    fun kill() = device.shell("am force-stop ${app.id}")
+
+    /** Leaves the app and ends its process, as Android does when it needs the memory. The next start brings the screens back. */
+    fun killInBackground() {
+        device.pressHome()
+        check(device.wait(Until.gone(By.pkg(app.id)), TIMEOUT)) { "${app.id} is still in front" }
+        repeat(20) {
+            device.shell("am kill ${app.id}")
+            if (process().isEmpty()) return
+            // Android first has to notice that the app is out of use.
+            SystemClock.sleep(250)
+        }
+        error("${app.id} still runs")
+    }
+
+    /** Puts [bytes] in place of the saved cart. */
+    fun replaceSavedCart(bytes: ByteArray) = prepareStorage("--es cart ${bytes.inBase64()}")
+
+    /** Lets every attempt to save the cart fail, as on a phone without free space. */
+    fun refuseToSave() = prepareStorage("--ez read_only true")
+
+    private fun prepareStorage(extras: String) {
+        assumeTrue("only our own app lets the tests prepare its storage", app == TestedApp.RedCart)
+        val answer = device.shell("am broadcast --include-stopped-packages -n ${app.id}/.StorageReceiver $extras")
+        check("result=1" in answer) { answer }
+        kill()
+    }
+
+    /** The id of the app's process, which changes when the app crashes, or nothing while it does not run. */
+    fun process(): String = device.shell("pidof ${app.id}")
+
+    /** Starts the app from nothing, and returns the milliseconds until [label] could be used. */
+    fun timeUntilUsable(label: String): Double {
+        kill()
+        val configurator = Configurator.getInstance()
+        val patience = configurator.waitForIdleTimeout
+        // Asked for in one way only, since every question takes time.
+        val title = if (app == TestedApp.RedCart) described(label) else written(label)
+        // Waiting for a quiet screen would take longer than the start itself.
+        configurator.waitForIdleTimeout = 0
+        try {
+            val asked = System.nanoTime()
+            device.shell("am start -n ${app.id}/.MainActivity")
+            while (System.nanoTime() - asked < TIMEOUT * 1_000_000) {
+                if (device.hasObject(title)) return (System.nanoTime() - asked) / 1e6
+            }
+        } finally {
+            configurator.waitForIdleTimeout = patience
+        }
+        error("\"$label\" did not come up")
+    }
+
+    /** Waits until no new frame has come for a while. */
+    fun waitForPhotos() {
+        val deadline = SystemClock.uptimeMillis() + TIMEOUT
+        do {
+            val start = System.nanoTime()
+            SystemClock.sleep(SETTLE)
+            check(SystemClock.uptimeMillis() < deadline) { "the page does not come to rest" }
+        } while (frames.shownSince(start).isNotEmpty())
+    }
+
+    /** Flings the page once, and returns the milliseconds between the frames that follow. */
+    fun frameGapsOfAFling(): List<Double> {
+        val start = System.nanoTime()
+        fling(device.displayWidth / 2f)
+        SystemClock.sleep(SETTLE)
+        return frames.shownSince(start).zipWithNext { one, next -> (next - one) / 1e6 }
+    }
+
+    /** Makes Android close the screen and build it again, [times] times. */
+    fun recreate(times: Int) = repeat(times) { turn ->
+        device.shell("cmd uimode night ${if (turn % 2 == 0) "yes" else "no"}")
+        SystemClock.sleep(SETTLE)
+    }
+
+    /** The memory in kilobytes that native code, such as Blood's, holds now. */
+    fun nativeMemory(): Int = memoryReport("""Native Heap:\s+(\d+)""")
+
+    /** How many screens the app holds in memory, the closed ones that something still refers to included. */
+    fun screensInMemory(): Int = memoryReport("""Activities:\s+(\d+)""")
+
+    /**
+     * Lets Android's monkey tool do [count] random things, in an order that [seed] repeats.
+     *
+     * It would also stop when another app is in trouble, such as Android's own notification panel, so it
+     * is told to go on. Its report still names every app that crashed or did not respond.
+     */
+    fun letMonkeyLoose(seed: Long, count: Int): String {
+        // Pinned, the app stays in front. Else the monkey soon leaves it, plays with the phone's settings and
+        // leaves windows open that cover the app in every later test.
+        val task = checkNotNull(Regex("""${Regex.escape(app.id)}/\.MainActivity t(\d+)""").find(device.shell("dumpsys activity activities"))) { "${app.id} has no task" }.groupValues[1]
+        device.shell("am task lock $task")
+        try {
+            return device.shell("monkey -p ${app.id} -s $seed --pct-syskeys 0 --pct-anyevent 0 --pct-flip 0 --throttle 10 --ignore-crashes --ignore-timeouts $count 2>&1")
+        } finally {
+            device.shell("am task lock stop")
+            // A pull on the panel that pinning held back may still open it now.
+            SystemClock.sleep(SETTLE)
+            device.shell("cmd statusbar collapse")
+            waitForAndroidsMessages()
+        }
+    }
+
+    /** Android says when it pins and unpins an app, one message after the other, and they would cover the next test's screen. */
+    private fun waitForAndroidsMessages() {
+        // Several of them may wait in line.
+        val deadline = SystemClock.uptimeMillis() + 3 * TIMEOUT
+        var lastSeen = SystemClock.uptimeMillis()
+        while (SystemClock.uptimeMillis() - lastSeen < SETTLE) {
+            check(SystemClock.uptimeMillis() < deadline) { "a message of Android stays on the screen" }
+            if (" Toast}" in device.shell("dumpsys window windows")) lastSeen = SystemClock.uptimeMillis()
+            SystemClock.sleep(100)
+        }
+    }
+
+    /** Taps one of the buttons on the screen, which [random] picks, or now and then scrolls or goes back. */
+    fun doSomething(random: Random) {
+        when (random.nextInt(12)) {
+            0 -> back()
+            1, 2 -> tapWhileScrolling()
+            else -> {
+                val buttons = device.findObjects(By.pkg(app.id).clickable(true))
+                try {
+                    buttons.randomOrNull(random)?.visibleCenter?.let { device.click(it.x, it.y) }
+                } catch (_: StaleObjectException) {
+                    // The screen changed after its buttons were listed. The next step sees the new one.
+                }
+            }
+        }
+        if (!device.hasObject(By.pkg(app.id))) start()
+    }
+
+    fun waitFor(label: String): UiObject2 =
+        checkNotNull(find(label, TIMEOUT)) { "\"$label\" is not on the screen, which has: ${labels()}" }
+
+    fun waitUntilGone(label: String) {
+        val gone = device.wait(Until.gone(described(label)), TIMEOUT) && device.wait(Until.gone(written(label)), TIMEOUT)
+        check(gone) { "\"$label\" is still on the screen" }
+    }
+
+    fun shows(label: String): Boolean = find(label, 0) != null
+
+    /** Whether [label] turns up although it should not, given the time that a screen needs to slide in. */
+    fun turnsUp(label: String): Boolean = find(label, 1_500) != null
+
+    fun tap(label: String) {
+        waitFor(label)
+        device.waitForIdle()
+        waitUntilStill(label).click()
+    }
+
+    /** A page that still moves takes a tap as a wish to stop, and a screen that slides in puts the button elsewhere. */
+    private fun waitUntilStill(label: String): UiObject2 {
+        val deadline = SystemClock.uptimeMillis() + TIMEOUT
+        var last: Rect? = null
+        while (SystemClock.uptimeMillis() < deadline) {
+            try {
+                val item = waitFor(label)
+                val place = item.visibleBounds
+                if (place == last) return item
+                last = place
+            } catch (_: StaleObjectException) {
+                // The item was drawn anew. The next look finds the new one.
+            }
+            SystemClock.sleep(STILL)
+        }
+        error("\"$label\" does not come to rest")
+    }
+
+    /** Presses the button called [label] as a screen reader does, without touching the screen. */
+    fun press(label: String) {
+        waitFor(label)
+        device.waitForIdle()
+        ask(AccessibilityNodeInfo.ACTION_CLICK) { it.isClickable && it.speaks(label) }
+    }
+
+    /** Sends [action] to the first item on the screen that [fits]. */
+    fun ask(action: Int, fits: (AccessibilityNodeInfo) -> Boolean) {
+        val deadline = SystemClock.uptimeMillis() + TIMEOUT
+        // An item that was just drawn anew refuses, so this looks it up again.
+        while (instrumentation.uiAutomation.rootInActiveWindow?.find(fits)?.performAction(action) != true) {
+            check(SystemClock.uptimeMillis() < deadline) { "no item takes action $action among ${labels()}" }
+            SystemClock.sleep(POLL)
+        }
+        device.waitForIdle()
+    }
+
+    /** A screen reader says the texts inside a button as part of the button. */
+    private fun AccessibilityNodeInfo.speaks(label: String): Boolean =
+        (contentDescription ?: text)?.toString() == label ||
+            (0 until childCount).any { place -> getChild(place)?.let { !it.isClickable && it.speaks(label) } == true }
+
+    private fun AccessibilityNodeInfo.find(fits: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? =
+        if (fits(this)) this else (0 until childCount).firstNotNullOfOrNull { getChild(it)?.find(fits) }
+
+    /** What Google's checks for accessibility find wrong with the screen. */
+    fun accessibilityProblems(): List<String> {
+        // The checks judge contrast from a screenshot, which is wrong while the page slides in or a photo sharpens.
+        pictureAtRest(REST_SCALE)
+        return instrumentation.accessibilityProblems()
+    }
+
+    fun back() = device.pressBack()
+
+    fun turnToLandscape() = device.setOrientationLandscape()
+
+    fun turnToPortrait() = device.setOrientationPortrait()
+
+    fun useDarkMode() { device.shell("cmd uimode night yes") }
+
+    fun useLargestText() { device.shell("settings put system font_scale 2.0") }
+
+    /** The size of the screen in its natural position, its density and the Android version. */
+    fun deviceShape(): String {
+        val size = device.shell("wm size").substringAfterLast(' ')
+        val density = device.shell("wm density").substringAfterLast(' ')
+        return "$size, $density dpi, API ${Build.VERSION.SDK_INT}"
+    }
+
+    /** The app without the system's bars, [scale] times smaller, once nothing moves on it any more. */
+    fun picture(scale: Int): Bitmap {
+        assumeTrue("the saved pictures show our own app", app == TestedApp.RedCart)
+        return pictureAtRest(scale)
+    }
+
+    private fun pictureAtRest(scale: Int): Bitmap {
+        device.waitForIdle()
+        var last = screenshot(scale)
+        repeat(20) {
+            SystemClock.sleep(200)
+            val next = screenshot(scale)
+            if (next.sameAs(last)) return next
+            last = next
+        }
+        error("the screen does not come to rest")
+    }
+
+    private fun screenshot(scale: Int): Bitmap {
+        val full = instrumentation.uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
+        val density = instrumentation.context.resources.displayMetrics.density
+        val top = (STATUS_BAR_DP * density).toInt()
+        val app = Bitmap.createBitmap(full, 0, top, full.width, full.height - top - (NAVIGATION_BAR_DP * density).toInt())
+        return Bitmap.createScaledBitmap(app, app.width / scale, app.height / scale, true)
+    }
+
+    /** Scrolls fast and puts the finger down again at once, on a product of the first column, while the page still moves. */
+    fun tapWhileScrolling() {
+        val x = device.displayWidth / 4f
+        fling(x)
+        SystemClock.sleep(50)
+        val tap = SystemClock.uptimeMillis()
+        touch(MotionEvent.ACTION_DOWN, x, device.displayHeight * 0.5f, tap, tap)
+        SystemClock.sleep(50)
+        touch(MotionEvent.ACTION_UP, x, device.displayHeight * 0.5f, tap, SystemClock.uptimeMillis())
+    }
+
+    /**
+     * Moves a finger up fast and lifts it, so that the page keeps moving.
+     *
+     * The events carry the times of an even movement. On a busy device a real delay before the finger
+     * leaves would read as a finger that stopped, and the page would stand still.
+     */
+    private fun fling(x: Float) {
+        val height = device.displayHeight
+        val start = SystemClock.uptimeMillis()
+        touch(MotionEvent.ACTION_DOWN, x, height * 0.7f, start, start)
+        for (step in 1..SWIPE_STEPS) {
+            val time = start + step * SWIPE_STEP_MILLIS
+            SystemClock.sleep((time - SystemClock.uptimeMillis()).coerceAtLeast(0))
+            touch(MotionEvent.ACTION_MOVE, x, height * (0.7f - 0.4f * step / SWIPE_STEPS), start, time)
+        }
+        touch(MotionEvent.ACTION_UP, x, height * 0.3f, start, start + SWIPE_STEPS * SWIPE_STEP_MILLIS)
+    }
+
+    fun scrollDown() {
+        val x = device.displayWidth / 2
+        device.swipe(x, device.displayHeight * 7 / 10, x, device.displayHeight * 3 / 10, 30)
+        device.waitForIdle()
+    }
+
+    /** Scrolls down until [label] is on the screen, which it may already be on a large one. */
+    fun scrollTo(label: String) {
+        repeat(MAX_SCROLLS) { if (!turnsUp(label)) scrollDown() }
+        waitFor(label)
+    }
+
+    /** Moves a finger from the middle of [label] down by [share] of the screen. */
+    fun pullDown(label: String, share: Double) {
+        val from = waitFor(label).visibleCenter
+        device.swipe(from.x, from.y, from.x, from.y + (device.displayHeight * share).toInt(), 20)
+    }
+
+    // Only within the app, since the system's bars have a "Back" as well.
+    private fun described(label: String) = By.pkg(app.id).desc(label)
+
+    private fun written(label: String) = By.pkg(app.id).text(label)
+
+    /** Everything a screen reader finds now. */
+    fun labels(): List<String> = device.findObjects(By.pkg(app.id)).mapNotNull { it.contentDescription ?: it.text }
+
+    private fun memoryReport(line: String): Int {
+        val report = device.shell("dumpsys meminfo ${app.id}")
+        return checkNotNull(Regex(line).find(report)) { report }.groupValues[1].toInt()
+    }
+
+    private fun find(label: String, timeout: Long): UiObject2? {
+        val deadline = System.currentTimeMillis() + timeout
+        do {
+            // Android reports a button with a value under its text, and everything else under its description.
+            (device.findObject(described(label)) ?: device.findObject(written(label)))?.let { return it }
+            Thread.sleep(POLL)
+        } while (System.currentTimeMillis() < deadline)
+        return null
+    }
+
+    private fun touch(action: Int, x: Float, y: Float, downTime: Long, eventTime: Long) {
+        val event = MotionEvent.obtain(downTime, eventTime, action, x, y, 0)
+        event.source = InputDevice.SOURCE_TOUCHSCREEN
+        instrumentation.uiAutomation.injectInputEvent(event, false)
+        event.recycle()
+    }
+
+    private companion object {
+        const val TIMEOUT = 5_000L
+        const val POLL = 50L
+        const val STILL = 100L
+        const val SETTLE = 700L
+
+        /** Small enough to compare quickly, and still shows whether anything moves. */
+        const val REST_SCALE = 3
+        const val MAX_SCROLLS = 3
+        const val STATUS_BAR_DP = 52
+        const val NAVIGATION_BAR_DP = 24
+        const val SWIPE_STEPS = 10
+        const val SWIPE_STEP_MILLIS = 10L
+    }
+}
+
+/** Opens the third product of the feed. */
+fun ShopRobot.openJug() {
+    // CoolMall has a banner above its products.
+    scrollTo(app.jug)
+    tap(app.jug)
+    waitFor("Select Spec")
+}
+
+/** The cart is reached from a product. */
+fun ShopRobot.openCart() {
+    openJug()
+    tap("Cart")
+    waitUntilGone("Select Spec")
+}
+
+/** A cart as `Cart.saved` in `cart.blood` writes it, from the places of products and versions, and quantities. */
+fun savedCart(vararg lines: Triple<Int, Int, Int>): ByteArray {
+    val words = listOf(1) + lines.flatMap { (product, version, quantity) -> listOf(product, version, quantity, 0) }
+    return ByteBuffer.allocate(words.size * Int.SIZE_BYTES).order(ByteOrder.LITTLE_ENDIAN).apply { words.forEach(::putInt) }.array()
+}

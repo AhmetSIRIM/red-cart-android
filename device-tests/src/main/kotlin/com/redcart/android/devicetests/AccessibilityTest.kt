@@ -1,0 +1,68 @@
+package com.redcart.android.devicetests
+
+import android.view.accessibility.AccessibilityNodeInfo
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+
+class AccessibilityTest {
+    @get:Rule
+    val shop = ShopRobot()
+
+    @Test
+    fun theFeedPassesGooglesChecks() {
+        shop.start()
+        shop.waitFor("All Products")
+        assertNoProblems()
+    }
+
+    @Test
+    fun aProductPassesGooglesChecks() {
+        shop.start()
+        shop.openJug()
+        assertNoProblems()
+    }
+
+    @Test
+    fun theSheetPassesGooglesChecks() {
+        shop.start()
+        shop.openJug()
+        shop.tap("Select Spec")
+        shop.waitFor("Select Specification")
+        assertNoProblems()
+    }
+
+    @Test
+    fun theCartPassesGooglesChecks() {
+        shop.start()
+        shop.openJug()
+        shop.tap("Select Spec")
+        shop.tap(shop.app.smallJug)
+        shop.tap("Add to Cart")
+        shop.waitUntilGone("Select Specification")
+        shop.tap("Cart")
+        shop.waitFor("Select All")
+        assertNoProblems()
+    }
+
+    /** A screen reader does not touch the screen. It asks Android to press and to scroll. */
+    @Test
+    fun aProductCanBeBoughtWithAScreenReader() {
+        shop.start()
+        shop.waitFor("All Products")
+        shop.ask(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) { it.isScrollable }
+        shop.waitUntilGone("All Products")
+        shop.ask(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD) { it.isScrollable }
+        shop.waitFor("All Products")
+        shop.scrollTo(shop.app.jug)
+        shop.press(shop.app.jug)
+        shop.press("Select Spec")
+        shop.press(shop.app.smallJug)
+        shop.press("Add to Cart")
+        shop.waitUntilGone("Select Specification")
+        shop.press("Cart")
+        shop.waitFor(shop.app.jugInCart)
+    }
+
+    private fun assertNoProblems() = assertEquals("", shop.accessibilityProblems().joinToString("\n"))
+}
