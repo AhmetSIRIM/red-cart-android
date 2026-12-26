@@ -1,0 +1,16 @@
+/// What the reader can search for.
+namespace shop
+
+/// Longer than any name of a product.
+pub const MOST_KEYWORD_BYTES: u64 = 200u64
+/// The shop shows no more suggestions than these, however many the server sends.
+pub const MOST_KEYWORDS: u64 = 30u64
+
+/// Whether somebody can search for [text].
+pub fn is_keyword(text: str) -> bool { text.len() <= MOST_KEYWORD_BYTES && !text.trim().is_empty() }
+
+pub struct Search {
+    /// The suggestions of the shop, which come all at once.
+    pub keywords: Vec<str> = []
+    pub pages: Pages = Pages {}
+}

@@ -20,6 +20,8 @@ pub fn question_of(request: shop.Request) -> Question {
         .ProductPage { id } => Question { target: "$DETAIL_PATH?goodsId=$id" }
         .CommentPage { product, page } => Question { target: COMMENTS_PATH, body: std.json.encode(CommentRequest { goodsId: "$product", page }) }
         .CartProduct { id } => Question { target: "$PRODUCT_PATH?id=$id" }
+        // CoolMall posts this one without a body.
+        .Keywords => Question { target: KEYWORDS_PATH, body: "{}" }
     }
 }
 
@@ -85,6 +87,13 @@ priv fn products_of(goods: Vec<Goods>) -> Vec<shop.Product> fails { Unusable } {
 /// Whether nothing comes after this page of [found] things.
 priv fn Pagination.is_last(p: Pagination, found: u64) -> bool { found == 0u64 || p.size == 0u64 || p.total == 0u64 || p.page > (p.total - 1u64) / p.size }
 
+/// The names the shop can show, as many as it has room for.
+priv fn names_of(suggested: Vec<SearchKeyword>) -> Vec<str> {
+    let names: Vec<str> = [keyword.name.clone() for keyword in suggested if shop.is_keyword(keyword.name)]
+    names.truncate(shop.MOST_KEYWORDS)
+    names
+}
+
 priv fn data_of<T: std.Json>(response: http.ClientResponse) -> T fails { http.ClientError, Unusable } {
     let answer = response.json<Answer<T>>()?
     if answer.code != SUCCESS { fail Unusable { what: "code ${answer.code}, ${answer.message}" } }
@@ -115,6 +124,7 @@ priv fn read(request: shop.Request, response: http.ClientResponse) -> shop.Outco
             .CommentPage { comments: [comment.comment() for comment in page.list], is_last: page.pagination.is_last(page.list.len()) }
         }
         .CartProduct { .. } => .CartProduct { product: data_of<Goods>(response)?.product()? }
+        .Keywords => .Keywords { keywords: names_of(data_of<Vec<SearchKeyword>>(response)?) }
     }
 }
 

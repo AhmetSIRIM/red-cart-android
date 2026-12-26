@@ -59,6 +59,19 @@ test "a page asks for what CoolMall asks for" {
     }
 }
 
+test "the suggested keywords come as the server orders them, without those nobody could search for" {
+    let names = ["Lamp", "", "  ", "x".repeat(10000u64), "Jug"]
+    let all: Vec<SearchKeyword> = [SearchKeyword { id: i, name: names[i].clone(), sortNum: i } for i: u64 in 0..names.len]
+    assert outcome_of_data(.Keywords, all) is .Keywords { keywords } && keywords == ["Lamp", "Jug"]
+    let crowd: Vec<SearchKeyword> = [SearchKeyword { id: i, name: "Jug $i" } for i: u64 in 0..1000]
+    assert outcome_of_data(.Keywords, crowd) is .Keywords { keywords: shown } && shown.len() == shop.MOST_KEYWORDS
+    provide { http.Client.Stub(.empty()) } {
+        let _ = fetch(SERVER, .Keywords)
+        let asked = http.ClientStubCtrl.requests()
+        assert asked[0].url == "http://shop/app/goods/search/keyword/list" && asked[0].method == .Post
+    }
+}
+
 test "a product is gone only when the server itself says so" {
     let refusal = std.json.encode(Refusal { code: NOT_SOLD, message: "not sold" })
     assert outcome_of(.CartProduct { id: 1u64 }, 404u16, refusal) is .Gone

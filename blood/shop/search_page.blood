@@ -1,0 +1,12 @@
+/// The page where the reader looks for products.
+namespace shop
+
+priv fn take_keywords(mut s: Shop, move outcome: Outcome) -> bool {
+    if move outcome is .Keywords { keywords } {
+        if !s.search.pages.end(1u64, false, true) { return false }
+        s.search.keywords = move keywords
+        true
+    } else {
+        s.search.pages.end(1u64, true, false)
+    }
+}

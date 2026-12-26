@@ -9,6 +9,7 @@ pub const DETAIL_PATH: str = "/app/page/goodsDetail"
 pub const PRODUCT_PATH: str = "/app/goods/info/info"
 pub const SPECS_PATH: str = "/app/goods/spec/list"
 pub const COMMENTS_PATH: str = "/app/goods/comment/page"
+pub const KEYWORDS_PATH: str = "/app/goods/search/keyword/list"
 
 /// CoolMall's code for an answer without an error.
 pub const SUCCESS: u64 = 1000u64
@@ -120,6 +121,9 @@ pub struct GoodsCoupon { pub id: u64, pub title: str, pub description: str, pub 
 /// Here CoolMall sends the product as text.
 @derive(std.Json)
 pub struct CommentRequest { pub goodsId: str, pub page: u64 = 1u64, pub size: u64 = shop.PAGE_SIZE }
+
+@derive(std.Json)
+pub struct SearchKeyword { pub id: u64, pub name: str, pub sortNum: u64 = 0u64 }
 
 @derive(std.Json)
 pub struct Answer<T> { pub code: u64 = SUCCESS, pub message: str = "success", pub data: T }

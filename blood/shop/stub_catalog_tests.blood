@@ -69,6 +69,7 @@ priv fn stub_answer(request: Request) -> Answer {
         // Two pages, of three comments and of one.
         .CommentPage { page, .. } => .CommentPage { comments: if page == 1u64 { [stub_comment(i) for i: u64 in 0..3] } else { [stub_comment(3u64)] }, is_last: page == 2u64 }
         .CartProduct { id } => .CartProduct { product: stub_product(id - 1u64) }
+        .Keywords => .Keywords { keywords: ["Mug", "Jug", "Lamp"] }
     }
     Answer { request, outcome }
 }

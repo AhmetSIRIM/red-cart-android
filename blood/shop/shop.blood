@@ -41,6 +41,7 @@ pub struct Shop {
     priv cart_tab: ScrollPlace
     /// What lies over the tabs. What a page shows stays after it is closed, because it is still seen sliding away.
     pub pages: PageStack
+    pub search: Search
     /// The product opened last, none before it has arrived.
     pub product: Option<OpenProduct>
     pub arrival: Arrival
@@ -72,7 +73,7 @@ pub struct Shop {
 pub fn Shop.new(move address: Address, move glyphs: GlyphWidths) -> Shop {
     Shop {
         safe_area: ui.Insets.all(0.0), text_sizes: TextSizes {}, palette: Palette.light(), glyphs: move glyphs, address: move address, photos: PhotoStore.new()
-        tab: .Home, feed: Feed.new(), cart_tab: ScrollPlace {}, pages: PageStack.new(), product: .None, arrival: .Here, coupon_sheet: CouponSheet {}, wallet: CouponWallet {}, comment_list: CommentList {}
+        tab: .Home, feed: Feed.new(), cart_tab: ScrollPlace {}, pages: PageStack.new(), search: Search {}, product: .None, arrival: .Here, coupon_sheet: CouponSheet {}, wallet: CouponWallet {}, comment_list: CommentList {}
         cart: Cart {}, unchecked: [], order: .None, order_turned_ns: 0u64, toast: Toast {}, height: 0.0, clock: 0i64, now_ns: 0u64
         restored: .None, is_resumed: false, glyphs_changed: false, outbox: []
     }
@@ -157,6 +158,7 @@ pub fn Shop.take_answer(mut s: Shop, move answer: Answer) -> bool {
         .ProductPage { id } => take_product(mut s, id, move outcome)
         .CommentPage { product, page } => take_comment_page(mut s, product, page, move outcome)
         .CartProduct { id } => take_cart_product(mut s, id, move outcome)
+        .Keywords => take_keywords(mut s, move outcome)
     }
 }
 

@@ -34,6 +34,10 @@ priv fn comments_between(catalog: dummy_data.Catalog, index: u64, start: u64, en
 /// The coupons that count for the product at [index].
 priv fn coupons_at(catalog: dummy_data.Catalog, index: u64) -> Vec<shop_api.GoodsCoupon> { [shop_api.GoodsCoupon.of(coupon) for coupon in catalog.coupons_for(index)] }
 
+priv fn suggested_keywords(catalog: dummy_data.Catalog) -> Vec<shop_api.SearchKeyword> {
+    [shop_api.SearchKeyword { id: i + 1u64, name: catalog.keywords[i].clone(), sortNum: i } for i: u64 in 0..catalog.keywords.len()]
+}
+
 /// The place of the product that the query names with [key].
 priv fn asked_product(req: http.Request, key: str, catalog: dummy_data.Catalog) -> Option<u64> {
     let query = try { std.text.from_utf8(req.query().to_vec())? } catch { std.Malformed { .. } => return .None }
@@ -69,6 +73,7 @@ layer ProductServer: http.App needs { std.sys.Fs } {
         b.add(.Get, "/photo/{file}", 5)?
         b.add(.Post, shop_api.COMMENTS_PATH, 6)?
         b.add(.Post, shop_api.TYPES_PATH, 7)?
+        b.add(.Post, shop_api.KEYWORDS_PATH, 8)?
     }
 
     fn handle(mut req: http.Request) -> http.Response {
@@ -102,6 +107,7 @@ layer ProductServer: http.App needs { std.sys.Fs } {
                 answer(shop_api.CommentPage { list: comments_between(catalog, index, start, std.u64.saturating_add(start, asked.size)), pagination })
             }
             7 => answer(shop_api.GoodsType.all_of(catalog.type_groups, ADDRESS))
+            8 => answer(suggested_keywords(catalog))
             _ => photo_answer(req.param(0) ?? "", catalog)
         }
     }

@@ -12,6 +12,8 @@ pub enum Request {
     CommentPage { product: u64, page: u64 }
     /// What a product in the cart costs now, and how many are left.
     CartProduct { id: u64 }
+    /// What the shop suggests to search for.
+    Keywords
 }
 
 @derive(Eq, bind.Pack)
@@ -20,6 +22,7 @@ pub enum Outcome {
     ProductPage { product: Product, coupons: Vec<Coupon>, first_comments: Vec<Comment> }
     CommentPage { comments: Vec<Comment>, is_last: bool }
     CartProduct { product: Product }
+    Keywords { keywords: Vec<str> }
     /// The server does not have it any more.
     Gone
     /// [reason] is for the log.
@@ -46,6 +49,12 @@ pub fn Answer.packed(a: Answer) -> Vec<u8> { pack_saved(SENT_ANSWER, a) }
 
 pub fn Answer.unpacked(bytes: [u8]) -> Option<Answer> { unpack_saved(SENT_ANSWER, bytes) }
 
-/// Whether [a] holds as long as the reader stays in the shop. Asking again for a part of the feed that is already on the
-/// screen would only make the reader wait.
-pub fn Answer.is_lasting(a: Answer) -> bool { a.outcome is .Feed { .. } }
+/// Whether [a] holds as long as the reader stays in the shop. Asking again for something that is already on the
+/// screen would only make the reader wait. An answer without anything in it may be another one the next time.
+pub fn Answer.is_lasting(a: Answer) -> bool {
+    match a.outcome {
+        .Feed { products, .. } => !products.is_empty()
+        .Keywords { keywords } => !keywords.is_empty()
+        .ProductPage { .. } | .CommentPage { .. } | .CartProduct { .. } | .Gone | .Failed { .. } => false
+    }
+}

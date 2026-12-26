@@ -89,13 +89,15 @@ pub struct Catalog {
     pub comments: Vec<shop.Comment>
     pub coupons: Vec<shop.Coupon>
     pub type_groups: Vec<shop.TypeGroup>
+    /// What the shop suggests to search for.
+    pub keywords: Vec<str>
 }
 
 pub fn catalog() -> Catalog {
     Catalog {
         products: [product_at(i) for i in 0..CATALOG_SIZE]
         photo_count: PHOTO_ITEMS.len() + EXTRA_PHOTOS.len()
-        comments: comments(), coupons: coupons(), type_groups: type_groups()
+        comments: comments(), coupons: coupons(), type_groups: type_groups(), keywords: keywords()
     }
 }
 

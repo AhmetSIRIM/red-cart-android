@@ -1,0 +1,9 @@
+/// Invented suggestions of what to search for.
+namespace dummy_data
+
+/// Each is part of the name of some product.
+priv const KEYWORDS: [str; 10] = [
+    "Lamp", "Teapot", "Headphones", "Green Silk Dress", "Guitar", "Jug", "Alarm Clock", "Backpack", "Candlestick", "Basket"
+]
+
+priv fn keywords() -> Vec<str> { [keyword.clone() for keyword in KEYWORDS] }

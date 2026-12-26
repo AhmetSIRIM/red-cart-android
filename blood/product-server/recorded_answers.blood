@@ -23,6 +23,7 @@ priv fn recorded_line(request: shop.Request) -> str needs { http.App } fails { s
 
 priv fn recorded_answers() -> str needs { http.App } fails { std.Malformed } {
     let lines = recorded_line(.Home)?
+    lines.push(recorded_line(.Keywords)?)
     for page: u64 in 2..=RECORDED_PAGES { lines.push(recorded_line(.FeedPage { page })?) }
     for id: u64 in 1..=RECORDED_PRODUCTS {
         lines.push(recorded_line(.ProductPage { id })?)
