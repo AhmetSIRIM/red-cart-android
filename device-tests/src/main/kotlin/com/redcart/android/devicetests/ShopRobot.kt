@@ -4,6 +4,7 @@ import android.graphics.Rect
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.StaleObjectException
@@ -128,6 +129,38 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
             SystemClock.sleep(STILL)
         }
         error("\"$label\" does not come to rest")
+    }
+
+    /** Presses the button called [label] as a screen reader does, without touching the screen. */
+    fun press(label: String) {
+        waitFor(label)
+        device.waitForIdle()
+        ask(AccessibilityNodeInfo.ACTION_CLICK) { it.isClickable && it.speaks(label) }
+    }
+
+    /** Sends [action] to the first item on the screen that [fits]. */
+    fun ask(action: Int, fits: (AccessibilityNodeInfo) -> Boolean) {
+        val deadline = SystemClock.uptimeMillis() + TIMEOUT
+        // An item that was just drawn anew refuses, so this looks it up again.
+        while (instrumentation.uiAutomation.rootInActiveWindow?.find(fits)?.performAction(action) != true) {
+            check(SystemClock.uptimeMillis() < deadline) { "no item takes action $action among ${labels()}" }
+            SystemClock.sleep(POLL)
+        }
+        device.waitForIdle()
+    }
+
+    /** A screen reader says the texts inside a button as part of the button. */
+    private fun AccessibilityNodeInfo.speaks(label: String): Boolean =
+        (contentDescription ?: text)?.toString() == label ||
+            (0 until childCount).any { place -> getChild(place)?.let { !it.isClickable && it.speaks(label) } == true }
+
+    private fun AccessibilityNodeInfo.find(fits: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? =
+        if (fits(this)) this else (0 until childCount).firstNotNullOfOrNull { getChild(it)?.find(fits) }
+
+    /** What Google's checks for accessibility find wrong with the screen. */
+    fun accessibilityProblems(): List<String> {
+        device.waitForIdle()
+        return instrumentation.accessibilityProblems()
     }
 
     fun back() = device.pressBack()

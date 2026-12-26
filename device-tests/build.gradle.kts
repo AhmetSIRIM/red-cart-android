@@ -34,7 +34,10 @@ androidComponents {
 }
 
 dependencies {
+    implementation(libs.accessibility.test.framework)
     implementation(libs.androidx.test.junit)
     implementation(libs.androidx.test.runner)
+    // The accessibility checks return collections of Guava, but do not bring it along for the compiler.
+    implementation(libs.guava)
     implementation(libs.uiautomator)
 }
