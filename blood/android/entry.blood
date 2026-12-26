@@ -204,10 +204,7 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
         if kind == ui.android.EV_EDGES {
             if ui.android.Edges.decode(text) is .Some(edges) {
                 let covered = edges.combined()
-                // The field is the last thing on its page, so its end is what the keyboard would cover.
-                if covered.bottom > session.app.safe_area.bottom && written_field(session) is .Some(_) && session.app.page_scroll() is .Some(scroll) {
-                    scroll_to(mut session, scroll, PAST_THE_END, now_ns)
-                }
+                if covered.bottom > session.app.safe_area.bottom && written_field(session) is .Some(field) { uncover(mut session, field, now_ns) }
                 session.app.safe_area = ui.Insets {
                     left: covered.left, top: covered.top, right: covered.right, bottom: covered.bottom
                 }
@@ -239,7 +236,7 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
             session.screen_reader_on = session.surface.reader_enabled(ev)
             session.reader_tree.clear()
         } else if kind == ui.android.EV_ACCESS_ACTION {
-            if !turn_photo(mut session, ev, text) && !replace_remark(mut session, ev, text) { let _ = session.surface.scroll_page(ev) }
+            if !turn_photo(mut session, ev, text) && !replace_writing(mut session, ev, text) { let _ = session.surface.scroll_page(ev) }
         } else if take_edit(mut session, ev, text) {
         } else if kind <= ui.engine.EV_KEY_UP {
             let before = front(session.app)
@@ -267,7 +264,7 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
         fit_page(mut session, now_ns)
         if kind == ui.engine.EV_TICK {
             session.surface.step(session.app, handle)
-            if written_field(session) is .Some(field) { let _ = session.surface.overlay(field) }
+            if written_field(session) is .Some(field) { let _ = session.surface.overlay(field.id()) }
             session.surface.show(handle)
             // Layout moves a scroll that is past the end of the content, so other cards may be in view.
             fit_feed(mut session, now_ns)
@@ -290,7 +287,7 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
         let back = if session.app.pages.front() is .Some(_) { ui.android.REQ_BACK } else { 0u32 }
         session.editor_state = editor_state(session)
         // Any number but zero opens the keyboard.
-        let editor_bytes = if !session.editor_state.is_empty() { shop.MOST_REMARK_BYTES.to_u32() } else { 0u32 }
+        let editor_bytes = if !session.editor_state.is_empty() { 1u32 } else { 0u32 }
         session.surface.requests(editor_bytes, dirty) | back | stop_fling | pull
     }
 }

@@ -68,32 +68,8 @@ priv fn on_order(mut s: Shop, msg: OrderMsg, mut cmds: ui.Cmds<Msg>) {
     s.order = .Some(move order)
 }
 
-/// The field for a remark, while the reader can write in it.
-pub fn Shop.remark_field(s: Shop) -> Option<ui.Id> {
-    if s.shows(.Order) && s.order is .Some(order) && order.page == .Confirm && !order.coupon_sheet.sheet.shown { .Some(remark_field_in(page_root(.Order))) } else { .None }
-}
-
-/// Takes what the reader has written so far. What a remark has no room for is left out.
-pub fn Shop.write_remark(mut s: Shop, text: str, selection: ui.FieldSelection, text_height: f32) {
-    let .Some(order) = std.mem.replace(mut s.order, .None) else { return }
-    let fitting = fitting_remark(text)
-    let is_cut = fitting.len() != text.len()
-    let remark = Remark {
-        selection: ui.FieldSelection { anchor: std.num.min(selection.anchor, fitting.len()), caret: std.num.min(selection.caret, fitting.len()) }
-        revision: order.remark.revision + (if is_cut { 1u64 } else { 0u64 })
-        text: fitting, text_height
-    }
-    s.order = .Some(Order { remark, ..move order })
-}
-
-/// Puts [text] in place of the remark, for a reader who does not use Android's editor.
-pub fn Shop.replace_remark(mut s: Shop, text: str) {
-    let .Some(before) = s.order else { return }
-    s.write_remark(text, ui.FieldSelection { anchor: text.len(), caret: text.len() }, before.remark.text_height)
-    let .Some(order) = std.mem.replace(mut s.order, .None) else { return }
-    order.remark.revision += 1u64
-    s.order = .Some(move order)
-}
+/// Whether the reader can write a remark now.
+priv fn can_write_remark(s: Shop) -> bool { s.order is .Some(order) && order.page == .Confirm && !order.coupon_sheet.sheet.shown }
 
 /// Whether other goods are near the screen after a scroll.
 priv fn order_changes(s: Shop, from: f32, to: f32) -> bool {

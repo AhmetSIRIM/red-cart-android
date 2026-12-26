@@ -1,0 +1,101 @@
+/// Text that the reader writes.
+namespace shop
+
+/// What a field holds. A host that has an editor of its own keeps the two the same.
+pub struct Writing {
+    pub text: str = ""
+    pub selection: ui.FieldSelection = ui.FieldSelection {}
+    /// Counts the texts that did not come from the editor.
+    pub revision: u64 = 0u64
+    /// What the text needs, as far as the host has measured it.
+    pub text_height: f32 = 0.0
+}
+
+/// [text] with the caret behind it.
+pub fn Writing.starting(move text: str) -> Writing {
+    let end = text.len()
+    Writing { text: move text, selection: ui.FieldSelection { anchor: end, caret: end } }
+}
+
+/// The start of [text] that fits in [most_bytes], without cutting a character in half.
+pub fn fitting_text(text: str, most_bytes: u64) -> str {
+    if text.len() <= most_bytes { return text.clone() }
+    let end = most_bytes
+    while (text.byte(end) & 0xC0u8) == 0x80u8 { end -= 1u64 }
+    let bytes: [u8] = text
+    std.text.from_utf8_lossy(bytes[0u64..end])
+}
+
+/// Takes what the editor holds now. [fitting] is what the field takes of [text].
+pub fn Writing.write(mut w: Writing, text: str, fitting: str, selection: ui.FieldSelection, text_height: f32) {
+    // The editor still has the whole text, and a new revision brings it the other one.
+    if fitting != text { w.revision += 1u64 }
+    w.selection = ui.FieldSelection { anchor: std.num.min(selection.anchor, fitting.len()), caret: std.num.min(selection.caret, fitting.len()) }
+    w.text = fitting.clone()
+    w.text_height = text_height
+}
+
+/// Puts [fitting] in place of everything, for a text that does not come from the editor.
+pub fn Writing.replace(mut w: Writing, fitting: str) {
+    let Writing { text, selection, .. } = Writing.starting(fitting.clone())
+    w.text = text
+    w.selection = selection
+    w.revision += 1u64
+}
+
+/// The fields of the shop.
+@derive(Copy, Eq)
+pub enum Field { Remark }
+
+/// The fields that the reader can write in now.
+pub fn Shop.fields(s: Shop) -> Vec<Field> {
+    match s.pages.front() {
+        .Some(.Order) => if can_write_remark(s) { [Field.Remark] } else { [] }
+        .Some(_) | .None => []
+    }
+}
+
+pub fn Field.id(field: Field) -> ui.Id { match field { .Remark => remark_field_in(page_root(.Order)) } }
+
+/// What [field] takes of [text].
+priv fn Field.fitting(field: Field, text: str) -> str { match field { .Remark => fitting_text(text, MOST_REMARK_BYTES) } }
+
+/// What [field] holds.
+pub fn Shop.writing(s: Shop, field: Field) -> Option<Writing> {
+    match field { .Remark => if s.order is .Some(order) { .Some(order.remark.clone()) } else { .None } }
+}
+
+/// Changes nothing when the reader cannot write in [field] any more.
+priv fn change_writing(mut s: Shop, field: Field, change: |mut Writing| -> ()) {
+    if !s.fields().contains(field) { return }
+    match field {
+        .Remark => {
+            let .Some(order) = std.mem.replace(mut s.order, .None) else { return }
+            change(mut order.remark)
+            s.order = .Some(move order)
+        }
+    }
+}
+
+/// Takes what the reader has written so far in [field].
+pub fn Shop.write(mut s: Shop, field: Field, text: str, selection: ui.FieldSelection, text_height: f32) {
+    let fitting = field.fitting(text)
+    change_writing(mut s, field, { mut writing => writing.write(text, fitting, selection, text_height) })
+}
+
+/// Puts [text] in place of what [field] holds. Android's editor takes it over, also while it is open.
+pub fn Shop.replace_writing(mut s: Shop, field: Field, text: str) {
+    let fitting = field.fitting(text)
+    change_writing(mut s, field, { mut writing => writing.replace(fitting) })
+}
+
+/// Far below the end of any page. The layout moves such a scroll back to the end.
+pub const PAST_THE_END: f32 = 1000000.0
+
+/// How to scroll so that the keyboard does not cover [field]: what to scroll, and how far.
+pub fn Shop.field_scroll(s: Shop, field: Field) -> Option<(ui.Id, f32)> {
+    match field {
+        // It is the last thing on its page.
+        .Remark => .Some((s.page_scroll()?, PAST_THE_END))
+    }
+}

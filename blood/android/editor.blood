@@ -1,0 +1,74 @@
+/// The fields of the shop, written in Android's own editor.
+namespace shop.android
+
+/// The field Android's own editor lies over, while the reader writes in it.
+priv fn written_field(session: Session) -> Option<shop.Field> {
+    for field in session.app.fields() { if session.surface.inner.window.focused() == field.id() { return .Some(field) } }
+    .None
+}
+
+/// What a text of many lines needs above and below it in the height that Android's editor reports.
+priv const EDITOR_PAD: f32 = 8.0
+
+/// A color as Android writes it.
+priv fn rgb_of(color: ui.Color) -> u32 {
+    (ui.linear_to_srgb_u8(color.r).to_u32() << 16u32) | (ui.linear_to_srgb_u8(color.g).to_u32() << 8u32) | ui.linear_to_srgb_u8(color.b).to_u32()
+}
+
+/// Android's editor for [field] with its text in it, in the look of the field below.
+priv fn editor_for(app: shop.Shop, field: shop.Field) -> Option<ui.android.Editor> {
+    let writing = app.writing(field)?
+    let line = app.text_sizes.heading
+    let editor = ui.android.Editor {
+        value: writing.text.clone(), selection: writing.selection, revision: writing.revision
+        size: line.size, line_height: line.height, rgb: rgb_of(app.palette.ink), caret_rgb: .Some(rgb_of(shop.accent_color()))
+        hint_rgb: rgb_of(app.palette.secondary)
+    }
+    .Some(match field {
+        .Remark => ui.android.Editor {
+            placeholder: shop.REMARK_HINT, keyboard: .Message, action: .Newline
+            height: writing.text_height + EDITOR_PAD, max_height: shop.PAST_THE_END, ..editor
+        }
+    })
+}
+
+priv fn editor_state(session: Session) -> Vec<u8> {
+    let nothing: Vec<u8> = []
+    let .Some(field) = written_field(session) else { return nothing }
+    let .Some(editor) = editor_for(session.app, field) else { return nothing }
+    let state: Vec<u8> = [0u8 for _i: u64 in 0..editor.write(session.surface, field.id(), mut nothing)]
+    let _ = editor.write(session.surface, field.id(), mut state)
+    state
+}
+
+/// Scrolls so that the keyboard does not cover [field].
+priv fn uncover(mut session: Session, field: shop.Field, now_ns: u64) {
+    if session.app.field_scroll(field) is .Some((scroll, offset)) { scroll_to(mut session, scroll, offset, now_ns) }
+}
+
+/// Takes what Android's editor reports. Returns whether [ev] came from it.
+priv fn take_edit(mut session: Session, ev: ui.engine.HostEvent, data: [u8]) -> bool {
+    if ev.kind != ui.android.EV_EDIT && ev.kind != ui.android.EV_EDITOR_HEIGHT { return false }
+    for field in session.app.fields() {
+        let .Some(editor) = editor_for(session.app, field) else { continue }
+        // The editor of another field takes nothing.
+        if !editor.receive(field.id(), ev, data) { continue }
+        session.app.write(field, editor.value, editor.selection, editor.height - EDITOR_PAD)
+        session.surface.inner.window.invalidate()
+        // A field that grows would do so behind the bar below it.
+        if ev.kind == ui.android.EV_EDITOR_HEIGHT { uncover(mut session, field, ev.t_ns) }
+    }
+    true
+}
+
+/// Takes a text that a service such as voice control sends as a whole. Returns whether [ev] was one.
+priv fn replace_writing(mut session: Session, ev: ui.engine.HostEvent, data: [u8]) -> bool {
+    if ev.mods != ui.android.SET_TEXT { return false }
+    for field in session.app.fields() {
+        if field.id() != ui.engine.a11y_event_id(ev) { continue }
+        session.app.replace_writing(field, std.text.from_utf8_lossy(data))
+        session.surface.inner.window.invalidate()
+        return true
+    }
+    false
+}
