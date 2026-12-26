@@ -18,7 +18,7 @@
       "matchDepNames": ["anomalyco/blood"],
       "groupName": "Blood",
       "prBodyNotes": [
-        "Renovate cannot finish a Blood upgrade. Before merging, run `blood pkg lock`, copy the Android files from the new Blood version again, and follow `.claude/rules/blood-patches.md` for our patches."
+        "Renovate cannot finish a Blood upgrade. Before merging, run `blood pkg lock`, copy the Android files from the new Blood version again, and follow `.claude/rules/blood.md` for our patches."
       ]
     }
   ]
