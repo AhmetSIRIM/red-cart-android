@@ -23,6 +23,8 @@ struct Session {
     wallet_file: KeptFile = KeptFile { name: "coupons" }
     /// The latest frame as TalkBack reads it; empty while no screen reader is on.
     reader_tree: Vec<u8> = []
+    /// What Android's editor has to show; empty while the reader writes nothing.
+    editor_state: Vec<u8> = []
 }
 
 /// Not a photo number. MainActivity sends one byte with it: 1 in dark mode, 0 otherwise.
@@ -56,6 +58,18 @@ priv const MEASURED_SIZE: f32 = 100.0
 priv fn glyph_share(handle: u64, glyph: str, face: u8) -> f32 needs { ui.WindowHost } {
     let bytes: [u8] = glyph
     ui.WindowHost.measure_text(handle, bytes, MEASURED_SIZE, face.to_u64(), bytes[0u64..0u64]) / MEASURED_SIZE
+}
+
+/// Seconds since 1970 on the clock the reader sees. Android always knows its time zone; if it did not, this would be UTC.
+priv fn local_seconds() -> i64 needs { AndroidLog, std.sys.Clock } {
+    let now = std.time.Timestamp { ns: std.time.wall_ns() }
+    let offset = try { std.sys.Clock.zone_offset(now)? } catch {
+        std.sys.IoError { kind, .. } => {
+            AndroidLog.warn("the time zone is not known: ${kind.message()}")
+            0i64
+        }
+    }
+    now.ns / 1000000000i64 + offset
 }
 
 /// None until the host has a renderer: before that it measures every text as zero wide.
@@ -117,6 +131,14 @@ priv fn turn_photo(mut session: Session, ev: ui.engine.HostEvent, label: [u8]) -
     true
 }
 
+/// Takes a remark that a service such as voice control sends as a whole. Returns whether [ev] was one.
+priv fn replace_remark(mut session: Session, ev: ui.engine.HostEvent, data: [u8]) -> bool {
+    if ev.mods != ui.android.SET_TEXT || session.app.remark_field() != .Some(ui.engine.a11y_event_id(ev)) { return false }
+    session.app.replace_remark(std.text.from_utf8_lossy(data))
+    session.surface.inner.window.invalidate()
+    true
+}
+
 /// Reads the file at [path] and remembers it, so that `KeptFile.keep` can write to it later. None when it
 /// holds nothing usable; [held] is what an empty one would hold.
 priv fn KeptFile.open(mut k: KeptFile, path: [u8], move held: Vec<u8>) -> Option<Vec<u8>> needs { AndroidLog, std.sys.Fs } {
@@ -162,7 +184,19 @@ priv fn load_wallet(mut session: Session, path: [u8]) needs { AndroidLog, std.sy
 }
 
 /// What of the shop is in front.
-priv fn page(app: shop.Shop) -> (bool, bool, bool, bool) { (app.product_shown, app.cart_shown, app.comments_shown, app.sheet_shown()) }
+@derive(Copy, Eq)
+struct Page {
+    product: bool
+    cart: bool
+    comments: bool
+    sheet: bool
+    /// The page of an order, or `ui.Id.none()`.
+    order: ui.Id
+}
+
+priv fn page(app: shop.Shop) -> Page {
+    Page { product: app.product_shown, cart: app.cart_shown, comments: app.comments_shown, sheet: app.sheet_shown(), order: app.order_scroll() ?? ui.Id.none() }
+}
 
 /// Whether the pressed button lies on something that scrolls.
 priv fn presses_scrolled(session: Session) -> bool {
@@ -223,6 +257,70 @@ priv fn fit_comments(mut session: Session, now_ns: u64) {
     session.app.comments_scrolled(session.surface.inner.window.scroll_of(scroll))
 }
 
+/// Scrolls the page of an order to where it starts, and tells the shop what part of it is on the screen.
+priv fn fit_order(mut session: Session, now_ns: u64) {
+    let .Some(scroll) = session.app.order_scroll() else { return }
+    if session.app.take_order_start() is .Some(start) {
+        session.scroll_to(scroll, start, now_ns)
+    }
+    if session.app.order_scrolled(session.surface.inner.window.scroll_of(scroll)) {
+        session.surface.inner.window.invalidate()
+    }
+}
+
+/// Far below the end of any order, for a scroll that the next layout moves back to the end.
+priv const PAST_THE_END: f32 = 1000000.0
+
+/// The field Android's own editor lies over, while the reader writes in it.
+priv fn written_field(session: Session) -> Option<ui.Id> {
+    let .Some(field) = session.app.remark_field() else { return .None }
+    if session.surface.inner.window.focused() == field { .Some(field) } else { .None }
+}
+
+/// What the remark needs above and below its text in the height that Android's editor reports.
+priv const EDITOR_PAD: f32 = 8.0
+
+/// A color as Android writes it.
+priv fn rgb_of(color: ui.Color) -> u32 {
+    (ui.linear_to_srgb_u8(color.r).to_u32() << 16u32) | (ui.linear_to_srgb_u8(color.g).to_u32() << 8u32) | ui.linear_to_srgb_u8(color.b).to_u32()
+}
+
+/// Android's editor with the remark in it, in the look of the field below.
+priv fn remark_editor(app: shop.Shop) -> Option<ui.android.Editor> {
+    let .Some(order) = app.order else { return .None }
+    let remark = order.remark
+    let line = app.text_sizes.heading
+    .Some(ui.android.Editor {
+        value: remark.text.clone(), selection: remark.selection, revision: remark.revision, placeholder: shop.REMARK_HINT
+        keyboard: .Message, action: .Newline, height: remark.text_height + EDITOR_PAD, max_height: PAST_THE_END
+        size: line.size, line_height: line.height, rgb: rgb_of(app.palette.ink), caret_rgb: .Some(rgb_of(shop.accent_color()))
+        hint_rgb: rgb_of(app.palette.secondary)
+    })
+}
+
+priv fn editor_state(session: Session) -> Vec<u8> {
+    let nothing: Vec<u8> = []
+    let .Some(field) = written_field(session) else { return nothing }
+    let .Some(editor) = remark_editor(session.app) else { return nothing }
+    let state: Vec<u8> = [0u8 for _i: u64 in 0..editor.write(session.surface, field, mut nothing)]
+    let _ = editor.write(session.surface, field, mut state)
+    state
+}
+
+/// Takes what Android's editor reports. Returns whether [ev] came from it.
+priv fn take_edit(mut session: Session, ev: ui.engine.HostEvent, data: [u8]) -> bool {
+    if ev.kind != ui.android.EV_EDIT && ev.kind != ui.android.EV_EDITOR_HEIGHT { return false }
+    let .Some(field) = session.app.remark_field() else { return true }
+    let .Some(editor) = remark_editor(session.app) else { return true }
+    if editor.receive(field, ev, data) {
+        session.app.write_remark(editor.value, editor.selection, editor.height - EDITOR_PAD)
+        session.surface.inner.window.invalidate()
+        // A field that grows would do so behind the bar below it.
+        if ev.kind == ui.android.EV_EDITOR_HEIGHT && session.app.order_scroll() is .Some(scroll) { session.scroll_to(scroll, PAST_THE_END, ev.t_ns) }
+    }
+    true
+}
+
 /// Opens the one photo that is wanted most and closes the ones in its way. One at a time, because
 /// opening takes a while and the next frame should not wait for a whole screen of them.
 priv fn open_next_photo(mut session: Session, handle: u64) needs { ui.WindowHost, AndroidLog } {
@@ -255,10 +353,10 @@ priv fn open_next_photo(mut session: Session, handle: u64) needs { ui.WindowHost
 pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, reduce_motion: bool, text: [u8]) -> u32 {
     let ev = ui.engine.HostEvent { kind, mods, a, b, t_ns: now_ns }
     // An exported function gets file access only when it provides everything itself.
-    provide { ui.WindowHost, AndroidLog, std.sys.SystemFs } { handle_event(handle, ev, reduce_motion, text) }
+    provide { ui.WindowHost, AndroidLog, std.sys.SystemFs, std.sys.Clock.Live } { handle_event(handle, ev, reduce_motion, text) }
 }
 
-priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, text: [u8]) -> u32 needs { ui.WindowHost, AndroidLog, std.sys.Fs } {
+priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, text: [u8]) -> u32 needs { ui.WindowHost, AndroidLog, std.sys.Fs, std.sys.Clock } {
     let kind = ev.kind
     let now_ns = ev.t_ns
     std.hot.with_box_mut<Session, u32>(handle) { mut session =>
@@ -267,6 +365,10 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
         if kind == ui.android.EV_EDGES {
             if ui.android.Edges.decode(text) is .Some(edges) {
                 let covered = edges.combined()
+                // The field is the last thing on its page, so its end is what the keyboard would cover.
+                if covered.bottom > session.app.safe_area.bottom && written_field(session) is .Some(_) && session.app.order_scroll() is .Some(scroll) {
+                    session.scroll_to(scroll, PAST_THE_END, now_ns)
+                }
                 session.app.safe_area = ui.Insets {
                     left: covered.left, top: covered.top, right: covered.right, bottom: covered.bottom
                 }
@@ -293,10 +395,12 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
             session.screen_reader_on = session.surface.reader_enabled(ev)
             session.reader_tree.clear()
         } else if kind == ui.android.EV_ACCESS_ACTION {
-            if !turn_photo(mut session, ev, text) { let _ = session.surface.scroll_page(ev) }
+            if !turn_photo(mut session, ev, text) && !replace_remark(mut session, ev, text) { let _ = session.surface.scroll_page(ev) }
+        } else if take_edit(mut session, ev, text) {
         } else if kind <= ui.engine.EV_KEY_UP {
             let before = page(session.app)
             session.app.now_ns = now_ns
+            session.app.clock = local_seconds()
             if session.fling.drops(ev) {
                 stop_fling = ui.android.REQ_STOP_FLING
             } else {
@@ -319,13 +423,17 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
         fit_product(mut session, now_ns)
         fit_cart(mut session, now_ns)
         fit_comments(mut session, now_ns)
+        fit_order(mut session, now_ns)
         if kind == ui.engine.EV_TICK {
-            session.surface.frame(session.app, handle)
+            session.surface.step(session.app, handle)
+            if written_field(session) is .Some(field) { let _ = session.surface.overlay(field) }
+            session.surface.show(handle)
             // Layout moves a scroll that is past the end of the content, so other cards may be in view.
             fit_feed(mut session, now_ns)
             fit_product(mut session, now_ns)
             fit_cart(mut session, now_ns)
             fit_comments(mut session, now_ns)
+            fit_order(mut session, now_ns)
             open_next_photo(mut session, handle)
             if session.screen_reader_on {
                 let actions = reader_actions(session.app)
@@ -340,7 +448,10 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
         let pull = if kind == ui.engine.EV_DOWN && session.app.sheet_pulled() { ui.android.REQ_CAPTURE } else { 0u32 }
         // Lets Android send Back here instead of leaving the app.
         let back = if session.app.product_shown { ui.android.REQ_BACK } else { 0u32 }
-        session.surface.requests(0u32, dirty) | back | stop_fling | pull
+        session.editor_state = editor_state(session)
+        // Any number but zero opens the keyboard.
+        let editor_bytes = if !session.editor_state.is_empty() { shop.MOST_REMARK_BYTES.to_u32() } else { 0u32 }
+        session.surface.requests(editor_bytes, dirty) | back | stop_fling | pull
     }
 }
 
@@ -351,6 +462,18 @@ pub fn snapshot(handle: u64, mut out: [u8]) -> u64 {
         let size = session.saved_state.len()
         if out.len() >= size {
             for i in 0u64..size { out[i] = session.saved_state[i] }
+        }
+        size
+    }
+}
+
+/// Returns the byte count and copies what Android's editor has to show when [out] is large enough.
+@export("blood_android_editor")
+pub fn editor(handle: u64, mut out: [u8]) -> u64 {
+    std.hot.with_box<Session, u64>(handle) { session =>
+        let size = session.editor_state.len()
+        if out.len() >= size {
+            for i in 0u64..size { out[i] = session.editor_state[i] }
         }
         size
     }

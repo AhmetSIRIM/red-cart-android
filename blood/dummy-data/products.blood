@@ -85,6 +85,6 @@ pub fn catalog() -> shop.Catalog {
     shop.Catalog {
         products: [product_at(i, comments.len(), coupons.len()) for i in 0..CATALOG_SIZE]
         photo_count: PHOTO_ITEMS.len() + EXTRA_PHOTOS.len()
-        comments, coupons
+        comments, coupons, address: address()
     }
 }

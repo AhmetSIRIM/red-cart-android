@@ -18,21 +18,32 @@ pub fn Coupon.offer(c: Coupon) -> str { "${c.amount} off when you spend ${c.leas
 /// The coupons the reader has received, as places in `Catalog.coupons`.
 pub struct CouponWallet {
     received: Vec<u64> = []
+    /// Those of the received ones that an order has used.
+    spent: Vec<u64> = []
 }
 
+/// The coupons an order can still use, as places in `Catalog.coupons`, the first received first.
+pub fn CouponWallet.places(w: CouponWallet) -> Vec<u64> { [place for place in w.received if !w.spent.contains(place)] }
+
+/// Whether the reader has had the coupon at [place], which also holds after an order has used it.
 pub fn CouponWallet.holds(w: CouponWallet, place: u64) -> bool { w.received.contains(place) }
 
 /// Takes in the coupon at [place]. Each one is given out once.
 pub fn CouponWallet.receive(mut w: CouponWallet, place: u64) { if !w.holds(place) { w.received.push(place) } }
 
+/// Marks the coupon at [place] as used by an order.
+pub fn CouponWallet.spend(mut w: CouponWallet, place: u64) { if w.holds(place) && !w.spent.contains(place) { w.spent.push(place) } }
+
 /// Changes when a wallet is written in another way, so that an old file is never misread.
 priv const WALLET_FORMAT: u32 = 1u32
+/// Set in the number of a coupon that an order has used.
+priv const SPENT: u32 = 0x80000000u32
 
 /// The wallet as a file, for `CouponWallet.restored`.
 pub fn CouponWallet.saved(w: CouponWallet) -> Vec<u8> {
     let bytes: Vec<u8> = []
     push_word(mut bytes, WALLET_FORMAT)
-    for place in w.received { push_word(mut bytes, place.to_u32()) }
+    for place in w.received { push_word(mut bytes, place.to_u32() | (if w.spent.contains(place) { SPENT } else { 0u32 })) }
     bytes
 }
 
@@ -42,8 +53,11 @@ pub fn CouponWallet.restored(bytes: [u8], coupon_count: u64) -> Option<CouponWal
     if std.bytes.load_u32_le(bytes, 0u64) != WALLET_FORMAT { return .None }
     let wallet = CouponWallet {}
     for i in 1u64..bytes.len() / WORD_BYTES {
-        let place = std.bytes.load_u32_le(bytes, i * WORD_BYTES).to_u64()
-        if place < coupon_count { wallet.receive(place) }
+        let word = std.bytes.load_u32_le(bytes, i * WORD_BYTES)
+        let place = (word & ~SPENT).to_u64()
+        if place >= coupon_count { continue }
+        wallet.receive(place)
+        if word & SPENT != 0u32 { wallet.spend(place) }
     }
     .Some(wallet)
 }

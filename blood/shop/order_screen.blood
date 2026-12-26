@@ -1,0 +1,439 @@
+/// The pages of an order, laid out as CoolMall's `OrderConfirmScreen`, `OrderPayScreen` and `OrderDetailScreen`:
+/// see `licenses/CoolMall.txt`.
+namespace shop
+
+priv const ROW_ICON: f32 = 20.0
+priv const BIG_PRICE_RATIO: f32 = 3.0
+/// A remark shows at least and at most this many lines at once.
+priv const REMARK_LINES: f32 = 3.0
+priv const MOST_REMARK_LINES: f32 = 5.0
+priv const REMARK_PAD: f32 = 16.0
+/// On a page with less free height, the keyboard and the bars together would hide the remark.
+priv const CROWDED_HEIGHT: f32 = 280.0
+pub const REMARK_HINT: str = "Optional, visible to merchant after payment"
+
+/// What stands at the end of a row.
+priv enum RowValue {
+    Text { text: str }
+    Money { amount: u64, sign: str, color: ui.Color }
+}
+
+/// The order's lines from [first] up to [end], which are versions of one product and share a card.
+priv struct GoodsCard {
+    first: u64
+    end: u64
+    names: Vec<Vec<str>>
+    height: f32
+}
+
+priv fn goods_texts_width(card: f32) -> f32 { std.num.max(card - 2.0 * CARD_SIDE - LINE_PHOTO - CART_GAP, 1.0) }
+
+priv fn goods_line_height(name: Vec<str>, sizes: TextSizes) -> f32 {
+    std.num.max(name.len().to_f32() * sizes.body.height + SMALL_GAP + GAP + sizes.price.height, LINE_PHOTO)
+}
+
+priv fn lay_out_goods(order: Order, products: [Product], s: ProductScreen, glyphs: GlyphWidths) -> Vec<GoodsCard> {
+    let texts = goods_texts_width(std.num.max(s.width - 2.0 * SCREEN_PAD, 1.0))
+    let cards: Vec<GoodsCard> = []
+    let first: u64 = 0u64
+    while first < order.lines.len() {
+        let product = order.lines[first].product
+        let names: Vec<Vec<str>> = []
+        let height = title_height(s.sizes) + CART_GAP
+        let end = first
+        while end < order.lines.len() && order.lines[end].product == product {
+            let name = break_lines(products[product].specs[order.lines[end].spec].name, s.sizes.body.size, 400u16, std.num.max(texts - 2.0 * SMALL_GAP, 1.0), 2u16, glyphs)
+            height += goods_line_height(name, s.sizes) + CARD_SIDE
+            names.push(move name)
+            end += 1u64
+        }
+        cards.push(GoodsCard { first, end, names: move names, height })
+        first = end
+    }
+    cards
+}
+
+/// The address broken into lines, so that its height is known before it is drawn.
+priv struct AddressLayout {
+    district: Vec<str>
+    street: Vec<str>
+    contact: Vec<str>
+    height: f32
+}
+
+priv fn lay_out_address(address: Address, s: ProductScreen, glyphs: GlyphWidths) -> AddressLayout {
+    let sizes = s.sizes
+    let width = std.num.max(s.width - 4.0 * SCREEN_PAD, 1.0)
+    let district = break_lines(address.district, sizes.title.size, 400u16, width, 0u16, glyphs)
+    let street = break_lines(address.street, sizes.body.size, 400u16, width, 0u16, glyphs)
+    let contact = break_lines("${address.contact}    ${address.phone}", sizes.body.size, 400u16, width, 0u16, glyphs)
+    let top = district.len().to_f32() * sizes.title.height + 4.0 + street.len().to_f32() * sizes.body.height
+    AddressLayout { district, street, height: top + 4.0 * SCREEN_PAD + 0.5 + contact.len().to_f32() * sizes.body.height, contact }
+}
+
+/// Which goods cards are close enough to the screen to be drawn, as the first one and the one after the last.
+priv fn goods_in_view(cards: Vec<GoodsCard>, address_height: f32, offset: f32, height: f32) -> (u64, u64) {
+    let top = 2.0 * SCREEN_PAD + address_height
+    let first: u64 = 0u64
+    while first < cards.len() && top + cards[first].height < offset - CART_OVERDRAW {
+        top += cards[first].height + SCREEN_PAD
+        first += 1u64
+    }
+    let end = first
+    while end < cards.len() && top < offset + height + CART_OVERDRAW {
+        top += cards[end].height + SCREEN_PAD
+        end += 1u64
+    }
+    (first, end)
+}
+
+/// Whether other goods have to be drawn at the scroll position [to] than at [from].
+pub fn brings_other_goods(order: Order, catalog: Catalog, from: f32, to: f32, s: ProductScreen, glyphs: GlyphWidths) -> bool {
+    if order.page == .Pay { return false }
+    let cards = lay_out_goods(order, catalog.products.view_of(), s, glyphs)
+    let address = lay_out_address(catalog.address, s, glyphs).height
+    goods_in_view(cards, address, from, s.height) != goods_in_view(cards, address, to, s.height)
+}
+
+/// The photos of the drawn goods, from top to bottom.
+pub fn order_photos(order: Order, catalog: Catalog, offset: f32, s: ProductScreen, glyphs: GlyphWidths) -> Vec<Photo> {
+    let photos: Vec<Photo> = []
+    if order.page == .Pay { return photos }
+    let cards = lay_out_goods(order, catalog.products.view_of(), s, glyphs)
+    let (first, end) = goods_in_view(cards, lay_out_address(catalog.address, s, glyphs).height, offset, s.height)
+    if first == end { return photos }
+    for at in cards[first].first..cards[end - 1u64].end {
+        let line = order.lines[at]
+        photos.push(catalog.products[line.product].specs[line.spec].photo)
+    }
+    photos
+}
+
+priv fn draw_address<Msg>(address: Address, layout: AddressLayout, s: ProductScreen, mut v: ui.View<Msg>) {
+    let sizes = s.sizes
+    let card = card_style(s.palette, 0.0, mut v)
+    let line = v.style(ui.Style { bg: .Some(s.palette.outline) })
+    let ink = text_style(s.palette.ink, sizes.title.size, ui.FACE_REGULAR, mut v)
+    let second = text_style(s.palette.secondary, sizes.body.size, ui.FACE_REGULAR, mut v)
+    let spoken = spoken_style(mut v)
+    v.stack("address", ui.Box { h: .Fixed(layout.height) }) { mut v =>
+        v.col("face", ui.Box { h: .Fixed(layout.height), style: card }) { mut v =>
+            v.col("place", ui.Box { gap: 4.0, pad: ui.Insets.all(SCREEN_PAD) }) { mut v =>
+                draw_lines(layout.district, "district", sizes.title.height, .Fill, ink, mut v)
+                draw_lines(layout.street, "street", sizes.body.height, .Fill, second, mut v)
+            }
+            v.rect("line", ui.Box { h: .Fixed(0.5), style: line })
+            v.col("person", ui.Box { pad: ui.Insets.all(SCREEN_PAD) }) { mut v =>
+                draw_lines(layout.contact, "contact", sizes.body.height, .Fill, second, mut v)
+            }
+        }
+        v.decorative()
+        v.text_box("spoken", "Shipping to ${address.contact}, ${address.street}, ${address.district}, ${address.phone}", .Fill, .Fill, spoken)
+    }
+}
+
+priv fn draw_goods_line<Msg>(key: str, line: OrderLine, spec: Spec, name: Vec<str>, card: f32, photos: PhotoStore, s: ProductScreen, mut v: ui.View<Msg>) {
+    let sizes = s.sizes
+    let height = goods_line_height(name, sizes)
+    let chip = v.style(ui.Style { radius: 4.0, bg: .Some(s.palette.inset), pad: ui.Insets.xy(SMALL_GAP, SMALL_GAP / 2.0) })
+    let second = text_style(s.palette.secondary, sizes.body.size, ui.FACE_REGULAR, mut v)
+    let count = text_style(s.palette.secondary, sizes.heading.size, ui.FACE_REGULAR, mut v)
+    let spoken = spoken_style(mut v)
+    v.stack(key, ui.Box { h: .Fixed(height) }) { mut v =>
+        v.row("face", ui.Box { h: .Fixed(height), gap: CART_GAP, align: .Center, pad: ui.Insets.xy(CARD_SIDE, 0.0) }) { mut v =>
+            draw_picture("photo", spec.photo, LINE_PHOTO, LINE_PHOTO, ui.CornerRadii.new(8.0, 8.0, 8.0, 8.0), photos.image_of(spec.photo.number), mut v)
+            v.col("facts", ui.Box { w: .Fixed(goods_texts_width(card)), gap: GAP }) { mut v =>
+                v.col("chip", ui.Box { w: .Hug, style: chip }) { mut v => draw_lines(name, "name", sizes.body.height, .Hug, second, mut v) }
+                v.row("buy", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
+                    draw_price("${line.price}", sizes.price.size, sizes.body.size, mut v)
+                    v.text("count", "x${line.quantity}", count)
+                }
+            }
+        }
+        v.decorative()
+        v.text_box("spoken", "${spec.name}, ¥${line.price}.00, quantity ${line.quantity}", .Fill, .Fill, spoken)
+    }
+}
+
+priv fn draw_goods_card<Msg>(card: GoodsCard, order: Order, product: Product, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, mut v: ui.View<Msg>) {
+    let sizes = s.sizes
+    let width = std.num.max(s.width - 2.0 * SCREEN_PAD, 1.0)
+    let title = title_height(sizes)
+    let surface = card_style(s.palette, 0.0, mut v)
+    let divider = v.style(ui.Style { bg: .Some(s.palette.outline) })
+    let ink = text_style(s.palette.ink, sizes.heading.size, ui.FACE_REGULAR, mut v)
+    let name = break_lines(product.name, sizes.heading.size, 400u16, std.num.max(width - 2.0 * SCREEN_PAD, 1.0), 1u16, glyphs)
+    v.col("${order.lines[card.first].product}", ui.Box { h: .Fixed(card.height), style: surface }) { mut v =>
+        v.row("title", ui.Box { h: .Fixed(title), align: .Center, pad: ui.Insets.xy(SCREEN_PAD, 0.0) }) { mut v => draw_lines(name, "name", sizes.heading.height, .Fill, ink, mut v) }
+        v.rect("divider", ui.Box { h: .Fixed(0.5), style: divider })
+        v.rect("space", ui.Box { h: .Fixed(CART_GAP - 0.5) })
+        for i in card.first..card.end {
+            let line = order.lines[i]
+            draw_goods_line("line-${line.spec}", line, product.specs[line.spec], card.names[i - card.first], width, photos, s, mut v)
+            v.rect("space-${line.spec}", ui.Box { h: .Fixed(CARD_SIDE) })
+        }
+    }
+}
+
+/// A row of a card: an icon, a name and a value, which goes below the name where it does not fit beside it.
+/// A row that sends [pressed] has an arrow.
+priv fn draw_order_row<Msg>(key: str, icon: Option<Icon>, name: str, value: RowValue, move pressed: Option<Msg>, s: ProductScreen, glyphs: GlyphWidths, mut v: ui.View<Msg>) {
+    let sizes = s.sizes
+    let leads = pressed is .Some(_)
+    let said = match value { .Text { text } => text.clone(), .Money { amount, sign, .. } => "${sign}¥${amount}.00" }
+    let spaces = (if icon is .Some(_) { ROW_ICON + SCREEN_PAD } else { 0.0 }) + (if leads { SMALL_GAP + 16.0 } else { 0.0 })
+    let room = std.num.max(s.width - 4.0 * SCREEN_PAD - spaces, 1.0)
+    let name_width = line_width(name, sizes.heading.size, 400u16, glyphs)
+    let value_width = line_width(said, if value is .Money { .. } { sizes.heading.size } else { sizes.body.size }, if value is .Money { .. } { 700u16 } else { 400u16 }, glyphs) + 4.0
+    let beside = name_width + SCREEN_PAD + value_width <= room
+    let lines = break_lines(said, sizes.body.size, 400u16, if beside { value_width } else { room }, 0u16, glyphs)
+    let ink = text_style(s.palette.ink, sizes.heading.size, ui.FACE_REGULAR, mut v)
+    let second = text_style(s.palette.secondary, sizes.body.size, ui.FACE_REGULAR, mut v)
+    let height = if beside { TOUCH_SIZE } else { 2.0 * SCREEN_PAD + sizes.heading.height + 4.0 + std.num.max(lines.len().to_f32() * sizes.body.height, sizes.heading.height) }
+    v.stack(key, ui.Box { h: .Fixed(std.num.max(height, sizes.heading.height + 2.0 * SCREEN_PAD)) }) { mut v =>
+        v.row("face", ui.Box { h: .Fill, align: .Center, pad: ui.Insets.xy(SCREEN_PAD, 0.0) }) { mut v =>
+            if icon is .Some(icon) {
+                draw_icon(icon, "icon", ROW_ICON, s.palette.ink, mut v)
+                v.rect("icon-space", ui.Box { w: .Fixed(SCREEN_PAD), h: .Fixed(1.0) })
+            }
+            if beside {
+                v.row("texts", ui.Box { w: .Fixed(room), align: .Center, justify: .SpaceBetween }) { mut v =>
+                    v.text("name", name, ink)
+                    draw_row_value(value, lines, sizes, second, mut v)
+                }
+            } else {
+                v.col("texts", ui.Box { w: .Fixed(room), gap: 4.0 }) { mut v =>
+                    v.text("name", name, ink)
+                    draw_row_value(value, lines, sizes, second, mut v)
+                }
+            }
+            if leads {
+                v.rect("arrow-space", ui.Box { w: .Fixed(SMALL_GAP), h: .Fixed(1.0) })
+                draw_icon(.Forward, "arrow", 16.0, s.palette.ink.with_alpha(0.4), mut v)
+            }
+        }
+        v.decorative()
+        if move pressed is .Some(pressed) {
+            let touch = touch_style(0.0, s.palette.ink.with_alpha(0.08), mut v)
+            v.button_box("button", "${name}: ${said}", .Fill, .Fill, touch, move pressed)
+        } else {
+            let spoken = spoken_style(mut v)
+            v.text_box("spoken", "${name}: ${said}", .Fill, .Fill, spoken)
+        }
+    }
+}
+
+priv fn draw_row_value<Msg>(value: RowValue, lines: Vec<str>, sizes: TextSizes, second: ui.StyleId, mut v: ui.View<Msg>) {
+    match value {
+        .Text { .. } => draw_lines(lines, "value", sizes.body.height, .Hug, second, mut v)
+        .Money { amount, sign, color } => {
+            v.row("value", ui.Box { w: .Hug, align: .Center }) { mut v =>
+                if !sign.is_empty() { let red = text_style(color, sizes.body.size, ui.FACE_REGULAR, mut v); v.text("sign", sign, red) }
+                draw_price_in(color, "${amount}", sizes.heading.size, sizes.small.size, mut v)
+            }
+        }
+    }
+}
+
+priv fn draw_card_title<Msg>(title: str, s: ProductScreen, mut v: ui.View<Msg>) {
+    let height = std.num.max(s.sizes.heading.height + 2.0 * SCREEN_PAD, 44.0)
+    v.col("title", ui.Box { pad: ui.Insets.xy(SCREEN_PAD, 0.0) }) { mut v => draw_title(title, height, s.sizes, s.palette, mut v) }
+}
+
+/// What the goods cost, what a coupon takes off, and what is left to pay.
+priv fn draw_price_detail<Msg>(order: Order, coupons: Vec<Coupon>, s: ProductScreen, glyphs: GlyphWidths, send: |OrderMsg| -> Msg, mut v: ui.View<Msg>) {
+    let ink = s.palette.ink
+    let card = v.style(ui.Style { radius: 12.0, clip_children: true, bg: .Some(s.palette.card) })
+    let line = v.style(ui.Style { bg: .Some(s.palette.outline) })
+    let confirming = order.page == .Confirm
+    let discount = order.discount(coupons)
+    let coupon = match order.coupon { .Some(place) => coupons[place].title.clone(), .None => if confirming { "Select" } else { "None" } }
+    let change: Option<Msg> = if confirming { .Some(send(.Coupon { msg: .Open })) } else { .None }
+    v.col("price-detail", ui.Box { style: card }) { mut v =>
+        draw_card_title("Price Detail", s, mut v)
+        v.rect("line-1", ui.Box { h: .Fixed(0.5), style: line })
+        draw_order_row("goods", .Some(.Shop), "Products Total", .Money { amount: order.goods_total(), sign: "", color: ink }, .None, s, glyphs, mut v)
+        v.rect("line-2", ui.Box { h: .Fixed(0.5), style: line })
+        draw_order_row("coupon", .Some(.Coupon), "Coupon", .Text { text: coupon }, move change, s, glyphs, mut v)
+        if discount > 0u64 {
+            v.rect("line-3", ui.Box { h: .Fixed(0.5), style: line })
+            draw_order_row("discount", .Some(.Minus), if confirming { "Coupon Discount" } else { "Discount Amount" }, .Money { amount: discount, sign: "-", color: price_color() }, .None, s, glyphs, mut v)
+        }
+        v.rect("line-4", ui.Box { h: .Fixed(0.5), style: line })
+        draw_order_row("total", .Some(.Money), if confirming { "Total" } else { "Actual Payment" }, .Money { amount: order.total(coupons), sign: "", color: ink }, .None, s, glyphs, mut v)
+    }
+}
+
+/// The height between the system's bars, or the keyboard while it is up.
+priv fn free_height(s: ProductScreen) -> f32 { s.height - s.safe_area.top - s.safe_area.bottom }
+
+/// How high the field for the remark is, which grows with the text for a while. On a crowded page it is as high as fits.
+priv fn remark_height(remark: Remark, s: ProductScreen) -> f32 {
+    let line = s.sizes.heading.height
+    let shown = std.num.clamp(remark.text_height, REMARK_LINES * line, MOST_REMARK_LINES * line)
+    if free_height(s) >= CROWDED_HEIGHT { return shown + 2.0 * REMARK_PAD }
+    std.num.clamp(free_height(s) - 2.0 * SCREEN_PAD - 2.0 * REMARK_PAD, line, shown) + 2.0 * REMARK_PAD
+}
+
+priv fn draw_remark<Msg>(remark: Remark, s: ProductScreen, mut v: ui.View<Msg>) {
+    let size = s.sizes.heading
+    let card = card_style(s.palette, SCREEN_PAD, mut v)
+    let field = v.style(ui.Style {
+        radius: 8.0, border_w: 1.0, border: .Some(s.palette.ink.with_alpha(0.6)), bg: .Some(s.palette.card), color: .Some(s.palette.ink)
+        font: ui.Font.sized(size.size, ui.FACE_REGULAR), pad: ui.Insets.all(REMARK_PAD)
+    })
+    v.col("remark", ui.Box { gap: SCREEN_PAD, style: card }) { mut v =>
+        draw_title("Order Remark", size.height, s.sizes, s.palette, mut v)
+        v.platform_field_with_hint("field", "Order Remark", REMARK_HINT, remark.text, remark.selection, remark.revision, true, ui.FieldSpec { h: .Fixed(remark_height(remark, s)), style: field })
+    }
+}
+
+priv fn draw_order_info<Msg>(order: Order, s: ProductScreen, glyphs: GlyphWidths, mut v: ui.View<Msg>) {
+    let card = v.style(ui.Style { radius: 12.0, clip_children: true, bg: .Some(s.palette.card) })
+    let line = v.style(ui.Style { bg: .Some(s.palette.outline) })
+    let time = "%F %T"
+    let paid = match order.paid_at { .Some(at) => shown_time(at, time), .None => "Not Paid" }
+    let method = if order.paid_at is .Some(_) { PAY_METHODS[order.method].clone() } else { "None" }
+    let facts: [(str, str); 5] = [
+        ("Order Number", order.number()), ("Payment Method", method), ("Payment Time", paid)
+        ("Order Time", shown_time(order.ordered_at, time)), ("Order Remark", if order.remark.text.is_empty() { "None" } else { order.remark.text.clone() })
+    ]
+    v.col("order-info", ui.Box { style: card }) { mut v =>
+        draw_card_title("Order Information", s, mut v)
+        for i: u64 in 0..facts.len() {
+            v.rect("line-$i", ui.Box { h: .Fixed(0.5), style: line })
+            draw_order_row("$i", .None, facts[i].0, .Text { text: facts[i].1.clone() }, .None, s, glyphs, mut v)
+        }
+    }
+}
+
+priv fn action_face_height(s: ProductScreen) -> f32 { std.num.max(BUTTON_HEIGHT, s.sizes.heading.height + 8.0) }
+
+/// A button in the gradient of a main button, as wide as [w].
+priv fn draw_main_button<Msg>(label: str, w: ui.Sizing, s: ProductScreen, move pressed: Msg, mut v: ui.View<Msg>) {
+    let height = action_face_height(s)
+    let touch_height = std.num.max(height, TOUCH_SIZE)
+    let face = v.style(ui.Style { radius: 8.0, gradient: .Some(ui.Gradient { from: accent_start_color(), to: accent_end_color() }), pad: ui.Insets.xy(2.0 * GAP, 0.0) })
+    let text = text_style(ui.Color.from_rgb(0xFFFFFFu32, 1.0), s.sizes.heading.size, ui.FACE_BOLD, mut v)
+    let touch = touch_style(8.0, ui.Color.from_rgb(0u32, 0.12), mut v)
+    v.stack("main", ui.Box { w, h: .Fixed(touch_height) }) { mut v =>
+        v.row("picture", ui.Box { w, h: .Fixed(touch_height), align: .Center }) { mut v =>
+            v.row("face", ui.Box { w, h: .Fixed(height), align: .Center, justify: .Center, style: face }) { mut v => v.text("text", label, text) }
+        }
+        v.decorative()
+        v.button_box("button", label, .Fill, .Fill, touch, move pressed)
+    }
+}
+
+/// A price that gets smaller when it is wider than [room], as a long one in a large font is.
+priv fn draw_fitting_price<Msg>(price: u64, whole: f32, detail: f32, room: f32, glyphs: GlyphWidths, mut v: ui.View<Msg>) {
+    // The yen sign is as wide as a digit.
+    let width = line_width("$price", whole, 700u16, glyphs) + line_width("0.00", detail, 400u16, glyphs) + CURRENCY_GAP + PRICE_MARGIN
+    let fit = std.num.clamp(room / width, 0.2, 1.0)
+    draw_price("$price", whole * fit, detail * fit, mut v)
+}
+
+/// The bar at the bottom: what comes next, and on the first page what it all costs.
+priv fn draw_order_bottom<Msg>(order: Order, total: u64, s: ProductScreen, glyphs: GlyphWidths, send: |OrderMsg| -> Msg, mut v: ui.View<Msg>) {
+    let bar = v.style(ui.Style { bg: .Some(s.palette.card), shadow_blur: 8.0, shadow_alpha: 0.12, pad: ui.Insets { left: SCREEN_PAD, top: SMALL_GAP, right: SCREEN_PAD, bottom: SMALL_GAP + s.safe_area.bottom } })
+    let spoken = spoken_style(mut v)
+    match order.page {
+        .Confirm => {
+            let label = "Submit Order"
+            let button = line_width(label, s.sizes.heading.size, 700u16, glyphs) + 4.0 * GAP + 2.0
+            v.row("bottom", ui.Box { align: .Center, justify: .SpaceBetween, style: bar }) { mut v =>
+                v.stack("total", ui.Box { w: .Hug }) { mut v =>
+                    draw_fitting_price(total, s.sizes.large_price.size, s.sizes.title.size, s.width - 2.0 * SCREEN_PAD - GAP - button, glyphs, mut v)
+                    v.decorative()
+                    v.text_box("spoken", "Total: ¥${total}.00", .Fill, .Fill, spoken)
+                }
+                draw_main_button(label, .Hug, s, send(.Submit), mut v)
+            }
+        }
+        .Pay => v.row("bottom", ui.Box { style: bar }) { mut v => draw_main_button("Pay ¥$total", .Fill, s, send(.Pay), mut v) }
+        .Detail => {
+            v.row("bottom", ui.Box { justify: .End, style: bar }) { mut v => draw_main_button("Pay Now", .Hug, s, send(.GoToPay), mut v) }
+        }
+    }
+}
+
+priv fn draw_pay_methods<Msg>(chosen: u64, total: u64, s: ProductScreen, glyphs: GlyphWidths, send: |OrderMsg| -> Msg, mut v: ui.View<Msg>) {
+    let sizes = s.sizes
+    let card = v.style(ui.Style { radius: 12.0, clip_children: true, bg: .Some(s.palette.card) })
+    let line = v.style(ui.Style { bg: .Some(s.palette.outline) })
+    let ink = text_style(s.palette.ink, sizes.heading.size, ui.FACE_REGULAR, mut v)
+    let touch = touch_style(0.0, s.palette.ink.with_alpha(0.08), mut v)
+    let spoken = spoken_style(mut v)
+    let height = std.num.max(sizes.heading.height + 2.0 * SCREEN_PAD, TOUCH_SIZE)
+    v.row("price-row", ui.Box { justify: .Center, pad: ui.Insets.xy(0.0, SMALL_GAP) }) { mut v =>
+        v.stack("price-box", ui.Box { w: .Hug }) { mut v =>
+            draw_fitting_price(total, BIG_PRICE_RATIO * 14.0 * std.num.min(sizes.heading.size / 14.0, 1.3), sizes.large_price.size, s.width - 2.0 * SCREEN_PAD, glyphs, mut v)
+            v.decorative()
+            v.text_box("spoken", "¥${total}.00", .Fill, .Fill, spoken)
+        }
+    }
+    v.col("methods", ui.Box { style: card }) { mut v =>
+        for i: u64 in 0..PAY_METHODS.len() {
+            let is_chosen = i == chosen
+            if i > 0u64 { v.rect("line-$i", ui.Box { h: .Fixed(0.5), style: line }) }
+            v.stack("$i", ui.Box { h: .Fixed(height) }) { mut v =>
+                v.row("face", ui.Box { h: .Fixed(height), align: .Center, justify: .SpaceBetween, pad: ui.Insets.xy(SCREEN_PAD, 0.0) }) { mut v =>
+                    v.text("name", PAY_METHODS[i], ink)
+                    draw_icon(if is_chosen { .CheckedCircle } else { .Circle }, "mark", 22.0, if is_chosen { accent_color() } else { s.palette.ink.with_alpha(0.6) }, mut v)
+                }
+                v.decorative()
+                v.button_box("button", PAY_METHODS[i], .Fill, .Fill, touch, send(.ChooseMethod { index: i }))
+                v.describe(if is_chosen { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
+            }
+        }
+    }
+    draw_paragraph("note", "Note: this is a demo, no money is paid", sizes.small, 400u16, ui.FACE_REGULAR, s.palette.ink.with_alpha(0.6), std.num.max(s.width - 2.0 * SCREEN_PAD, 1.0), glyphs, mut v)
+}
+
+priv fn page_key(page: OrderPage) -> str { match page { .Confirm => "confirm", .Pay => "pay", .Detail => "detail" } }
+
+/// The scroll view of a page below the item that holds the screen.
+pub fn order_scroll_in(screen: ui.Id, page: OrderPage) -> ui.Id { screen.child(page_key(page)).child("scroll") }
+
+/// The field of the remark, below the same item.
+pub fn remark_field_in(screen: ui.Id) -> ui.Id { order_scroll_in(screen, .Confirm).child("cards").child("remark").child("field") }
+
+/// Declares the page of [order] that is shown, with only those goods that are near the scroll position [offset].
+pub fn draw_order_screen<Msg>(order: Order, catalog: Catalog, offset: f32, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, send: |OrderMsg| -> Msg, mut v: ui.View<Msg>) {
+    let page = v.style(ui.Style { bg: .Some(s.palette.page) })
+    let total = order.total(catalog.coupons)
+    let title = match order.page { .Confirm => "Confirm Order", .Pay => "Checkout", .Detail => if order.paid_at is .Some(_) { "Pending Shipment" } else { "Pending Payment" } }
+    let status_bar = v.style(ui.Style { bg: .Some(s.palette.card) })
+    let is_crowded = order.page == .Confirm && free_height(s) < CROWDED_HEIGHT
+    let has_bar = (order.page != .Detail || order.paid_at is .None) && !is_crowded
+    v.col(page_key(order.page), ui.Box { h: .Fill, style: page }) { mut v =>
+        if is_crowded {
+            v.rect("status-bar", ui.Box { h: .Fixed(s.safe_area.top), style: status_bar })
+        } else {
+            draw_page_bar(title, s, send(.Back), .None, mut v)
+        }
+        v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
+            v.col("cards", ui.Box { gap: SCREEN_PAD, pad: ui.Insets { left: SCREEN_PAD, top: SCREEN_PAD, right: SCREEN_PAD, bottom: SCREEN_PAD + if has_bar { 0.0 } else { s.safe_area.bottom } } }) { mut v =>
+                if order.page == .Pay {
+                    draw_pay_methods(order.method, total, s, glyphs, send, mut v)
+                } else {
+                    let address = lay_out_address(catalog.address, s, glyphs)
+                    let cards = lay_out_goods(order, catalog.products.view_of(), s, glyphs)
+                    let (first, end) = goods_in_view(cards, address.height, offset, s.height)
+                    draw_address(catalog.address, address, s, mut v)
+                    for i: u64 in 0..cards.len() {
+                        let product = order.lines[cards[i].first].product
+                        if i >= first && i < end {
+                            draw_goods_card(cards[i], order, catalog.products[product], photos, s, glyphs, mut v)
+                        } else {
+                            v.rect("$product", ui.Box { h: .Fixed(cards[i].height) })
+                        }
+                    }
+                    draw_price_detail(order, catalog.coupons, s, glyphs, send, mut v)
+                    if order.page == .Confirm { draw_remark(order.remark, s, mut v) } else { draw_order_info(order, s, glyphs, mut v) }
+                }
+            }
+        }
+        if has_bar { draw_order_bottom(order, total, s, glyphs, send, mut v) }
+    }
+}

@@ -37,5 +37,5 @@ priv fn stub_coupon(index: u64) -> Coupon {
 
 /// Canned products for the tests of this package.
 priv fn stub_catalog() -> Catalog {
-    Catalog { products: [stub_product(i) for i: u64 in 0..3000], photo_count: STUB_PHOTOS, comments: [stub_comment(i) for i: u64 in 0..4], coupons: [stub_coupon(i) for i: u64 in 0..2] }
+    Catalog { products: [stub_product(i) for i: u64 in 0..3000], photo_count: STUB_PHOTOS, comments: [stub_comment(i) for i: u64 in 0..4], coupons: [stub_coupon(i) for i: u64 in 0..2], address: Address { district: "North", street: "1 Main Street", contact: "Kim", phone: "555 0100" } }
 }

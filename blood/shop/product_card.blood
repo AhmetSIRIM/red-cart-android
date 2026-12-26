@@ -68,13 +68,14 @@ priv fn spoken_text(product: Product) -> str {
 }
 
 /// The price in three sizes of text, with [whole] as the size of its largest part.
-pub fn draw_price<Msg>(price: str, whole: f32, detail: f32, mut v: ui.View<Msg>) {
-    let red = price_color()
+pub fn draw_price<Msg>(price: str, whole: f32, detail: f32, mut v: ui.View<Msg>) { draw_price_in(price_color(), price, whole, detail, mut v) }
+
+pub fn draw_price_in<Msg>(color: ui.Color, price: str, whole: f32, detail: f32, mut v: ui.View<Msg>) {
     let currency = v.style(ui.Style {
-        color: .Some(red), font: ui.Font.sized(detail, ui.FACE_REGULAR), pad: ui.Insets { right: CURRENCY_GAP }
+        color: .Some(color), font: ui.Font.sized(detail, ui.FACE_REGULAR), pad: ui.Insets { right: CURRENCY_GAP }
     })
-    let large = v.style(ui.Style { color: .Some(red), font: ui.Font.sized(whole, ui.FACE_BOLD) })
-    let cents = v.style(ui.Style { color: .Some(red), font: ui.Font.sized(detail, ui.FACE_REGULAR) })
+    let large = v.style(ui.Style { color: .Some(color), font: ui.Font.sized(whole, ui.FACE_BOLD) })
+    let cents = v.style(ui.Style { color: .Some(color), font: ui.Font.sized(detail, ui.FACE_REGULAR) })
     v.row("price", ui.Box { w: .Hug, align: .Baseline }) { mut v =>
         v.text_box("currency", "¥", .Hug, .Hug, currency)
         v.text_box("whole", price, .Hug, .Hug, large)

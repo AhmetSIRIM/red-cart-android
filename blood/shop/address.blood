@@ -1,0 +1,9 @@
+namespace shop
+
+/// Where an order goes.
+pub struct Address {
+    pub district: str
+    pub street: str
+    pub contact: str
+    pub phone: str
+}

@@ -57,4 +57,6 @@ pub struct Catalog {
     /// Every comment once, since many products can share one.
     pub comments: Vec<Comment> = []
     pub coupons: Vec<Coupon> = []
+    /// Where the reader gets orders sent to.
+    pub address: Address
 }
