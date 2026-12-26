@@ -208,7 +208,7 @@ priv fn draw_action_bar<Msg>(s: ProductScreen, glyphs: GlyphWidths, pick: || -> 
     let full = std.num.max(touch_height, small.height + 20.0) + 8.0 + s.safe_area.bottom
     let pad = ui.Insets.xy(16.0, 0.0)
     let bordered = v.style(ui.Style { radius: 8.0, border_w: 1.0, border: .Some(accent_color()), pad })
-    let filled = v.style(ui.Style { radius: 8.0, gradient: .Some(ui.Gradient { from: accent_color(), to: accent_end_color() }), pad })
+    let filled = v.style(ui.Style { radius: 8.0, gradient: .Some(ui.Gradient { from: accent_start_color(), to: accent_end_color() }), pad })
     let bordered_text = text_style(accent_color(), body.size, ui.FACE_REGULAR, mut v)
     let filled_text = text_style(ui.Color.from_rgb(0xFFFFFFu32, 1.0), heading.size, ui.FACE_BOLD, mut v)
     v.col("bottom", ui.Box { h: .Fill, justify: .End }) { mut v =>

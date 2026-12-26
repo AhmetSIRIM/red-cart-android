@@ -44,8 +44,10 @@ pub fn Palette.dark() -> Palette {
 /// The same in both themes.
 pub fn accent_color() -> ui.Color { ui.Color.from_rgb(0x465CFFu32, 1.0) }
 
-/// The end of the gradient that starts with `accent_color`.
-pub fn accent_end_color() -> ui.Color { ui.Color.from_rgb(0x6831FFu32, 1.0) }
+/// The gradient of a main button: the accent color, 15 percent closer to white and then to black.
+pub fn accent_start_color() -> ui.Color { ui.Color.from_rgb(0x5C79FFu32, 1.0) }
+
+pub fn accent_end_color() -> ui.Color { ui.Color.from_rgb(0x3749CEu32, 1.0) }
 
 /// The same in both themes.
 pub fn price_color() -> ui.Color { ui.Color.from_rgb(0xFF2B2Bu32, 1.0) }

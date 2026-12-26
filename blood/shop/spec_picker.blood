@@ -269,7 +269,7 @@ priv fn draw_buy_row<Msg>(enabled: bool, s: ProductScreen, send: |PickerMsg| -> 
     let touch_height = std.num.max(height, TOUCH_SIZE)
     let radius = height / 2.0
     let bordered = v.style(ui.Style { radius, border_w: 1.0, border: .Some(accent) })
-    let filled = v.style(ui.Style { radius, gradient: .Some(ui.Gradient { from: accent, to: accent_end_color().with_alpha(strength) }) })
+    let filled = v.style(ui.Style { radius, gradient: .Some(ui.Gradient { from: accent_start_color().with_alpha(strength), to: accent_end_color().with_alpha(strength) }) })
     let bordered_text = text_style(accent, size.size, ui.FACE_REGULAR, mut v)
     let filled_text = text_style(ui.Color.from_rgb(0xFFFFFFu32, 1.0), size.size, ui.FACE_REGULAR, mut v)
     let flags = if enabled { 0u8 } else { ui.DISABLED }
