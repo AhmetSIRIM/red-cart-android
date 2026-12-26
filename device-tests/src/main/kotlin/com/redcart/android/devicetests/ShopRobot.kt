@@ -50,6 +50,7 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
     }
 
     override fun after() {
+        if (::server.isInitialized) server.close()
         device.shell("settings put system font_scale $fontScale")
         device.shell("cmd uimode night $nightMode")
         // While the app is still in front. A home screen that is always upright, as Samsung's, hides that the phone
@@ -58,7 +59,6 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         device.unfreezeRotation()
         device.shell("settings put system accelerometer_rotation $turnsByItself")
         device.shell("am force-stop ${app.id}")
-        if (::server.isInitialized) server.close()
     }
 
     /** CoolMall speaks Chinese at first, and introduces itself on the first start. */
@@ -220,8 +220,8 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         if (!device.hasObject(By.pkg(app.id))) start()
     }
 
-    fun waitFor(label: String): UiObject2 =
-        checkNotNull(find(label, TIMEOUT)) { "\"$label\" is not on the screen, which has: ${labels()}" }
+    fun waitFor(label: String, timeout: Long = TIMEOUT): UiObject2 =
+        checkNotNull(find(label, timeout)) { "\"$label\" is not on the screen, which has: ${labels()}" }
 
     fun waitUntilGone(label: String) {
         val gone = device.wait(Until.gone(described(label)), TIMEOUT) && device.wait(Until.gone(written(label)), TIMEOUT)
@@ -448,7 +448,13 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
     private fun written(label: String) = By.pkg(app.id).text(label)
 
     /** Everything a screen reader finds now. */
-    fun labels(): List<String> = device.findObjects(By.pkg(app.id)).mapNotNull { it.contentDescription ?: it.text }
+    fun labels(): List<String> = device.findObjects(By.pkg(app.id)).mapNotNull {
+        try {
+            it.contentDescription ?: it.text
+        } catch (_: StaleObjectException) {
+            null // It has left the screen since.
+        }
+    }
 
     private fun memoryReport(line: String): Int {
         val report = device.shell("dumpsys meminfo ${app.id}")

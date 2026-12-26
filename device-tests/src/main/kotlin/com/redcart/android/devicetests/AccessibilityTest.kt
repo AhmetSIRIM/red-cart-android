@@ -2,6 +2,7 @@ package com.redcart.android.devicetests
 
 import android.view.accessibility.AccessibilityNodeInfo
 import org.junit.Assert.assertEquals
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -13,6 +14,15 @@ class AccessibilityTest {
     fun theFeedPassesGooglesChecks() {
         shop.start()
         shop.waitFor("All Products")
+        assertNoProblems()
+    }
+
+    @Test
+    fun aFailedFeedPassesGooglesChecks() {
+        assumeTrue("CoolMall asks a server that we cannot change", shop.app == TestedApp.RedCart)
+        shop.server.behave(StubServer.Behavior.FAILS)
+        shop.start()
+        shop.waitFor("Network Error")
         assertNoProblems()
     }
 

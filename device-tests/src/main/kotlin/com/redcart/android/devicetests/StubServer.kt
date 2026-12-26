@@ -3,6 +3,7 @@ package com.redcart.android.devicetests
 import android.util.Log
 import java.io.BufferedReader
 import java.io.IOException
+import java.io.OutputStream
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -11,14 +12,25 @@ import kotlin.concurrent.thread
 /**
  * Stands in for the product server, on the device itself, and gives the [RecordedAnswers].
  *
- * A stub: it repeats what was recorded, and says 404 to everything else. [behavior] can make it a bad server.
+ * A stub: it repeats what was recorded, and says 404 to everything else. [behave] can make it a bad server.
  */
 class StubServer : AutoCloseable {
-    enum class Behavior { ANSWERS, FAILS, KEEPS_SILENT }
+    enum class Behavior {
+        ANSWERS,
 
-    /** What the server does from now on, also with the requests it has kept waiting. */
+        /** Lets the answer drip, so that the app goes on waiting until the server behaves otherwise. */
+        STALLS,
+        KEEPS_SILENT,
+        FAILS,
+    }
+
     @Volatile
-    var behavior = Behavior.ANSWERS
+    private var behaviorTo: (String) -> Behavior = { Behavior.ANSWERS }
+
+    /** Treats the requests that contain [part] so from now on, those it has kept waiting included, and answers all others. */
+    fun behave(behavior: Behavior, part: String = "") {
+        behaviorTo = { if (part in it) behavior else Behavior.ANSWERS }
+    }
 
     /** The app of the device tests has this address built in. */
     private val door = ServerSocket().apply {
@@ -51,17 +63,26 @@ class StubServer : AutoCloseable {
 
     private fun serve(visitor: Socket) {
         val request = visitor.getInputStream().bufferedReader().readRequest() ?: return
-        while (behavior == Behavior.KEEPS_SILENT && !door.isClosed) Thread.sleep(POLL)
+        while (behaviorTo(request) == Behavior.KEEPS_SILENT && !door.isClosed) Thread.sleep(POLL)
         val answer = RecordedAnswers.answerTo(request)
         val (status, body) = when {
-            behavior == Behavior.FAILS -> "500 Internal Server Error" to ""
+            behaviorTo(request) == Behavior.FAILS -> "500 Internal Server Error" to ""
             answer == null -> "404 Not Found" to ""
             else -> "200 OK" to answer
         }
-        val bytes = body.toByteArray()
-        val head = "HTTP/1.1 $status\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
-        visitor.getOutputStream().apply { write(head.toByteArray() + bytes) }.flush()
+        visitor.getOutputStream().run {
+            write("HTTP/1.1 $status\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n".toByteArray())
+            while (behaviorTo(request) == Behavior.STALLS && !door.isClosed) {
+                // JSON may begin with any number of spaces.
+                writeChunk(" ".toByteArray())
+                Thread.sleep(DRIP)
+            }
+            if (body.isNotEmpty()) writeChunk(body.toByteArray())
+            write("0\r\n\r\n".toByteArray())
+        }
     }
+
+    private fun OutputStream.writeChunk(bytes: ByteArray) = write("${bytes.size.toString(16)}\r\n".toByteArray() + bytes + "\r\n".toByteArray())
 
     /** The request as [RecordedAnswers] names it. Nothing when the app hung up before it said anything. */
     private fun BufferedReader.readRequest(): String? {
@@ -80,5 +101,6 @@ class StubServer : AutoCloseable {
     private companion object {
         const val PORT = 8002
         const val POLL = 20L
+        const val DRIP = 100L
     }
 }
