@@ -9,6 +9,7 @@ import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
@@ -95,6 +96,27 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
 
     /** The id of the app's process, which changes when the app crashes, or nothing while it does not run. */
     fun process(): String = device.shell("pidof ${app.id}")
+
+    /** Starts the app from nothing, and returns the milliseconds until [label] could be used. */
+    fun timeUntilUsable(label: String): Double {
+        kill()
+        val configurator = Configurator.getInstance()
+        val patience = configurator.waitForIdleTimeout
+        // Asked for in one way only, since every question takes time.
+        val title = if (app == TestedApp.RedCart) described(label) else written(label)
+        // Waiting for a quiet screen would take longer than the start itself.
+        configurator.waitForIdleTimeout = 0
+        try {
+            val asked = System.nanoTime()
+            device.shell("am start -n ${app.id}/.MainActivity")
+            while (System.nanoTime() - asked < TIMEOUT * 1_000_000) {
+                if (device.hasObject(title)) return (System.nanoTime() - asked) / 1e6
+            }
+        } finally {
+            configurator.waitForIdleTimeout = patience
+        }
+        error("\"$label\" did not come up")
+    }
 
     fun waitFor(label: String): UiObject2 =
         checkNotNull(find(label, TIMEOUT)) { "\"$label\" is not on the screen, which has: ${labels()}" }
