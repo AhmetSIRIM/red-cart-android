@@ -62,6 +62,8 @@ pub struct Shop {
     pub now_ns: u64
     /// The card to go back to at the first layout.
     priv restored: Option<FeedAnchor>
+    /// Whether the reader is back at a saved place.
+    priv is_resumed: bool
     priv glyphs_changed: bool
     /// What to ask the server for, until a host takes it.
     priv outbox: Vec<Request>
@@ -72,7 +74,7 @@ pub fn Shop.new(move address: Address, move glyphs: GlyphWidths) -> Shop {
         safe_area: ui.Insets.all(0.0), text_sizes: TextSizes {}, palette: Palette.light(), glyphs: move glyphs, address: move address, photos: PhotoStore.new()
         tab: .Home, feed: Feed.new(), cart_tab: ScrollPlace {}, pages: PageStack.new(), product: .None, arrival: .Here, coupon_sheet: CouponSheet {}, wallet: CouponWallet {}, comment_list: CommentList {}
         cart: Cart {}, unchecked: [], order: .None, order_turned_ns: 0u64, toast: Toast {}, height: 0.0, clock: 0i64, now_ns: 0u64
-        restored: .None, glyphs_changed: false, outbox: []
+        restored: .None, is_resumed: false, glyphs_changed: false, outbox: []
     }
 }
 

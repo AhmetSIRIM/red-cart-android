@@ -127,3 +127,27 @@ test "the photos of the tab in front are wanted, also behind a product" {
     let wanted = app.wanted_photos(OPEN_PHOTO_BYTES)
     assert wanted[0] == stub_product(4u64).photo && wanted[1] == photo && wanted.len() == 2u64
 }
+
+test "a fresh start has nothing selected in the cart, and one that goes back to a place has" {
+    let app = shop_on_cart_tab(2u64)
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.Cart { msg: .Select { index: 0u64 } }, mut cmds)
+    app.on(Msg.SelectTab { tab: .Home }, mut cmds)
+    let file = app.cart.saved()
+    let fresh = new_shop()
+    assert fresh.restore_cart(file.view_of()) == .Some(0u64)
+    assert fresh.cart.lines.len() == 2u64 && fresh.cart.selected_count() == 0u64
+    let again = new_shop()
+    assert again.restore(app.saved_state(0.0).view_of()) && again.restore_cart(file.view_of()) == .Some(0u64)
+    assert again.cart.selected_count() == 1u64
+}
+
+test "a cart that has lost its last line is there to buy again" {
+    let app = shop_on_cart_tab(1u64)
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.Cart { msg: .SwitchMode }, mut cmds)
+    assert app.cart.deleting
+    let id = app.cart.lines[0].product
+    assert app.take_answer(Answer { request: .CartProduct { id }, outcome: .Gone })
+    assert app.cart.is_empty() && !app.cart.deleting
+}

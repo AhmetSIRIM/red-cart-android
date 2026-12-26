@@ -116,6 +116,7 @@ pub fn Cart.renew(mut c: Cart, id: u64, now: Option<Product>) -> bool {
     }
     let changed = lines != c.lines
     c.lines = move lines
+    if c.lines.is_empty() { c.deleting = false }
     changed
 }
 

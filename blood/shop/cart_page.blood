@@ -61,11 +61,13 @@ priv fn photos_near_lines(s: Shop, screen: ProductScreen, offset: f32, limit: u6
     first_photos(cart_photos(s.cart, cards.view_of(), offset, cart_room(screen)), limit)
 }
 
-/// Takes the cart a host has kept from an earlier run. Returns how many lines are sold out and left
-/// out, or none when [bytes] are not a cart.
+/// Takes the cart a host has kept from an earlier run, after `Shop.restore` if there is a place to go back to. Without
+/// one, nothing is selected. Returns how many lines are sold out and left out, or none when [bytes] are not a cart.
 pub fn Shop.restore_cart(mut s: Shop, bytes: [u8]) -> Option<u64> {
     let .Some(restored) = Cart.restored(bytes) else { return .None }
-    s.cart = Cart { deleting: s.cart.deleting, ..move restored.cart }
+    s.cart = Cart { deleting: s.cart.deleting && !restored.cart.is_empty(), ..move restored.cart }
+    // What was marked to be deleted must not come back as something to buy.
+    if !s.is_resumed { s.cart.start_over() }
     if is_cart_open(s) { check_cart(mut s) }
     .Some(restored.dropped)
 }
