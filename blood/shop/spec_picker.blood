@@ -57,29 +57,24 @@ priv fn SpecPicker.most(p: SpecPicker, specs: [Spec]) -> u64 {
     match p.chosen { .Some(index) => std.num.max(specs[index].stock, 1u64), .None => p.quantity }
 }
 
-priv const QUANTITY_BITS: u32 = 0xFFFFu32
-priv const CHOSEN_SHIFT: u32 = 16u32
-priv const CHOSEN_BITS: u32 = 0xFFu32
-priv const SHOWN_BIT: u32 = 0x1000000u32
-priv const LIST_BIT: u32 = 0x2000000u32
-
-/// All of it in one number, for `SpecPicker.unpacked`.
-pub fn SpecPicker.packed(p: SpecPicker) -> u32 {
-    let chosen = match p.chosen { .Some(index) => index.to_u32() + 1u32, .None => 0u32 }
-    let flags = (if p.sheet.shown { SHOWN_BIT } else { 0u32 }) | (if p.as_list { LIST_BIT } else { 0u32 })
-    p.quantity.to_u32() | (chosen << CHOSEN_SHIFT) | flags
+/// A picker as it is saved. A finger that is pulling the sheet is not part of it.
+@derive(Copy, Eq, bind.Pack)
+priv struct SavedPicker {
+    shown: bool
+    chosen: Option<u64>
+    quantity: u64
+    as_list: bool
 }
 
-/// None when [word] does not fit [specs].
-pub fn SpecPicker.unpacked(word: u32, specs: [Spec]) -> Option<SpecPicker> {
-    let chosen = ((word >> CHOSEN_SHIFT) & CHOSEN_BITS).to_u64()
-    let quantity = (word & QUANTITY_BITS).to_u64()
-    if chosen > specs.len() || quantity == 0u64 { return .None }
-    let picker = SpecPicker {
-        sheet: Sheet { shown: (word & SHOWN_BIT) != 0u32 }, as_list: (word & LIST_BIT) != 0u32, quantity
-        chosen: if chosen == 0u64 { .None } else { .Some(chosen - 1u64) }
-    }
-    if quantity > picker.most(specs) { return .None }
+priv fn saved_picker(p: SpecPicker) -> SavedPicker {
+    SavedPicker { shown: p.sheet.shown, chosen: p.chosen, quantity: p.quantity, as_list: p.as_list }
+}
+
+/// None when [saved] does not fit [specs].
+priv fn restored_picker(saved: SavedPicker, specs: [Spec]) -> Option<SpecPicker> {
+    if saved.chosen is .Some(index) && index >= specs.len() { return .None }
+    let picker = SpecPicker { sheet: Sheet { shown: saved.shown }, chosen: saved.chosen, quantity: saved.quantity, as_list: saved.as_list }
+    if saved.quantity == 0u64 || saved.quantity > MOST_QUANTITY || saved.quantity > picker.most(specs) { return .None }
     .Some(picker)
 }
 

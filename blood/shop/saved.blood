@@ -1,0 +1,28 @@
+/// The bytes of everything the app keeps: the cart, the coupons and the place of the reader.
+namespace shop
+
+/// Changes when anything is saved in another way, so that old bytes are never misread.
+priv const SAVED_VERSION: u8 = 1u8
+
+/// [value] as bytes, for `unpack_saved` with the same [name].
+priv fn pack_saved<T: bind.Pack>(name: str, value: T) -> Vec<u8> {
+    let bytes = std.bytes.of_str(name)
+    bytes.push(SAVED_VERSION)
+    value.pack(mut bytes.items)
+    bytes
+}
+
+/// None when [bytes] are not a whole value with that [name], or come from another version.
+/// Whoever asks checks that the value itself makes sense.
+priv fn unpack_saved<T: bind.Pack>(name: str, bytes: [u8]) -> Option<T> {
+    try {
+        let r = bind.reader(bytes)?
+        bind.expect_header(bytes, mut r, name, SAVED_VERSION)?
+        let value: T = bind.Pack.unpack(bytes, mut r)?
+        bind.finished(bytes, r)?
+        .Some(move value)
+    } catch {
+        std.Malformed { .. } => .None
+        bind.TooLarge { .. } => .None
+    }
+}

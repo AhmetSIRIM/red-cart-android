@@ -16,7 +16,7 @@ test "a coupon the shop no longer has is left out, and a damaged file is refused
     wallet.receive(0u64)
     let bytes = wallet.saved()
     assert CouponWallet.restored(bytes.view_of(), 1u64) is .Some(fewer) && fewer.received == [0u64]
-    assert CouponWallet.restored(bytes.view_of()[0u64..7u64], 3u64) is .None
+    assert CouponWallet.restored(bytes.view_of()[0u64..bytes.len() - 1u64], 3u64) is .None
     assert CouponWallet.restored([], 3u64) is .None
     bytes[0] = 9u8
     assert CouponWallet.restored(bytes.view_of(), 3u64) is .None

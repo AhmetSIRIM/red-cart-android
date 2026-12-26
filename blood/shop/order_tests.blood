@@ -139,22 +139,31 @@ test "an order and its remark come back on the same page" {
 
 test "a saved order that makes no sense is refused" {
     let catalog = stub_catalog()
-    let order = Order { lines: [OrderLine { product: 1u64, spec: 1u64, quantity: 2u64, price: 1590u64 }] }
-    let bytes = order.saved()
-    assert Order.restored(bytes.view_of(), catalog) is .Some(again) && again.lines == order.lines
-    for cut in 0u64..bytes.len() { assert Order.restored(bytes.view_of()[0u64..cut], catalog) is .None }
-    // The page, the coupon, the method, both times, the count, the product, its version, the quantity and the price.
-    for at in [0u64, 9u64, 12u64, 21u64, 29u64, 39u64, 43u64, 47u64, 51u64, 55u64] {
-        let damaged = bytes.clone()
-        damaged[at] = 77u8
-        assert Order.restored(damaged.view_of(), catalog) is .None
-    }
-    // A paid order is past the page that pays it.
-    let paid = Order { page: .Pay, paid_at: .Some(1i64), lines: order.lines.clone() }
-    assert Order.restored(paid.saved().view_of(), catalog) is .None
-    let text = bytes.clone()
-    text.push(0xFFu8)
-    assert Order.restored(text.view_of(), catalog) is .None
+    let line = OrderLine { product: 1u64, spec: 1u64, quantity: 2u64, price: 1590u64 }
+    let order = Order { lines: [line] }
+    assert restored_order(saved_order(order), catalog) is .Some(again) && again.lines == order.lines
+    let too_long = ""
+    for _ in 0u64..=MOST_REMARK_BYTES { too_long.push("a") }
+    let wrong: Vec<SavedOrder> = [
+        SavedOrder { coupon: .Some(77u64), ..saved_order(order) }
+        SavedOrder { method: 77u64, ..saved_order(order) }
+        SavedOrder { ordered_at: -1i64, ..saved_order(order) }
+        SavedOrder { ordered_at: std.i64.MAX, ..saved_order(order) }
+        SavedOrder { page: .Detail, paid_at: .Some(std.i64.MAX), ..saved_order(order) }
+        // A paid order is past the page that pays it.
+        SavedOrder { page: .Pay, paid_at: .Some(1i64), ..saved_order(order) }
+        SavedOrder { text_height: std.f32.INFINITY, ..saved_order(order) }
+        SavedOrder { text_height: -1.0, ..saved_order(order) }
+        SavedOrder { remark: too_long, ..saved_order(order) }
+        SavedOrder { lines: [], ..saved_order(order) }
+        SavedOrder { lines: [line for _i: u64 in 0..=MOST_ORDER_LINES], ..saved_order(order) }
+        SavedOrder { lines: [OrderLine { product: 9000u64, ..line }], ..saved_order(order) }
+        SavedOrder { lines: [OrderLine { spec: 77u64, ..line }], ..saved_order(order) }
+        SavedOrder { lines: [OrderLine { quantity: 0u64, ..line }], ..saved_order(order) }
+        SavedOrder { lines: [OrderLine { quantity: std.u64.MAX, ..line }], ..saved_order(order) }
+        SavedOrder { lines: [OrderLine { price: std.u64.MAX, ..line }], ..saved_order(order) }
+    ]
+    for each in wrong { assert restored_order(each, catalog) is .None }
 }
 
 test "a remark that is too long ends after a whole character" {

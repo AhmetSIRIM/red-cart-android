@@ -83,7 +83,7 @@ pub fn Feed.fit(mut f: Feed, width: f32, sizes: TextSizes, glyphs: GlyphWidths) 
 }
 
 /// The first card in view at a scroll position, and what share of it is scrolled away.
-@derive(Copy, Eq, Show)
+@derive(Copy, Eq, Show, bind.Pack)
 pub struct FeedAnchor { index: u64, hidden: f32 }
 
 /// None while the heading is still in view, since the feed then simply stays at its start.

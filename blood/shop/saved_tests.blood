@@ -1,0 +1,36 @@
+namespace shop
+
+test "saved bytes that are cut off, too long, or something else are refused" {
+    let lines: Vec<CartLine> = [CartLine { product: 300u64, spec: 1u64, quantity: 2u64, selected: true }]
+    let bytes = pack_saved("cart", lines)
+    let same: Option<Vec<CartLine>> = unpack_saved("cart", bytes.view_of())
+    assert same == .Some(lines)
+    for end: u64 in 0..bytes.len() {
+        let cut: Option<Vec<CartLine>> = unpack_saved("cart", bytes.view_of()[0u64..end])
+        assert cut is .None
+    }
+    let other: Option<Vec<CartLine>> = unpack_saved("coupons", bytes.view_of())
+    assert other is .None
+    bytes.push(0u8)
+    let longer: Option<Vec<CartLine>> = unpack_saved("cart", bytes.view_of())
+    assert longer is .None
+}
+
+test "a saved order with a damaged byte is refused or can be drawn" {
+    let app = ordering_shop()
+    app.write_remark("Привет 😀", ui.FieldSelection {}, 40.0)
+    let state = app.saved_state(0.0)
+    for at: u64 in 0..state.len() {
+        for value in [0u8, 1u8, 127u8, 128u8, 255u8] {
+            let damaged = state.clone()
+            damaged[at] = value
+            let again = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
+            if again.restore(damaged.view_of()) {
+                let _ = again.show(PHONE, 0.0)
+                assert !screen_labels(again).is_empty()
+            } else {
+                assert !again.product_shown && again.order is .None
+            }
+        }
+    }
+}

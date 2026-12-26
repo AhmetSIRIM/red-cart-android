@@ -52,11 +52,11 @@ test "a pull closes the sheet when it is long or quick" {
 test "the choice is saved, and one that the product does not offer is refused" {
     let specs = stub_product(0u64).specs
     let picker = SpecPicker { sheet: Sheet { shown: true }, chosen: .Some(1u64), quantity: 5u64, as_list: true }
-    assert SpecPicker.unpacked(picker.packed(), specs.view_of()) == .Some(picker)
-    assert SpecPicker.unpacked(SpecPicker {}.packed(), specs.view_of()) == .Some(SpecPicker {})
-    assert SpecPicker.unpacked(SpecPicker { chosen: .Some(3u64) }.packed(), specs.view_of()) is .None
-    assert SpecPicker.unpacked(SpecPicker { chosen: .Some(0u64), quantity: 4u64 }.packed(), specs.view_of()) is .None
-    assert SpecPicker.unpacked(0u32, specs.view_of()) is .None
+    assert restored_picker(saved_picker(picker), specs.view_of()) == .Some(picker)
+    assert restored_picker(saved_picker(SpecPicker {}), specs.view_of()) == .Some(SpecPicker {})
+    assert restored_picker(saved_picker(SpecPicker { chosen: .Some(3u64) }), specs.view_of()) is .None
+    assert restored_picker(saved_picker(SpecPicker { chosen: .Some(0u64), quantity: 4u64 }), specs.view_of()) is .None
+    for quantity in [0u64, std.u64.MAX] { assert restored_picker(saved_picker(SpecPicker { quantity }), specs.view_of()) is .None }
 }
 
 test "the open sheet shows the versions, and the quantity once one is chosen" {
