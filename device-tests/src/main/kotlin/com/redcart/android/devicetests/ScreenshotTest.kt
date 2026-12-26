@@ -59,6 +59,9 @@ class ScreenshotTest {
         shop.tap("Cart")
         shop.tap("Select All")
         compare("cart")
+        shop.back()
+        shop.openReviews()
+        compare("reviews")
         assertEquals("", changed.joinToString("\n"))
     }
 

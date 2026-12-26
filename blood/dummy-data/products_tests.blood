@@ -12,5 +12,19 @@ test "the catalog is the same every time and all its photos exist" {
         for photo in first.products[i].photos() { assert photo.number < first.photo_count }
         assert first.products[i].specs.len() >= FEWEST_VERSIONS
         for spec in first.products[i].specs { assert spec.price > 0u64 && spec.photo.number < first.photo_count }
+        assert first.products[i].comments == again.products[i].comments
+        for place in first.products[i].comments { assert place < first.comments.len() }
     }
+}
+
+test "some products have no comment, some one, and some every comment there is" {
+    let shop = catalog()
+    let counts: Vec<u64> = [product.comments.len() for product in shop.products]
+    assert counts.contains(0u64) && counts.contains(1u64) && counts.contains(shop.comments.len())
+}
+
+test "comments go from the newest to the oldest" {
+    let all = comments()
+    for i: u64 in 1..all.len() { assert all[i - 1u64].written > all[i].written }
+    for comment in all { assert comment.stars >= 1u64 && comment.stars <= 5u64 }
 }

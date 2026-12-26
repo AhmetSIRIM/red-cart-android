@@ -20,6 +20,8 @@ enum class TestedApp(
     val jugSelector: String,
     /** Raises the quantity, where a label says so. */
     val oneMore: String?,
+    /** On a product, leads to all of its reviews. */
+    val allReviews: String,
 ) {
     RedCart(
         id = "com.redcart.android",
@@ -29,6 +31,7 @@ enum class TestedApp(
         jugInCart = "Copper Amber Jug, Small",
         jugSelector = "Copper Amber Jug, Small",
         oneMore = "One more",
+        allReviews = "Reviews, View All",
     ),
     CoolMall(
         id = "com.joker.coolmall",
@@ -38,6 +41,7 @@ enum class TestedApp(
         jugInCart = "Copper Amber Jug",
         jugSelector = "Unselected",
         oneMore = null,
+        allReviews = "View All",
     );
 
     companion object {

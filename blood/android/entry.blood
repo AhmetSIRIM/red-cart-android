@@ -140,7 +140,7 @@ priv fn keep_cart(mut session: Session) needs { AndroidLog, std.sys.Fs } {
 }
 
 /// What of the shop is in front.
-priv fn page(app: shop.Shop) -> (bool, bool, bool) { (app.product_shown, app.cart_shown, app.open_picker() is .Some(_)) }
+priv fn page(app: shop.Shop) -> (bool, bool, bool, bool) { (app.product_shown, app.cart_shown, app.comments_shown, app.open_picker() is .Some(_)) }
 
 /// Whether the pressed button lies on something that scrolls.
 priv fn presses_scrolled(session: Session) -> bool {
@@ -188,6 +188,17 @@ priv fn fit_cart(mut session: Session, now_ns: u64) {
     if session.app.cart_scrolled(session.surface.inner.window.scroll_of(scroll)) {
         session.surface.inner.window.invalidate()
     }
+}
+
+/// Scrolls the comments to where they start, and tells the shop how far the reader is.
+priv fn fit_comments(mut session: Session, now_ns: u64) {
+    let .Some(scroll) = session.app.comments_scroll() else { return }
+    if session.app.take_comments_start() is .Some(start) {
+        // The next layout moves it back if the content ends earlier.
+        let _ = session.surface.inner.window.eph.scroll_by(scroll, start - session.surface.inner.window.scroll_of(scroll), start, now_ns)
+        session.surface.inner.window.invalidate()
+    }
+    session.app.comments_scrolled(session.surface.inner.window.scroll_of(scroll))
 }
 
 /// Opens the one photo that is wanted most and closes the ones in its way. One at a time, because
@@ -283,12 +294,14 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
         fit_feed(mut session, now_ns)
         fit_product(mut session, now_ns)
         fit_cart(mut session, now_ns)
+        fit_comments(mut session, now_ns)
         if kind == ui.engine.EV_TICK {
             session.surface.frame(session.app, handle)
             // Layout moves a scroll that is past the end of the content, so other cards may be in view.
             fit_feed(mut session, now_ns)
             fit_product(mut session, now_ns)
             fit_cart(mut session, now_ns)
+            fit_comments(mut session, now_ns)
             open_next_photo(mut session, handle)
             if session.screen_reader_on {
                 let actions = reader_actions(session.app)

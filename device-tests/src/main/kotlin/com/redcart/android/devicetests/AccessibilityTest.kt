@@ -45,6 +45,14 @@ class AccessibilityTest {
         assertNoProblems()
     }
 
+    @Test
+    fun theReviewsPassGooglesChecks() {
+        shop.start()
+        shop.openJug()
+        shop.openReviews()
+        assertNoProblems()
+    }
+
     /** A screen reader does not touch the screen. It asks Android to press and to scroll. */
     @Test
     fun aProductCanBeBoughtWithAScreenReader() {

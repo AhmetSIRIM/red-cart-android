@@ -20,8 +20,14 @@ class GestureTest {
         shop.waitFor("Cart is Empty")
         shop.back()
         shop.waitFor("Select Spec")
+        shop.openReviews()
         shop.back()
-        shop.waitFor("All Products")
+        shop.waitUntilGone("Product Reviews")
+        shop.waitFor(shop.app.allReviews)
+        shop.back()
+        // The feed is still scrolled to the product, so its title may be out of sight.
+        shop.waitFor(shop.app.jug)
+        shop.waitUntilGone("Add to Cart")
     }
 
     @Test

@@ -1,0 +1,30 @@
+namespace shop
+
+/// What a buyer says about a product.
+@derive(Eq)
+pub struct Comment {
+    pub author: str
+    /// From one to five.
+    pub stars: u64
+    pub text: str
+    /// Day and time, as a reader sees it.
+    pub written: str
+    /// How many photos the buyer added. They show the product, so they are its own first photos.
+    pub photo_count: u64 = 0u64
+}
+
+/// The most photos one comment shows, as in CoolMall.
+pub const COMMENT_PHOTOS: u64 = 9u64
+
+/// How many comments the product's own screen shows. The rest have a screen of their own.
+pub const FIRST_COMMENTS: u64 = 3u64
+
+/// The photos of [c], which is about [product].
+pub fn Comment.photos(c: Comment, product: Product) -> Vec<Photo> {
+    let photos = product.photos()
+    photos.truncate(std.num.min(c.photo_count, COMMENT_PHOTOS))
+    photos
+}
+
+/// What a screen reader says in place of the stars.
+pub fn Comment.spoken_stars(c: Comment) -> str { "${c.stars} of 5 stars" }

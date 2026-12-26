@@ -10,6 +10,8 @@ pub struct Product {
     pub other_photos: Vec<Photo> = []
     /// What the reader chooses from before buying.
     pub specs: Vec<Spec> = []
+    /// Where its comments are in `Catalog.comments`, the newest first.
+    pub comments: Vec<u64> = []
 }
 
 /// One version of a product, such as a size.
@@ -50,4 +52,6 @@ pub struct Catalog {
     pub products: Vec<Product>
     /// Every photo's number is below this.
     pub photo_count: u64
+    /// Every comment once, since many products can share one.
+    pub comments: Vec<Comment> = []
 }

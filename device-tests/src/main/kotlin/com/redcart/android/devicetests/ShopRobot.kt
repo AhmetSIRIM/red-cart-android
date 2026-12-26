@@ -415,6 +415,13 @@ fun ShopRobot.openJug() {
     waitFor("Select Spec")
 }
 
+/** From a product to all of its reviews. */
+fun ShopRobot.openReviews() {
+    scrollTo(app.allReviews)
+    tap(app.allReviews)
+    waitFor("Product Reviews")
+}
+
 /** The cart is reached from a product. */
 fun ShopRobot.openCart() {
     openJug()
