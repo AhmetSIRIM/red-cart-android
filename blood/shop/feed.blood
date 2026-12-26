@@ -22,7 +22,8 @@ pub struct PlacedCard {
 ///
 /// Blood's own virtual list has one column, so the feed places its cards itself. A card goes to the
 /// shorter column, which also means that a later card never starts above an earlier one.
-// TODO (Assumption): pages come from the catalog at once, so the feed has no loading or error state.
+///
+/// Pages come from the catalog at once, so the feed has no loading or error state.
 pub struct Feed {
     pub cards: Vec<PlacedCard>
     pub complete: bool

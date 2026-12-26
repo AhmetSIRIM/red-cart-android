@@ -27,8 +27,7 @@ class AccessibilityTest {
     fun theSheetPassesGooglesChecks() {
         shop.start()
         shop.openJug()
-        shop.tap("Select Spec")
-        shop.waitFor("Select Specification")
+        shop.openSheet()
         assertNoProblems()
     }
 
@@ -36,7 +35,7 @@ class AccessibilityTest {
     fun theCartPassesGooglesChecks() {
         shop.start()
         shop.openJug()
-        shop.tap("Select Spec")
+        shop.openSheet()
         shop.tap(shop.app.smallJug)
         shop.tap("Add to Cart")
         shop.waitUntilGone("Select Specification")
@@ -82,6 +81,7 @@ class AccessibilityTest {
         shop.start()
         shop.openJug()
         shop.startOrder()
+        shop.scrollTo("Order Remark")
         shop.setText("Order Remark", "Ring twice")
         shop.waitFor("Ring twice")
     }
@@ -97,6 +97,8 @@ class AccessibilityTest {
         shop.waitFor("All Products")
         shop.scrollTo(shop.app.jug)
         shop.press(shop.app.jug)
+        shop.waitFor("Add to Cart")
+        shop.scrollTo("Select Spec")
         shop.press("Select Spec")
         shop.press(shop.app.smallJug)
         shop.press("Add to Cart")

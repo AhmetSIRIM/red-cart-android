@@ -31,7 +31,7 @@ class DataRobustnessTest {
         shop.refuseToSave()
         shop.start()
         shop.openJug()
-        shop.tap("Select Spec")
+        shop.openSheet()
         shop.tap("Small, ¥200.00")
         shop.tap("Add to Cart")
         shop.waitFor("Added to cart successfully")

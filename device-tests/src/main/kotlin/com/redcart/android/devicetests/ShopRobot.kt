@@ -30,11 +30,14 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
     private val frames = FrameTimes(device, app)
     private lateinit var fontScale: String
     private lateinit var nightMode: String
+    private lateinit var turnsByItself: String
 
     override fun before() {
         fontScale = device.shell("settings get system font_scale").takeUnless { it == "null" } ?: "1.0"
         nightMode = device.shell("cmd uimode night").substringAfterLast(' ')
+        turnsByItself = device.shell("settings get system accelerometer_rotation").takeUnless { it == "null" } ?: "1"
         device.wakeUp()
+        device.shell("cmd uimode night no")
         device.setOrientationPortrait()
         device.shell("pm clear ${app.id}")
         if (app == TestedApp.CoolMall) passIntroduction()
@@ -47,6 +50,7 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         // is set to landscape, and the next test would start that way.
         device.setOrientationPortrait()
         device.unfreezeRotation()
+        device.shell("settings put system accelerometer_rotation $turnsByItself")
         device.shell("am force-stop ${app.id}")
     }
 
@@ -139,15 +143,24 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
 
     /** Makes Android close the screen and build it again, [times] times. */
     fun recreate(times: Int) = repeat(times) { turn ->
-        device.shell("cmd uimode night ${if (turn % 2 == 0) "yes" else "no"}")
+        rebuildScreen { device.shell("cmd uimode night ${if (turn % 2 == 0) "yes" else "no"}") }
         SystemClock.sleep(SETTLE)
+    }
+
+    /** Waits until only the open screen is left in memory, which never happens when something still refers to a closed one. */
+    fun waitForClosedScreensToGo() {
+        val deadline = SystemClock.uptimeMillis() + TIMEOUT
+        while (screensInMemory() > 1) {
+            check(SystemClock.uptimeMillis() < deadline) { "${screensInMemory()} screens stay in memory" }
+            SystemClock.sleep(STILL)
+        }
     }
 
     /** The memory in kilobytes that native code, such as Blood's, holds now. */
     fun nativeMemory(): Int = memoryReport("""Native Heap:\s+(\d+)""")
 
     /** How many screens the app holds in memory, the closed ones that something still refers to included. */
-    fun screensInMemory(): Int = memoryReport("""Activities:\s+(\d+)""")
+    private fun screensInMemory(): Int = memoryReport("""Activities:\s+(\d+)""")
 
     /**
      * Lets Android's monkey tool do [count] random things, in an order that [seed] repeats.
@@ -158,7 +171,7 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
     fun letMonkeyLoose(seed: Long, count: Int): String {
         // Pinned, the app stays in front. Else the monkey soon leaves it, plays with the phone's settings and
         // leaves windows open that cover the app in every later test.
-        val task = checkNotNull(Regex("""${Regex.escape(app.id)}/\.MainActivity t(\d+)""").find(device.shell("dumpsys activity activities"))) { "${app.id} has no task" }.groupValues[1]
+        val task = checkNotNull(Regex("""${Regex.escape(app.id)}/\.MainActivity\}? t(\d+)""").find(device.shell("dumpsys activity activities"))) { "${app.id} has no task" }.groupValues[1]
         device.shell("am task lock $task")
         try {
             return device.shell("monkey -p ${app.id} -s $seed --pct-syskeys 0 --pct-anyevent 0 --pct-flip 0 --throttle 10 --ignore-crashes --ignore-timeouts $count 2>&1")
@@ -222,18 +235,18 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
     fun tap(label: String) {
         waitFor(label)
         device.waitForIdle()
-        waitUntilStill(label).click()
+        onceStill(label) { it.click() }
     }
 
     /** A page that still moves takes a tap as a wish to stop, and a screen that slides in puts the button elsewhere. */
-    private fun waitUntilStill(label: String): UiObject2 {
+    private fun <T> onceStill(label: String, action: (UiObject2) -> T): T {
         val deadline = SystemClock.uptimeMillis() + TIMEOUT
         var last: Rect? = null
         while (SystemClock.uptimeMillis() < deadline) {
             try {
                 val item = waitFor(label)
                 val place = item.visibleBounds
-                if (place == last) return item
+                if (place == last) return action(item)
                 last = place
             } catch (_: StaleObjectException) {
                 // The item was drawn anew. The next look finds the new one.
@@ -251,7 +264,8 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         checkNotNull(device.findObject(field)) { "no field is called \"$label\" among ${labels()}" }.click()
         waitForKeyboard(shown = true)
         device.shell("input text ${text.replace(" ", "%s")}")
-        waitFor(text)
+        // The page may still move out of the keyboard's way.
+        onceStill(text) {}
         meanwhile()
         device.pressBack()
         waitForKeyboard(shown = false)
@@ -306,11 +320,32 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
 
     fun back() = device.pressBack()
 
-    fun turnToLandscape() = device.setOrientationLandscape()
+    fun turnToLandscape() = rebuildScreen { device.setOrientationLandscape() }
 
-    fun turnToPortrait() = device.setOrientationPortrait()
+    fun turnToPortrait() = rebuildScreen { device.setOrientationPortrait() }
 
-    fun useDarkMode() { device.shell("cmd uimode night yes") }
+    fun useDarkMode() = rebuildScreen { device.shell("cmd uimode night yes") }
+
+    /** Makes a [change] for which Android builds an open screen anew, and waits until the old one is gone. */
+    private fun rebuildScreen(change: () -> Unit) {
+        if (process().isEmpty()) return change()
+        val old = waitForWindow(other = null)
+        change()
+        waitForWindow(other = old)
+    }
+
+    private fun waitForWindow(other: String?): String {
+        val deadline = SystemClock.uptimeMillis() + TIMEOUT
+        while (true) {
+            window()?.let { if (it != other) return it }
+            check(SystemClock.uptimeMillis() < deadline) { "${app.id} shows no new window" }
+            SystemClock.sleep(POLL)
+        }
+    }
+
+    /** The app's window that takes the input, or nothing while it has none. Every new screen gets a window of its own. */
+    private fun window(): String? =
+        Regex("""mCurrentFocus=(Window\{\w+ \w+ ${Regex.escape(app.id)}/\S+)""").find(device.shell("dumpsys window"))?.groupValues?.get(1)
 
     fun useLargestText() { device.shell("settings put system font_scale 2.0") }
 
@@ -378,7 +413,8 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
 
     fun scrollDown() {
         val x = device.displayWidth / 2
-        device.swipe(x, device.displayHeight * 7 / 10, x, device.displayHeight * 3 / 10, 30)
+        // From above the bar at the bottom of a page, which takes a third of a low screen.
+        device.swipe(x, device.displayHeight * 6 / 10, x, device.displayHeight * 2 / 10, 30)
         device.waitForIdle()
     }
 
@@ -395,7 +431,7 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
 
     /** Moves a finger from the middle of [label] down by [share] of the screen. */
     fun pullDown(label: String, share: Double) {
-        val from = waitFor(label).visibleCenter
+        val from = onceStill(label) { it.visibleCenter }
         device.swipe(from.x, from.y, from.x, from.y + (device.displayHeight * share).toInt(), 20)
     }
 
@@ -452,7 +488,14 @@ fun ShopRobot.openJug() {
     // CoolMall has a banner above its products.
     scrollTo(app.jug)
     tap(app.jug)
-    waitFor("Select Spec")
+    waitFor("Add to Cart")
+}
+
+/** From a product to the sheet with its versions. The button lies below the edge of a small screen. */
+fun ShopRobot.openSheet() {
+    scrollTo("Select Spec")
+    tap("Select Spec")
+    waitFor("Select Specification")
 }
 
 /** From a product to all of its reviews. */
@@ -465,7 +508,7 @@ fun ShopRobot.openReviews() {
 /** From a product to an order of one small version of it. CoolMall asks to log in before it takes an order. */
 fun ShopRobot.startOrder() {
     assumeTrue("needs no account", app == TestedApp.RedCart)
-    tap("Select Spec")
+    openSheet()
     tap(app.smallJug)
     waitFor(app.smallJugChosen)
     tap("Buy Now")
@@ -476,7 +519,7 @@ fun ShopRobot.startOrder() {
 fun ShopRobot.openCart() {
     openJug()
     tap("Cart")
-    waitUntilGone("Select Spec")
+    waitUntilGone("Add to Cart")
 }
 
 /**
