@@ -1,6 +1,5 @@
 package com.redcart.android.devicetests
 
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -21,7 +20,6 @@ class MemoryLeakTest {
         val kept = (shop.nativeMemory() - before) / TIMES
         report("memory", mapOf("kept_kb_per_screen" to kept.toDouble()))
         assertTrue("every closed screen keeps $kept KB", kept < LIMIT)
-        assertEquals("screens in memory", 1, shop.screensInMemory())
     }
 
     private companion object {

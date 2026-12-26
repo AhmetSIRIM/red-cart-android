@@ -35,7 +35,7 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
     override fun before() {
         fontScale = device.shell("settings get system font_scale").takeUnless { it == "null" } ?: "1.0"
         nightMode = device.shell("cmd uimode night").substringAfterLast(' ')
-        turnsByItself = device.shell("settings get system accelerometer_rotation")
+        turnsByItself = device.shell("settings get system accelerometer_rotation").takeUnless { it == "null" } ?: "1"
         device.wakeUp()
         device.shell("cmd uimode night no")
         device.setOrientationPortrait()
@@ -147,17 +147,20 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         SystemClock.sleep(SETTLE)
     }
 
-    /** Waits until only the open screen is left in memory. A leak keeps more, which [screensInMemory] then tells. */
+    /** Waits until only the open screen is left in memory, which never happens when something still refers to a closed one. */
     fun waitForClosedScreensToGo() {
         val deadline = SystemClock.uptimeMillis() + TIMEOUT
-        while (screensInMemory() > 1 && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(STILL)
+        while (screensInMemory() > 1) {
+            check(SystemClock.uptimeMillis() < deadline) { "${screensInMemory()} screens stay in memory" }
+            SystemClock.sleep(STILL)
+        }
     }
 
     /** The memory in kilobytes that native code, such as Blood's, holds now. */
     fun nativeMemory(): Int = memoryReport("""Native Heap:\s+(\d+)""")
 
     /** How many screens the app holds in memory, the closed ones that something still refers to included. */
-    fun screensInMemory(): Int = memoryReport("""Activities:\s+(\d+)""")
+    private fun screensInMemory(): Int = memoryReport("""Activities:\s+(\d+)""")
 
     /**
      * Lets Android's monkey tool do [count] random things, in an order that [seed] repeats.
@@ -325,12 +328,17 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
 
     /** Makes a [change] for which Android builds an open screen anew, and waits until the old one is gone. */
     private fun rebuildScreen(change: () -> Unit) {
-        val old = window()
+        if (process().isEmpty()) return change()
+        val old = waitForWindow(other = null)
         change()
-        if (old == null) return
+        waitForWindow(other = old)
+    }
+
+    private fun waitForWindow(other: String?): String {
         val deadline = SystemClock.uptimeMillis() + TIMEOUT
-        while (window().let { it == null || it == old }) {
-            check(SystemClock.uptimeMillis() < deadline) { "Android did not build the screen anew" }
+        while (true) {
+            window()?.let { if (it != other) return it }
+            check(SystemClock.uptimeMillis() < deadline) { "${app.id} shows no new window" }
             SystemClock.sleep(POLL)
         }
     }
