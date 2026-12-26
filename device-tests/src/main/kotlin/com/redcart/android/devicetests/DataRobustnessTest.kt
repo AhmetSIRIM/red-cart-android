@@ -17,6 +17,20 @@ class DataRobustnessTest {
     }
 
     @Test
+    fun aDamagedSearchHistoryStartsEmpty() {
+        shop.replaceSavedSearches(savedSearches("Lamp", "Jug").dropLast(1).toByteArray())
+        shop.start()
+        shop.openSearch()
+        assertFalse(shop.turnsUp("Search History"))
+        shop.tap("Teapot")
+        shop.waitUntilGone("Recommended")
+        shop.kill()
+        shop.start()
+        shop.openSearch()
+        shop.waitFor("Search History")
+    }
+
+    @Test
     fun linesTheShopNoLongerSellsAreLeftOut() {
         shop.replaceSavedCart(savedCart(Triple(2, 1, 1), Triple(9_999_999, 0, 1)))
         shop.start()

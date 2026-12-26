@@ -187,7 +187,7 @@ pub fn draw_comment_screen<Msg>(product: Product, list: CommentList, photos: Pho
     v.col("comment-screen", ui.Box { h: .Fill, style: page }) { mut v =>
         draw_page_bar("Product Reviews", s, .Some(back), .None, mut v)
         if list.is_waiting() {
-            v.col("waiting", ui.Box { h: .Fill }) { mut v => draw_waiting(list.pages.state, s, glyphs, move retry, mut v) }
+            v.col("waiting", ui.Box { h: .Fill }) { mut v => draw_waiting(list.pages.state, s.height - page_bar_height(s), s, glyphs, move retry, mut v) }
         } else {
             v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
                 v.col("cards", ui.Box { gap: SCREEN_PAD, pad: ui.Insets { left: SCREEN_PAD, top: SCREEN_PAD, right: SCREEN_PAD, bottom: s.safe_area.bottom } }) { mut v =>

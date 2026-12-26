@@ -21,27 +21,66 @@ pub struct Shown {
 pub fn Shop.show(mut s: Shop, size: ui.Size, offset: f32) -> Shown {
     s.height = size.h
     let width = size.w - s.safe_area.left - s.safe_area.right
-    // A keyboard may leave no room above the bar.
-    let height = std.num.max(size.h - s.safe_area.top - tab_bar_height(s.text_sizes, s.safe_area), 1.0)
+    // A keyboard may leave no room between the bars.
+    let height = std.num.max(size.h - s.safe_area.top - home_bar_height(s.text_sizes) - tab_bar_height(s.text_sizes, s.safe_area), 1.0)
     // Until the window has a size there is nothing to lay out.
     if width <= 0.0 || size.h <= 0.0 { return Shown { redraw: false, scroll_by: 0.0 } }
+    let has_other_height = !is_category_fitted(s)
+    if has_other_height { fit_category(mut s) }
     let is_fitted = width == s.feed.width && s.text_sizes == s.feed.sizes && !s.glyphs_changed
     let goes_back = s.restored is .Some(_) && !s.feed.is_waiting()
-    if is_fitted && !goes_back { return Shown { redraw: s.feed.show(offset, height), scroll_by: 0.0 } }
+    if is_fitted && !goes_back { return Shown { redraw: s.feed.show(offset, height) || has_other_height, scroll_by: 0.0 } }
     let anchor = if goes_back { s.restored } else { s.feed.anchor_at(offset) }
-    if goes_back { s.restored = .None }
+    if goes_back {
+        s.restored = .None
+        s.feed.stop_waiting()
+    }
     s.glyphs_changed = false
     s.feed.fit(width, s.text_sizes, s.glyphs)
     let kept = s.feed.offset_of(anchor) ?? offset
     let _ = s.feed.show(kept, height)
+    fit_results(mut s)
+    fit_category(mut s)
     Shown { redraw: true, scroll_by: kept - offset }
+}
+
+priv const HOME_BAR_HEIGHT: f32 = 64.0
+priv const ENTRANCE_HEIGHT: f32 = 38.0
+priv const ENTRANCE_ICON: f32 = 18.0
+
+/// The height of the bar above the feed.
+priv fn home_bar_height(sizes: TextSizes) -> f32 { std.num.max(HOME_BAR_HEIGHT, entrance_height(sizes) + 2.0 * SCREEN_PAD) }
+
+priv fn entrance_height(sizes: TextSizes) -> f32 { std.num.max(ENTRANCE_HEIGHT, sizes.body.height + 12.0) }
+
+/// What looks like a field above the feed and leads to the page with the real one, laid out as in CoolMall's
+/// `HomeTopAppBar`: see `licenses/CoolMall.txt`.
+priv fn draw_search_entrance<Msg>(sizes: TextSizes, palette: Palette, move open: Msg, mut v: ui.View<Msg>) {
+    let height = entrance_height(sizes)
+    let faint = palette.ink.with_alpha(0.6)
+    let face = v.style(ui.Style { radius: 12.0, bg: .Some(palette.card) })
+    let text = text_style(faint, sizes.body.size, ui.FACE_REGULAR, mut v)
+    let touch = touch_style(12.0, palette.ink.with_alpha(0.08), mut v)
+    v.stack("bar", ui.Box { h: .Fixed(home_bar_height(sizes)), pad: ui.Insets.xy(SCREEN_PAD, 0.0) }) { mut v =>
+        v.row("picture", ui.Box { h: .Fill, align: .Center }) { mut v =>
+            v.row("face", ui.Box { h: .Fixed(height), gap: 8.0, align: .Center, justify: .Center, style: face }) { mut v =>
+                // Opaque, since the parts of the icon lie on each other.
+                draw_icon(.Search, "icon", ENTRANCE_ICON, palette.card.over_srgb(palette.ink, 0.6), mut v)
+                v.text("text", "Search Products", text)
+            }
+        }
+        v.decorative()
+        v.button_box("button", "Search Products", .Fill, .Fill, touch, move open)
+    }
 }
 
 priv fn draw_home_page(s: Shop, width: f32, mut v: ui.View<Msg>) {
     let page = v.style(ui.Style { pad: ui.Insets { top: s.safe_area.top } })
     v.col("home", ui.Box { h: .Fill, style: page }) { mut v =>
+        draw_search_entrance(s.text_sizes, s.palette, Msg.OpenSearch, mut v)
         if s.feed.is_waiting() {
-            draw_waiting(s.feed.pages.state, tab_screen(s, width), s.glyphs, Msg.RetryFeed, mut v)
+            let screen = tab_screen(s, width)
+            draw_waiting(s.feed.pages.state, screen.height - screen.safe_area.top - home_bar_height(s.text_sizes), screen, s.glyphs, Msg.RetryFeed, mut v)
         } else {
             v.scroll("feed", ui.Box { h: .Fill }) { mut v =>
                 draw_feed(s.feed, s.photos, s.palette, s.glyphs, { index => Msg.Open { index } }, Msg.RetryFeed, mut v)

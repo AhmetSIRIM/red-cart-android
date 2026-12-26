@@ -1,0 +1,61 @@
+/// A bar with a field to search in, laid out as CoolMall's `SearchTopAppBar`: see `licenses/CoolMall.txt`.
+namespace shop
+
+pub const SEARCH_HINT: str = "Search products..."
+priv const SEARCH_ICON: f32 = 16.0
+priv const SEARCH_BUTTON_HEIGHT: f32 = 34.0
+priv const SEARCH_BUTTON_PAD: f32 = 24.0
+/// Between the edge of the capsule and the button in it.
+priv const CAPSULE_PAD: f32 = 4.0
+/// From the edge of the capsule to its text: the icon with a gap on both sides.
+priv const FIELD_START: f32 = 40.0
+
+priv fn search_row_in(screen: ui.Id) -> ui.Id { screen.child("top").child("row").child("search").child("controls") }
+
+/// The field below the item that holds the bar.
+pub fn search_field_in(screen: ui.Id) -> ui.Id { search_row_in(screen).child("field") }
+
+/// The button that searches, below the same item.
+pub fn search_button_in(screen: ui.Id) -> ui.Id { search_row_in(screen).child("submit").child("button") }
+
+/// Declares the bar with [writing] in its field. The arrow sends [back], and the button [submit]. [last] comes behind the
+/// field.
+pub fn draw_search_bar<Msg>(writing: Writing, s: ProductScreen, move back: Msg, move submit: Msg, move last: Option<BarButton<Msg>>, mut v: ui.View<Msg>) {
+    let palette = s.palette
+    let line = s.sizes.heading
+    let button_height = std.num.max(SEARCH_BUTTON_HEIGHT, line.height)
+    let capsule_height = button_height + 2.0 * CAPSULE_PAD
+    let touch_height = std.num.max(capsule_height, TOUCH_SIZE)
+    let white = ui.Color.from_rgb(0xFFFFFFu32, 1.0)
+    let bar = v.style(ui.Style { bg: .Some(palette.card), pad: ui.Insets { left: 4.0, top: s.safe_area.top, right: 8.0 } })
+    let capsule = v.style(ui.Style { corners: .Capsule, bg: .Some(palette.inset), pad: ui.Insets { left: 16.0 } })
+    let field = v.style(ui.Style {
+        corners: .Capsule, bg: .Some(ui.Color.clear()), color: .Some(palette.ink), font: ui.Font.sized(line.size, ui.FACE_REGULAR)
+        pad: ui.Insets { left: FIELD_START, right: 8.0 }
+    })
+    let button = v.style(ui.Style { corners: .Capsule, bg: .Some(accent_color()), pad: ui.Insets.xy(SEARCH_BUTTON_PAD, 0.0) })
+    let label = text_style(white, line.size, ui.FACE_REGULAR, mut v)
+    let touch = touch_style(touch_height / 2.0, palette.ink.with_alpha(0.08), mut v)
+    v.stack("top", ui.Box { h: .Fixed(page_bar_height(s)), style: bar }) { mut v =>
+        v.row("row", ui.Box { h: .Fill, align: .Center, gap: 4.0 }) { mut v =>
+            draw_bar_button(back_button(move back), palette.ink, mut v)
+            v.stack("search", ui.Box { h: .Fixed(touch_height) }) { mut v =>
+                v.row("picture", ui.Box { h: .Fill, align: .Center }) { mut v =>
+                    v.row("capsule", ui.Box { h: .Fixed(capsule_height), align: .Center, style: capsule }) { mut v => draw_icon(.Search, "icon", SEARCH_ICON, palette.secondary, mut v) }
+                }
+                v.decorative()
+                v.row("controls", ui.Box { h: .Fill, align: .Center, pad: ui.Insets { right: CAPSULE_PAD } }) { mut v =>
+                    v.platform_field_with_hint("field", "Search Products", SEARCH_HINT, writing.text, writing.selection, writing.revision, false, ui.FieldSpec { h: .Fixed(touch_height), style: field })
+                    v.stack("submit", ui.Box { w: .Hug, h: .Fixed(touch_height) }) { mut v =>
+                        v.row("picture", ui.Box { w: .Hug, h: .Fixed(touch_height), align: .Center }) { mut v =>
+                            v.row("face", ui.Box { w: .Hug, h: .Fixed(button_height), align: .Center, justify: .Center, style: button }) { mut v => v.text("text", "Search", label) }
+                        }
+                        v.decorative()
+                        v.button_box("button", "Search", .Fill, .Fill, touch, move submit)
+                    }
+                }
+            }
+            if move last is .Some(last) { draw_bar_button(move last, palette.ink, mut v) }
+        }
+    }
+}

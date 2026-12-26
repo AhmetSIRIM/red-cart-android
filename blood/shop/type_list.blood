@@ -1,0 +1,27 @@
+/// The types of products to choose from, which the server sends all at once.
+namespace shop
+
+pub struct TypeList {
+    pub groups: Vec<TypeGroup> = []
+    /// `Complete` once they are here.
+    pub state: PageState = .Idle
+}
+
+/// Asks for the types, unless they are here, on their way or did not come.
+priv fn ask_for_types(mut s: Shop) {
+    if s.types.state != .Idle { return }
+    s.types.state = .Loading
+    s.outbox.push(.Types)
+}
+
+priv fn retry_types(mut s: Shop) {
+    if s.types.state == .Failed || s.types.groups.is_empty() { s.types.state = .Idle }
+    ask_for_types(mut s)
+}
+
+priv fn take_types(mut s: Shop, move outcome: Outcome) -> bool {
+    if s.types.state != .Loading { return false }
+    s.types = if move outcome is .Types { groups } { TypeList { groups, state: .Complete } } else { TypeList { state: .Failed } }
+    fit_category(mut s)
+    true
+}

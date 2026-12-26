@@ -1,0 +1,18 @@
+/// What kinds of products there are.
+namespace shop
+
+@derive(Eq, bind.Pack)
+pub struct ProductType {
+    pub id: u64
+    pub name: str
+    /// A product of this type.
+    pub photo: Option<Photo>
+}
+
+/// Types that belong together, under a name of their own.
+@derive(Eq, bind.Pack)
+pub struct TypeGroup {
+    pub id: u64
+    pub name: str
+    pub types: Vec<ProductType>
+}

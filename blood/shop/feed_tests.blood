@@ -59,19 +59,62 @@ test "a page that did not come keeps the products there are, and comes when the 
     assert feed.next_request() == .Some(request)
 }
 
-test "nothing is shown until the awaited card has come, or the last one there is" {
+test "nothing is shown until the awaited card has come with a page below it, or the last one there is" {
     let feed = Feed.new()
     feed.await_card(14u64)
     assert feed.next_request() == .Some(.Home)
     answer(mut feed, .Home)
-    assert feed.is_waiting() && feed.next_request() == .Some(.FeedPage { page: 2u64 })
-    answer(mut feed, .FeedPage { page: 2u64 })
+    for page: u64 in 2..=3 {
+        assert feed.is_waiting() && feed.next_request() == .Some(.FeedPage { page })
+        answer(mut feed, .FeedPage { page })
+    }
     assert !feed.is_waiting()
     let short = Feed.new()
     short.await_card(std.u64.MAX)
     let _ = short.next_request()
     assert short.take(1u64, .Some([stub_product(0u64)]), true, GlyphWidths.uniform(0.5))
     assert !short.is_waiting() && short.offset_of(.Some(FeedAnchor { index: 14u64, hidden: 0.0 })) == .Some(short.cards[0].top)
+}
+
+test "the reader comes back to the last card of a page with a whole screen below it" {
+    let feed = opened()
+    let anchor = FeedAnchor { index: PAGE_SIZE - 1u64, hidden: 0.9 }
+    let again = Feed.new()
+    again.await_card(anchor.index)
+    again.fit(feed.width, feed.sizes, GlyphWidths.uniform(0.5))
+    while again.is_waiting() {
+        let .Some(request) = again.next_request() else { break }
+        answer(mut again, request)
+    }
+    let .Some(offset) = again.offset_of(.Some(anchor)) else { assert false; return }
+    assert again.content_height() >= offset + HEIGHT
+}
+
+test "the reader comes back to a card when the page below it does not come, and stays there while it is asked for again" {
+    let feed = Feed.new()
+    feed.await_card(PAGE_SIZE - 1u64)
+    let _ = feed.next_request()
+    answer(mut feed, .Home)
+    assert feed.is_waiting() && feed.next_request() == .Some(.FeedPage { page: 2u64 })
+    assert feed.take(2u64, .None, false, GlyphWidths.uniform(0.5))
+    assert !feed.is_waiting()
+    feed.stop_waiting()
+    feed.fit(WIDTH, TextSizes {}, GlyphWidths.uniform(0.5))
+    let _ = feed.show(feed.content_height() - HEIGHT, HEIGHT)
+    feed.pages.retry()
+    assert feed.next_request() == .Some(.FeedPage { page: 2u64 }) && !feed.is_waiting()
+    feed.await_card(PAGE_SIZE)
+    assert feed.is_waiting()
+}
+
+test "a place between two cards can be saved" {
+    let feed = Feed.new()
+    let _ = feed.next_request()
+    assert feed.take(1u64, .Some([stub_product(0u64) for _ in 0..4]), true, GlyphWidths.uniform(0.5))
+    feed.fit(400.0, TextSizes {}, GlyphWidths.uniform(0.5))
+    assert feed.cards[2].top == feed.cards[3].top
+    let anchor = feed.anchor_at(feed.cards[2].top - 1.0)
+    assert anchor == .Some(FeedAnchor { index: 2u64, hidden: 0.0 })
 }
 
 test "staying in place asks for no new drawing" {

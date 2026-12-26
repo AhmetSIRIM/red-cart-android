@@ -1,0 +1,40 @@
+/// Finds the products that a request asks for, and puts them in its order.
+namespace product_server
+
+/// The price that [text] stands for, [unset] without a text, and none when it is no price.
+priv fn price_in(text: Option<str>, unset: u64) -> Option<u64> {
+    let .Some(price) = text else { return .Some(unset) }
+    try { .Some(std.num.parse_u64(price)?) } catch {
+        std.Malformed { .. } => .None
+        std.Overflow { .. } => .None
+    }
+}
+
+/// Whether [name] has [keyword] in it, in capitals or not.
+priv fn names(name: str, keyword: str) -> bool { std.text.lower(name).contains(std.text.lower(keyword)) }
+
+/// The places of the products that [asked] is about, those of all pages. None when it makes no sense.
+priv fn found_products(catalog: dummy_data.Catalog, asked: shop_api.PageRequest) -> Option<Vec<u64>> {
+    let least = price_in(asked.minPrice, 0u64)?
+    let most = price_in(asked.maxPrice, std.u64.MAX)?
+    let sort = asked.sort ?? shop_api.ASCENDING
+    let rises = sort == shop_api.ASCENDING
+    if !rises && sort != shop_api.DESCENDING { return .None }
+    let found: Vec<u64> = []
+    for i: u64 in 0..catalog.products.len() {
+        let product = catalog.products[i]
+        if product.price < least || product.price > most { continue }
+        if asked.typeId is .Some(types) && !types.contains(dummy_data.type_of(i)) { continue }
+        if asked.keyWord is .Some(keyword) && !names(product.name, keyword) { continue }
+        found.push(i)
+    }
+    let .Some(order) = asked.order else { return .Some(found) }
+    let by_sales = order == shop_api.ORDER_BY_SALES
+    if !by_sales && order != shop_api.ORDER_BY_PRICE { return .None }
+    // Equal products keep their places, so that none of them comes on two pages.
+    found.sort_by_key({ i =>
+        let value = if by_sales { catalog.products[i].sold } else { catalog.products[i].price }
+        if rises { value } else { std.u64.MAX - value }
+    })
+    .Some(found)
+}

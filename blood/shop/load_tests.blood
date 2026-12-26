@@ -106,7 +106,7 @@ test "comments on a product the reader has left change nothing" {
     app.on(Msg.OpenComments, mut cmds)
     let late = stub_answer(app.take_requests()[0])
     app.on(Msg.Close { page: .Comments }, mut cmds)
-    assert !app.take_answer(Answer { request: late.request, outcome: .Failed { reason: "" } })
+    assert !app.take_answer(Answer { request: late.request.clone(), outcome: .Failed { reason: "" } })
     app.on(Msg.Close { page: .Product }, mut cmds)
     app.open_product(3u64)
     serve(mut app)
@@ -171,6 +171,44 @@ test "the retry page fits a low screen and the largest text" {
     assert has_failed(app)
 }
 
+/// Whether the notice below [place] stands above the bar of the system at the bottom without having to scroll.
+priv fn notice_fits(app: Shop, place: ui.Id) -> bool {
+    let scene = ui.Scene.open<Msg>(1024u64, PHONE.w, PHONE.h)
+    let window = ui.Window.headless(ui.tokens.Theme.Light)
+    let _ = scene.step(app, mut window, ui.OutlineText {})
+    let scroll = place.child("notice").child("scroll")
+    let .Some(seen) = scene.rect_of(scroll) else { return false }
+    let .Some(content) = scene.rect_of(scroll.child("content")) else { return false }
+    std.f32.abs(content.h - seen.h) < 0.5 && seen.y + seen.h <= PHONE.h - app.safe_area.bottom + 0.5
+}
+
+/// A shop between the bars of the system.
+priv fn shop_between_bars() -> Shop {
+    let app = new_shop()
+    app.safe_area = ui.Insets { top: 24.0, bottom: 48.0, ..ui.Insets.all(0.0) }
+    let _ = app.show(PHONE, 0.0)
+    app
+}
+
+test "a notice that has room on its page does not scroll" {
+    let app = shop_between_bars()
+    fail_requests(mut app)
+    assert notice_fits(app, tab_root(.Home))
+    app.open_product(2u64)
+    fail_requests(mut app)
+    assert notice_fits(app, page_root(.Product))
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.RetryProduct, mut cmds)
+    serve(mut app)
+    app.on(Msg.OpenComments, mut cmds)
+    fail_requests(mut app)
+    assert notice_fits(app, page_root(.Comments).child("comment-screen").child("waiting"))
+    let other = shop_between_bars()
+    open_results(mut other, ProductQuery {})
+    fail_requests(mut other)
+    assert notice_fits(other, page_root(.Results).child("results"))
+}
+
 /// Opens the cart of [app].
 priv fn open_cart_of(mut app: Shop) {
     let cmds = ui.Cmds.new<Msg>()
@@ -222,4 +260,30 @@ test "a cart that is open when Android recreates the activity is checked once it
     assert !again.take_requests().contains(.CartProduct { id: 2u64 })
     assert again.restore_cart(app.cart.saved().view_of()) is .Some(_)
     assert again.take_requests().contains(.CartProduct { id: 2u64 })
+}
+
+/// Gives [app] the first page of the feed and nothing else, as without a connection to the server.
+priv fn serve_first_page(mut app: Shop, size: ui.Size) {
+    for _ in 0..3 {
+        for request in app.take_requests() { let _ = app.take_answer(if request == .Home { stub_answer(request) } else { failed(request) }) }
+        let _ = app.show(size, 0.0)
+    }
+}
+
+test "without a server the products there are come back after Android recreates the activity" {
+    let app = new_shop()
+    serve_first_page(mut app, PHONE)
+    for card: u64 in [0u64, 6u64] {
+        let offset = app.feed.cards[card].top + 10.0
+        let _ = app.show(PHONE, offset)
+        let again = new_shop()
+        assert again.restore(app.saved_state(offset).view_of())
+        for request in again.take_requests() { let _ = again.take_answer(if request == .Home { stub_answer(request) } else { failed(request) }) }
+        let shown = again.show(PHONE, 0.0)
+        let start = shown.scroll_by
+        for request in again.take_requests() { let _ = again.take_answer(failed(request)) }
+        start += again.show(PHONE, start).scroll_by
+        assert !has_failed(again) && screen_labels(again).contains("All Products")
+        assert std.f32.abs(start - offset) < 1.0
+    }
 }

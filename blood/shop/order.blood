@@ -31,27 +31,8 @@ pub struct OrderLine {
     pub quantity: u64
 }
 
-/// What the reader writes to the shop. A host that has an editor of its own keeps the two the same.
-pub struct Remark {
-    pub text: str = ""
-    pub selection: ui.FieldSelection = ui.FieldSelection {}
-    /// Counts the texts that did not come from the editor.
-    pub revision: u64 = 0u64
-    /// What the text needs, as far as the host has measured it.
-    pub text_height: f32 = 0.0
-}
-
 /// A longer remark would not fit into what Android keeps of a stopped app.
 pub const MOST_REMARK_BYTES: u64 = 2000u64
-
-/// The start of [text] that a remark has room for, without cutting a character in half.
-pub fn fitting_remark(text: str) -> str {
-    if text.len() <= MOST_REMARK_BYTES { return text.clone() }
-    let end = MOST_REMARK_BYTES
-    while (text.byte(end) & 0xC0u8) == 0x80u8 { end -= 1u64 }
-    let bytes: [u8] = text
-    std.text.from_utf8_lossy(bytes[0u64..end])
-}
 
 pub struct Order {
     pub page: OrderPage = OrderPage.Confirm
@@ -59,7 +40,8 @@ pub struct Order {
     pub source: OrderSource = .Product
     pub coupon: Option<Coupon> = .None
     pub coupon_sheet: CouponSheet = CouponSheet {}
-    pub remark: Remark = Remark {}
+    /// What the reader writes to the shop.
+    pub remark: Writing = Writing {}
     /// A place in `PAY_METHODS`.
     pub method: u64 = 0u64
     /// Seconds since 1970 on the reader's clock.
@@ -134,10 +116,9 @@ priv fn restored_order(saved: SavedOrder) -> Option<Order> {
     for line in saved.lines {
         if !line.spec.is_sound() || line.quantity == 0u64 || line.quantity > MOST_IN_STOCK { return .None }
     }
-    let end = saved.remark.len()
     .Some(Order {
         page: saved.page, lines: saved.lines.clone(), source: saved.source, coupon: saved.coupon.clone()
         method: saved.method, ordered_at: saved.ordered_at, paid_at: saved.paid_at
-        remark: Remark { text: saved.remark.clone(), selection: ui.FieldSelection { anchor: end, caret: end }, text_height: saved.text_height }
+        remark: Writing { text_height: saved.text_height, ..Writing.starting(saved.remark.clone()) }
     })
 }

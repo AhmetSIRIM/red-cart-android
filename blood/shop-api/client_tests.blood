@@ -59,6 +59,48 @@ test "a page asks for what CoolMall asks for" {
     }
 }
 
+test "the suggested keywords come as the server orders them, without those nobody could search for" {
+    let names = ["Lamp", "", "  ", "x".repeat(10000u64), "Jug"]
+    let all: Vec<SearchKeyword> = [SearchKeyword { id: i, name: names[i].clone(), sortNum: i } for i: u64 in 0..names.len]
+    assert outcome_of_data(.Keywords, all) is .Keywords { keywords } && keywords == ["Lamp", "Jug"]
+    let crowd: Vec<SearchKeyword> = [SearchKeyword { id: i, name: "Jug $i" } for i: u64 in 0..1000]
+    assert outcome_of_data(.Keywords, crowd) is .Keywords { keywords: shown } && shown.len() == shop.MOST_KEYWORDS
+    provide { http.Client.Stub(.empty()) } {
+        let _ = fetch(SERVER, .Keywords)
+        let asked = http.ClientStubCtrl.requests()
+        assert asked[0].url == "http://shop/app/goods/search/keyword/list" && asked[0].method == .Post
+    }
+}
+
+test "the found products are asked for in the words of CoolMall" {
+    let wanted = shop.ProductQuery { keyword: "lamp \"x\"", types: [21u64, 22u64] }
+    let full = shop.ResultQuery { wanted, least_price: .Some(5u64), most_price: .Some(90u64), sorting: .MostSold }
+    assert question_of(.ResultPage { query: full, page: 2u64 }).body == r#"{"page":2,"size":10,"typeId":[21,22],"minPrice":"5","maxPrice":"90","keyWord":"lamp \"x\"","order":"sold","sort":"desc"}"#
+    let sorted = shop.ResultQuery { sorting: .Cheapest }
+    assert question_of(.ResultPage { query: sorted, page: 1u64 }).body == r#"{"page":1,"size":10,"order":"price","sort":"asc"}"#
+    let page = GoodsPage { list: [stub_goods(1u64)], pagination: Pagination { total: 1u64, size: 10u64, page: 1u64 } }
+    assert outcome_of_data(.ResultPage { query: shop.ResultQuery {}, page: 1u64 }, page) is .Feed { products, is_last } && products.len() == 1 && is_last
+}
+
+test "the types come in groups and in the order the server gives them" {
+    let photo = shop.Photo { number: 3u64, width: 400u64, height: 300u64, color: 0u32 }
+    let groups: Vec<shop.TypeGroup> = [
+        shop.TypeGroup { id: 1u64, name: "Lighting", types: [shop.ProductType { id: 11u64, name: "Lamps", photo: .Some(photo) }, shop.ProductType { id: 12u64, name: "Candles", photo: .None }] }
+        shop.TypeGroup { id: 2u64, name: "Bags", types: [] }
+    ]
+    let sent = GoodsType.all_of(groups, SERVER)
+    sent.reverse()
+    assert outcome_of_data(.Types, sent) is .Types { groups: received } && received == groups
+    let stray: Vec<GoodsType> = [GoodsType { id: 5u64, name: "Lost", parentId: .Some(9u64), sortNum: 1u64 }]
+    assert outcome_of_data(.Types, stray) is .Types { groups: none } && none.is_empty()
+    let wrong: Vec<GoodsType> = [GoodsType { id: 1u64, name: "A", sortNum: 1u64 }, GoodsType { id: 2u64, name: "B", parentId: .Some(1u64), sortNum: 2u64, photo: .Some(GoodsPhoto { url: "x", width: 0u64, height: 1u64, color: 0u32 }) }]
+    assert outcome_of_data(.Types, wrong) is .Failed { .. }
+    let nameless: Vec<GoodsType> = [GoodsType { id: 1u64, name: "A", sortNum: 1u64 }, GoodsType { id: 2u64, name: " ", parentId: .Some(1u64), sortNum: 2u64 }, GoodsType { id: 3u64, name: "", sortNum: 3u64 }]
+    assert outcome_of_data(.Types, nameless) is .Types { groups: named } && named.len() == 1u64 && named[0].types.is_empty()
+    let many: Vec<GoodsType> = [GoodsType { id, name: "G", sortNum: id } for id: u64 in 0..1000]
+    assert outcome_of_data(.Types, many) is .Types { groups: capped } && capped.len() == shop.MOST_TYPES
+}
+
 test "a product is gone only when the server itself says so" {
     let refusal = std.json.encode(Refusal { code: NOT_SOLD, message: "not sold" })
     assert outcome_of(.CartProduct { id: 1u64 }, 404u16, refusal) is .Gone

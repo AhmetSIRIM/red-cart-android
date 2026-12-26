@@ -87,6 +87,42 @@ class LifecycleTest {
     }
 
     @Test
+    fun theTypesStayAtTheirGroupAfterAndroidStoppedTheAppInTheBackground() {
+        assumeTrue("the labels are those of our own app", shop.app == TestedApp.RedCart)
+        shop.start()
+        shop.openCategories()
+        shop.tap("Jewelry")
+        shop.waitFor("Rings")
+        shop.waitUntilGone("Teapots")
+        shop.killInBackground()
+        shop.start()
+        shop.waitFor("Rings")
+        shop.waitUntilSelected("Jewelry")
+        shop.waitUntilGone("Teapots")
+    }
+
+    @Test
+    fun theFoundProductsAndTheOpenFilterSurviveARotationAndAStop() {
+        assumeTrue("the labels are those of our own app", shop.app == TestedApp.RedCart)
+        shop.start()
+        shop.openLamps()
+        shop.tap("Filter")
+        shop.write("Lowest price", "4000")
+        shop.turnToLandscape()
+        shop.waitFor("4000")
+        shop.turnToPortrait()
+        shop.waitFor("4000")
+        shop.killInBackground()
+        shop.start()
+        shop.waitFor("4000")
+        shop.waitUntilSelected("Lamps")
+        shop.tap("Confirm")
+        shop.waitUntilGone("Confirm")
+        shop.waitFor(DEAR_LAMP)
+        shop.waitUntilGone(LAMP)
+    }
+
+    @Test
     fun theSheetAndItsChoiceSurviveARotation() {
         shop.start()
         shop.openJug()
@@ -141,6 +177,48 @@ class LifecycleTest {
         shop.turnToPortrait()
         shop.waitFor("Ring twice")
         shop.waitFor("Submit Order")
+    }
+
+    @Test
+    fun whatIsTypedAndTheSearchHistorySurviveWhenAndroidStopsTheApp() {
+        assumeTrue("asks for what only our app calls so", shop.app == TestedApp.RedCart)
+        shop.start()
+        shop.openSearch()
+        shop.write("Search Products", "Copper")
+        shop.turnToLandscape()
+        shop.waitFor("Copper")
+        shop.turnToPortrait()
+        shop.waitFor("Copper")
+        shop.killInBackground()
+        shop.start()
+        shop.waitFor("Recommended")
+        shop.waitFor("Copper")
+        shop.tap("Search")
+        shop.waitUntilGone("Recommended")
+        shop.kill()
+        shop.start()
+        shop.openSearch()
+        // The field is empty again, so the text can only come from the history.
+        shop.waitFor("Search History")
+        shop.waitFor("Copper")
+    }
+
+    @Test
+    fun theResultsOfASearchLeadBackToItAfterAndroidStoppedTheApp() {
+        assumeTrue("asks for what only our app calls so", shop.app == TestedApp.RedCart)
+        shop.start()
+        shop.openSearch()
+        shop.submit("Search Products", "Copper")
+        shop.waitFor(LAMP)
+        shop.killInBackground()
+        shop.start()
+        shop.waitFor(LAMP)
+        shop.back()
+        shop.waitUntilGone(LAMP)
+        shop.waitFor("Recommended")
+        shop.waitForField("Copper")
+        shop.back()
+        shop.waitFor("All Products")
     }
 
     @Test

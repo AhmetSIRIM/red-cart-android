@@ -1,0 +1,13 @@
+namespace dummy_data
+
+test "every suggested keyword finds a product, and none comes twice" {
+    let all = catalog()
+    let seen: Vec<str> = []
+    for keyword in all.keywords {
+        let is_found = false
+        for product in all.products { if product.name.contains(keyword) { is_found = true } }
+        assert is_found && !seen.contains(keyword)
+        seen.push(keyword.clone())
+    }
+    assert !all.keywords.is_empty()
+}

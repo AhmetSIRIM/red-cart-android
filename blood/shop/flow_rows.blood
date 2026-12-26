@@ -1,0 +1,19 @@
+namespace shop
+
+/// Which things of these [widths] stand side by side, row by row, with a small gap between them. One that is wider than
+/// [room] has a row for itself.
+priv fn flow_rows(widths: Vec<f32>, room: f32) -> Vec<Vec<u64>> {
+    let rows: Vec<Vec<u64>> = []
+    let row: Vec<u64> = []
+    let used: f32 = 0.0
+    for i: u64 in 0..widths.len() {
+        if !row.is_empty() && used + SMALL_GAP + widths[i] > room {
+            rows.push(std.mem.replace(mut row, []))
+            used = 0.0
+        }
+        used += (if row.is_empty() { 0.0 } else { SMALL_GAP }) + widths[i]
+        row.push(i)
+    }
+    if !row.is_empty() { rows.push(row) }
+    rows
+}

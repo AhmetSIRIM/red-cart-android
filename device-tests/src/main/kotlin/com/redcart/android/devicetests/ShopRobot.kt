@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.InputDevice
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.platform.app.InstrumentationRegistry
@@ -97,6 +98,9 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
 
     /** Puts [bytes] in place of the saved cart. */
     fun replaceSavedCart(bytes: ByteArray) = prepareStorage("--es cart ${bytes.inBase64()}")
+
+    /** Puts [bytes] in place of the saved search history. */
+    fun replaceSavedSearches(bytes: ByteArray) = prepareStorage("--es searches ${bytes.inBase64()}")
 
     /** Lets every attempt to save the cart fail, as on a phone without free space. */
     fun refuseToSave() = prepareStorage("--ez read_only true")
@@ -254,12 +258,12 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
     }
 
     /** A page that still moves takes a tap as a wish to stop, and a screen that slides in puts the button elsewhere. */
-    private fun <T> onceStill(label: String, action: (UiObject2) -> T): T {
+    private fun <T> onceStill(label: String, look: () -> UiObject2 = { waitFor(label) }, action: (UiObject2) -> T): T {
         val deadline = SystemClock.uptimeMillis() + TIMEOUT
         var last: Rect? = null
         while (SystemClock.uptimeMillis() < deadline) {
             try {
-                val item = waitFor(label)
+                val item = look()
                 val place = item.visibleBounds
                 if (place == last) return action(item)
                 last = place
@@ -273,17 +277,40 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
 
     /** Types [text] into the field called [label], does [meanwhile], and puts the keyboard away. */
     fun write(label: String, text: String, meanwhile: () -> Unit = {}) {
-        // The title above the field may read the same.
-        val field = By.pkg(app.id).text(label).clickable(true)
-        repeat(MAX_SCROLLS) { if (device.findObject(field)?.isInReach() != true) scrollDown() }
-        checkNotNull(device.findObject(field)) { "no field is called \"$label\" among ${labels()}" }.click()
-        waitForKeyboard(shown = true)
-        device.shell("input text ${text.replace(" ", "%s")}")
-        // The page may still move out of the keyboard's way.
-        onceStill(text) {}
+        type(label, text)
         meanwhile()
         device.pressBack()
         waitForKeyboard(shown = false)
+    }
+
+    /**
+     * Types [text] behind what the field called [label] holds, and presses the keyboard's special key, which has to put the
+     * keyboard away. A field with a text goes by that text, and holds [whole] in the end.
+     */
+    fun submit(label: String, text: String, whole: String = text) {
+        type(label, text, whole)
+        device.pressEnter()
+        waitForKeyboard(shown = false)
+    }
+
+    /** Types [text] into the field called [label], which then holds [whole], and leaves the keyboard open. */
+    fun type(label: String, text: String, whole: String = text) {
+        // The title above the field may read the same.
+        val field = By.pkg(app.id).text(label).clickable(true)
+        repeat(MAX_SCROLLS) { if (device.findObject(field)?.isInReach() != true) scrollDown() }
+        onceStill(label, look = { checkNotNull(device.wait(Until.findObject(field), TIMEOUT)) { "no field is called \"$label\" among ${labels()}" } }) { it.click() }
+        waitForKeyboard(shown = true)
+        // The tap may have put the caret between two letters.
+        device.pressKeyCode(KeyEvent.KEYCODE_MOVE_END)
+        device.shell("input text ${text.replace(" ", "%s")}")
+        // The page may still move out of the keyboard's way.
+        onceStill(whole) {}
+    }
+
+    /** Waits for a field that holds [text], which other items on the screen may say as well. */
+    fun waitForField(text: String) {
+        val field = By.pkg(app.id).clazz("android.widget.EditText").text(text)
+        check(device.wait(Until.hasObject(field), TIMEOUT)) { "no field holds \"$text\" among ${labels()}" }
     }
 
     private fun waitForKeyboard(shown: Boolean) {
@@ -347,6 +374,8 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         val old = waitForWindow(other = null)
         change()
         waitForWindow(other = old)
+        // Until the new screen says something, everything on it would count as gone.
+        check(device.wait({ labels().isNotEmpty() }, TIMEOUT)) { "the new screen stays empty" }
     }
 
     private fun waitForWindow(other: String?): String {
@@ -383,10 +412,16 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         repeat(20) {
             SystemClock.sleep(200)
             val next = screenshot(scale)
-            if (next.sameAs(last)) return next
+            // While Android turns the screen it is black for a moment.
+            if (next.sameAs(last) && !next.isOfOneColor()) return next
             last = next
         }
         error("the screen does not come to rest")
+    }
+
+    private fun Bitmap.isOfOneColor(): Boolean {
+        val pixels = IntArray(width * height).also { getPixels(it, 0, width, 0, 0, width, height) }
+        return pixels.all { it == pixels[0] }
     }
 
     private fun screenshot(scale: Int): Bitmap {
@@ -546,6 +581,12 @@ fun ShopRobot.startOrder() {
     waitFor("Confirm Order")
 }
 
+/** From the feed to the page to search on. */
+fun ShopRobot.openSearch() {
+    tap("Search Products")
+    waitFor("Recommended")
+}
+
 /** Opens the cart over a product. */
 fun ShopRobot.openCart() {
     openJug()
@@ -554,18 +595,36 @@ fun ShopRobot.openCart() {
 }
 
 /**
+ * A file as `pack_saved` in `saved.blood` writes it. After a name and a version, Blood's `bind.Pack` puts the values one
+ * after another: numbers as varints, texts behind their length.
+ */
+private class SavedFile(name: String) {
+    private val content = ByteArrayOutputStream()
+
+    init {
+        content.write(name.toByteArray())
+        content.write(SAVED_VERSION)
+    }
+
+    fun put(number: Int) = varint(number).forEach { content.write(it.toInt()) }
+
+    fun put(text: String) = text.toByteArray().let { put(it.size); content.write(it) }
+
+    fun toByteArray(): ByteArray = content.toByteArray()
+}
+
+/** The search history as `SearchHistory.saved` in `search.blood` writes it, the latest of the [keywords] first. */
+fun savedSearches(vararg keywords: String): ByteArray = SavedFile("searches").run {
+    put(keywords.size)
+    keywords.forEach(::put)
+    toByteArray()
+}
+
+/**
  * A cart as `Cart.saved` in `cart.blood` writes it, from the places of products in the feed, the places of their
  * versions, and quantities. A product that is not among the recorded answers gets a name and a version that do not exist.
- *
- * After a name and a version, Blood's `bind.Pack` puts the values one after another: numbers as varints, texts behind
- * their length.
  */
-fun savedCart(vararg lines: Triple<Int, Int, Int>): ByteArray {
-    val cart = ByteArrayOutputStream()
-    fun put(number: Int) = varint(number).forEach { cart.write(it.toInt()) }
-    fun put(text: String) = text.toByteArray().let { put(it.size); cart.write(it) }
-    cart.write("cart".toByteArray())
-    cart.write(SAVED_VERSION)
+fun savedCart(vararg lines: Triple<Int, Int, Int>): ByteArray = SavedFile("cart").run {
     put(lines.size)
     for ((place, version, quantity) in lines) {
         val id = place + 1
@@ -589,7 +648,7 @@ fun savedCart(vararg lines: Triple<Int, Int, Int>): ByteArray {
         put(isSelected)
         put(isLeaving)
     }
-    return cart.toByteArray()
+    toByteArray()
 }
 
 private fun JSONArray.objects() = List(length(), ::getJSONObject)

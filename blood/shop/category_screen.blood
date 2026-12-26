@@ -1,0 +1,135 @@
+/// The tab with the types, laid out as CoolMall's `CategoryScreen`: see `licenses/CoolMall.txt`.
+namespace shop
+
+priv const GROUP_CORNER: f32 = 16.0
+priv const MARK_BAR_WIDTH: f32 = 3.0
+priv const MARK_BAR_HEIGHT: f32 = 24.0
+
+/// The scroll view with the types, below the item that holds the tab.
+priv fn types_scroll_in(root: ui.Id) -> ui.Id { root.child("sides").child("types") }
+
+priv fn groups_scroll_in(root: ui.Id) -> ui.Id { root.child("sides").child("groups") }
+
+pub fn draw_category_screen<Msg>(category: Category, types: TypeList, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, send: |CategoryMsg| -> Msg, mut v: ui.View<Msg>) {
+    draw_page_bar("Category", s, .None, .None, mut v)
+    if types.state != .Complete {
+        draw_waiting(types.state, s.height - page_bar_height(s), s, glyphs, send(.Retry), mut v)
+        return
+    }
+    if category.layout.groups.is_empty() {
+        draw_notice(.Box, "No Categories", "No content available", s.height - page_bar_height(s), s, glyphs, send(.Retry), mut v)
+        return
+    }
+    let card = v.style(ui.Style { bg: .Some(s.palette.card) })
+    v.row("sides", ui.Box { h: .Fill, style: card }) { mut v =>
+        draw_groups(category, types.groups, s, send, mut v)
+        draw_types(category.layout, types.groups, photos, s, send, mut v)
+    }
+}
+
+/// The names of the groups. The marked one lies on the card of its types, and its neighbors curve around it.
+priv fn draw_groups<Msg>(category: Category, groups: Vec<TypeGroup>, s: ProductScreen, send: |CategoryMsg| -> Msg, mut v: ui.View<Msg>) {
+    let layout = category.layout
+    let page = v.style(ui.Style { bg: .Some(s.palette.page) })
+    v.scroll("groups", ui.Box { w: .Fixed(layout.groups_width), h: .Fill, style: page }) { mut v =>
+        for i: u64 in 0..groups.len() {
+            draw_group(groups[i], layout, i, category.selected, s, send(.Select { index: i }), mut v)
+        }
+        let is_after_mark = category.selected + 1u64 == groups.len()
+        draw_group_face("rest", GROUP_HEIGHT, layout.groups_width, is_after_mark, false, s, mut v)
+    }
+}
+
+/// The ground behind a group that is not marked, round where it meets the marked one.
+priv fn draw_group_face<Msg>(key: str, height: f32, width: f32, is_round_above: bool, is_round_below: bool, s: ProductScreen, mut v: ui.View<Msg>) {
+    let behind = v.style(ui.Style { bg: .Some(s.palette.card) })
+    let ground = v.style(ui.Style {
+        bg: .Some(s.palette.page), radii: .Some(ui.CornerRadii.new(0.0, if is_round_above { GROUP_CORNER } else { 0.0 }, if is_round_below { GROUP_CORNER } else { 0.0 }, 0.0))
+    })
+    v.col(key, ui.Box { w: .Fixed(width), h: .Fixed(height), style: behind }) { mut v => v.rect("ground", ui.Box { h: .Fill, style: ground }) }
+}
+
+priv fn draw_group<Msg>(group: TypeGroup, layout: CategoryLayout, index: u64, selected: u64, s: ProductScreen, move select: Msg, mut v: ui.View<Msg>) {
+    let is_marked = index == selected
+    let laid = layout.groups[index]
+    let height = laid.mark_height
+    let width = layout.groups_width
+    let marked = v.spring("marked-$index", if is_marked { 1.0 } else { 0.0 }, ui.motion.SETTLE)
+    let shown = if is_marked { std.num.clamp(marked, 0.0, 1.0) } else { 0.0 }
+    let full = mark_line(layout.mark_size, s.sizes.body)
+    let size = layout.mark_size / MARKED_SCALE * (1.0 + (MARKED_SCALE - 1.0) * shown)
+    let color = if is_marked { accent_color() } else { s.palette.ink.with_alpha(0.7) }
+    let text = v.style(ui.Style { color: .Some(color), font: ui.Font.aligned(size, if is_marked { ui.FACE_BOLD } else { ui.FACE_REGULAR }, .Center) })
+    let bar = v.style(ui.Style { bg: .Some(accent_color()) })
+    let touch = touch_style(0.0, s.palette.ink.with_alpha(0.08), mut v)
+    v.stack("${group.id}", ui.Box { h: .Fixed(height) }) { mut v =>
+        if is_marked {
+            v.row("bar-place", ui.Box { h: .Fixed(height), align: .Center, style: v.style(ui.Style { bg: .Some(s.palette.card) }) }) { mut v =>
+                v.rect("bar", ui.Box { w: .Fixed(MARK_BAR_WIDTH * shown), h: .Fixed(MARK_BAR_HEIGHT), style: bar })
+            }
+        } else {
+            draw_group_face("face", height, width, index == 0u64 || index == selected + 1u64, index + 1u64 == selected, s, mut v)
+        }
+        v.col("name", ui.Box { h: .Fixed(height), justify: .Center, pad: ui.Insets.xy(GROUP_PAD, 0.0) }) { mut v => draw_lines(laid.mark_lines, "lines", full, .Fill, text, mut v) }
+        v.decorative()
+        v.button_box("button", group.name, .Fill, .Fill, touch, move select)
+        v.describe(if is_marked { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
+    }
+}
+
+priv fn draw_types<Msg>(layout: CategoryLayout, groups: Vec<TypeGroup>, photos: PhotoStore, s: ProductScreen, send: |CategoryMsg| -> Msg, mut v: ui.View<Msg>) {
+    v.scroll("types", ui.Box { h: .Fill }) { mut v =>
+        v.col("content", ui.Box { gap: GROUP_SPACING, pad: ui.Insets { left: TYPES_PAD, top: TYPES_TOP, right: TYPES_PAD, bottom: TYPES_TOP + SMALL_GAP } }) { mut v =>
+            for i: u64 in 0..groups.len() {
+                let laid = layout.groups[i]
+                v.col("${groups[i].id}", ui.Box { h: .Fixed(laid.height) }) { mut v =>
+                    draw_group_title(groups[i].name, laid, s, mut v)
+                    for row: u64 in 0..laid.row_heights.len() {
+                        v.row("$row", ui.Box { h: .Fixed(laid.row_heights[row]) }) { mut v =>
+                            for place in row * layout.columns..std.num.min((row + 1u64) * layout.columns, groups[i].types.len()) {
+                                let each = groups[i].types[place]
+                                draw_type(each, laid.names[place], layout, laid.row_heights[row], photos, s, send(.Open { id: each.id }), mut v)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn draw_group_title<Msg>(name: str, laid: LaidGroup, s: ProductScreen, mut v: ui.View<Msg>) {
+    let bar = v.style(ui.Style { radius: 2.0, bg: .Some(accent_color()) })
+    let text = text_style(s.palette.ink, s.sizes.heading.size, ui.FACE_BOLD, mut v)
+    let height = laid.title_height - SMALL_GAP
+    v.stack("title", ui.Box { h: .Fixed(laid.title_height), align: .Start }) { mut v =>
+        v.row("face", ui.Box { h: .Fixed(height), gap: TITLE_START - 4.0, align: .Center }) { mut v =>
+            v.rect("bar", ui.Box { w: .Fixed(4.0), h: .Fixed(TITLE_BAR), style: bar })
+            draw_lines(laid.title_lines, "lines", s.sizes.heading.height, .Fill, text, mut v)
+        }
+        v.decorative()
+        v.text_box("spoken", name, .Fill, .Fixed(height), spoken_style(mut v))
+        v.describe_heading()
+    }
+}
+
+priv fn draw_type<Msg>(each: ProductType, name: Vec<str>, layout: CategoryLayout, height: f32, photos: PhotoStore, s: ProductScreen, move open: Msg, mut v: ui.View<Msg>) {
+    let width = layout.type_width
+    let side = std.num.max(width - 2.0 * TYPE_PAD, 1.0)
+    let text = v.style(ui.Style { color: .Some(s.palette.ink), font: ui.Font.aligned(layout.name_size.size, ui.FACE_REGULAR, .Center) })
+    let around = v.style(ui.Style { pad: ui.Insets.all(TYPE_PAD) })
+    let empty = v.style(ui.Style { radius: 12.0, bg: .Some(s.palette.page) })
+    let touch = touch_style(8.0, s.palette.ink.with_alpha(0.08), mut v)
+    v.stack("${each.id}", ui.Box { w: .Fixed(width), h: .Fixed(height), style: around }) { mut v =>
+        v.col("face", ui.Box { gap: 4.0 }) { mut v =>
+            if each.photo is .Some(photo) {
+                draw_picture("photo", photo, side, side, ui.CornerRadii.new(12.0, 12.0, 12.0, 12.0), photos.image_of(photo.number), mut v)
+            } else {
+                v.rect("photo", ui.Box { w: .Fixed(side), h: .Fixed(side), style: empty })
+            }
+            draw_lines(name, "name", layout.name_size.height, .Fill, text, mut v)
+        }
+        v.decorative()
+        v.button_box("button", each.name, .Fill, .Fill, touch, move open)
+    }
+}

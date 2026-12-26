@@ -34,6 +34,7 @@ class MainActivity : Activity() {
                 shop.postEvent(DARK_MODE_EVENT, byteArrayOf(if (darkMode) 1 else 0))
                 shop.postEvent(CART_FILE_EVENT, filesDir.resolve("cart").path.toByteArray())
                 shop.postEvent(WALLET_FILE_EVENT, filesDir.resolve("coupons").path.toByteArray())
+                shop.postEvent(HISTORY_FILE_EVENT, filesDir.resolve("searches").path.toByteArray())
                 connection.attach(shop)
                 shop.postEvent(CONNECTION_EVENT, connection.number.toString().toByteArray())
                 thread(name = "photo-files") { sendPhotos(shop) }
@@ -72,6 +73,7 @@ class MainActivity : Activity() {
         const val CART_FILE_EVENT = -2
         const val WALLET_FILE_EVENT = -3
         const val CONNECTION_EVENT = -4
+        const val HISTORY_FILE_EVENT = -6
         const val CONNECTION = "connection"
         const val PHOTOS = "dummy-data/product-photos"
 

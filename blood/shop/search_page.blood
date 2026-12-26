@@ -1,0 +1,67 @@
+/// The page where the reader looks for products.
+namespace shop
+
+/// Opens the page with an empty field, as CoolMall does each time.
+priv fn open_search(mut s: Shop) {
+    s.search = Search {}
+    s.pages.open(.Search)
+    ask_for_keywords(mut s)
+}
+
+priv fn ask_for_keywords(mut s: Shop) { if s.search.pages.begin() is .Some(_) { s.outbox.push(.Keywords) } }
+
+priv fn take_keywords(mut s: Shop, move outcome: Outcome) -> bool {
+    if move outcome is .Keywords { keywords } {
+        if !s.search.pages.end(1u64, false, true) { return false }
+        s.search.keywords = move keywords
+        true
+    } else {
+        s.search.pages.end(1u64, true, false)
+    }
+}
+
+priv fn on_search(mut s: Shop, msg: SearchMsg, mut cmds: ui.Cmds<Msg>) {
+    match msg {
+        .Submit => {
+            let keyword = s.search.writing.text.clone()
+            search_for(mut s, keyword)
+            // This closes the keyboard.
+            cmds.focus(ui.Id.none())
+        }
+        .Suggested { index } => { if index < s.search.keywords.len() { let keyword = s.search.keywords[index].clone(); search_for(mut s, keyword) } }
+        .Again { index } => { if index < s.history.keywords.len() { let keyword = s.history.keywords[index].clone(); search_for(mut s, keyword) } }
+        .ClearHistory => s.history = SearchHistory {}
+        .Retry => {
+            s.search.pages.retry()
+            ask_for_keywords(mut s)
+        }
+    }
+}
+
+/// What to look for when the reader searches for [text]. None when that is nothing.
+priv fn query_for(text: str) -> Option<ProductQuery> {
+    // A keyboard ends a word it has suggested with a space, and no name has that.
+    if is_keyword(text) { .Some(ProductQuery { keyword: text.trim().clone() }) } else { .None }
+}
+
+/// Shows what [text] finds.
+priv fn search_for(mut s: Shop, text: str) {
+    let .Some(query) = query_for(text) else { return }
+    s.history.add(text)
+    open_results(mut s, move query)
+}
+
+/// Opens the page with [text] in the field again. Changes nothing and returns false when the field could not hold it.
+priv fn restore_search(mut s: Shop, text: str) -> bool {
+    if text != fitting_line(text, MOST_KEYWORD_BYTES) { return false }
+    open_search(mut s)
+    s.search.writing = Writing.starting(text.clone())
+    true
+}
+
+/// Takes the history a host has kept from an earlier run. Returns false when [bytes] are not one.
+pub fn Shop.restore_history(mut s: Shop, bytes: [u8]) -> bool {
+    let .Some(history) = SearchHistory.restored(bytes) else { return false }
+    s.history = move history
+    true
+}

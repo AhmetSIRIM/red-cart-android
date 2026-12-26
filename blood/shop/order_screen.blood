@@ -268,14 +268,14 @@ priv fn draw_price_detail<Msg>(order: Order, s: ProductScreen, glyphs: GlyphWidt
 priv fn free_height(s: ProductScreen) -> f32 { s.height - s.safe_area.top - s.safe_area.bottom }
 
 /// How high the field for the remark is, which grows with the text for a while. On a crowded page it is as high as fits.
-priv fn remark_height(remark: Remark, s: ProductScreen) -> f32 {
+priv fn remark_height(remark: Writing, s: ProductScreen) -> f32 {
     let line = s.sizes.heading.height
     let shown = std.num.clamp(remark.text_height, REMARK_LINES * line, MOST_REMARK_LINES * line)
     if free_height(s) >= CROWDED_HEIGHT { return shown + 2.0 * REMARK_PAD }
     std.num.clamp(free_height(s) - 2.0 * SCREEN_PAD - 2.0 * REMARK_PAD, line, shown) + 2.0 * REMARK_PAD
 }
 
-priv fn draw_remark<Msg>(remark: Remark, s: ProductScreen, mut v: ui.View<Msg>) {
+priv fn draw_remark<Msg>(remark: Writing, s: ProductScreen, mut v: ui.View<Msg>) {
     let size = s.sizes.heading
     let card = card_style(s.palette, SCREEN_PAD, mut v)
     let field = v.style(ui.Style {

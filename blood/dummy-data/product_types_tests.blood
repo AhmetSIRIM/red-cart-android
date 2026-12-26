@@ -1,0 +1,15 @@
+namespace dummy_data
+
+test "every product belongs to a type that is in one group" {
+    let known: Vec<u64> = []
+    for group in type_groups() {
+        assert !group.types.is_empty() && !known.contains(group.id)
+        known.push(group.id)
+        for each in group.types {
+            assert !known.contains(each.id) && each.photo is .Some(_)
+            known.push(each.id)
+        }
+    }
+    assert known.len() == TYPE_ENTRIES.len()
+    for i: u64 in 0..CATALOG_SIZE { assert known.contains(type_of(i)) }
+}

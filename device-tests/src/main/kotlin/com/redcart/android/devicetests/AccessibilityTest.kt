@@ -28,6 +28,31 @@ class AccessibilityTest {
         assertNoProblems()
     }
 
+    @Test
+    fun theTabWithTheTypesPassesGooglesChecks() {
+        shop.start()
+        shop.openCategories()
+        shop.waitForPhotos()
+        assertNoProblems()
+    }
+
+    @Test
+    fun theFoundProductsPassGooglesChecks() {
+        assumeTrue("the labels are those of our own app", shop.app == TestedApp.RedCart)
+        shop.start()
+        shop.openLamps()
+        shop.waitForPhotos()
+        assertNoProblems()
+        shop.tap("Show as list")
+        shop.waitFor("Show as tiles")
+        shop.waitForPhotos()
+        assertNoProblems()
+        shop.tap("Filter")
+        shop.waitFor("Lowest price")
+        shop.waitForPhotos()
+        assertNoProblems()
+    }
+
     /** CoolMall does not tell. */
     @Test
     fun aScreenReaderHearsWhichTabIsSelected() {
@@ -48,6 +73,15 @@ class AccessibilityTest {
         shop.server.behave(StubServer.Behavior.FAILS)
         shop.start()
         shop.waitFor("Network Error")
+        assertNoProblems()
+    }
+
+    @Test
+    fun thePageToSearchOnPassesGooglesChecks() {
+        shop.replaceSavedSearches(savedSearches("Copper Amber Jug", "Mug"))
+        shop.start()
+        shop.openSearch()
+        shop.waitFor("Search History")
         assertNoProblems()
     }
 

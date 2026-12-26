@@ -36,6 +36,14 @@ test "a product comes with its coupons" {
     assert coupons_at(catalog, 3u64).is_empty()
 }
 
+test "the suggested keywords come in their order" {
+    let catalog = dummy_data.catalog()
+    let suggested = suggested_keywords(catalog)
+    assert [keyword.name.clone() for keyword in suggested] == catalog.keywords
+    for i: u64 in 1..suggested.len() { assert suggested[i].sortNum > suggested[i - 1u64].sortNum }
+    provide { std.sys.Host, ProductServer } { assert http.call(.Post, "/app/goods/search/keyword/list").status == 200u16 }
+}
+
 test "comments come page by page" {
     let catalog = dummy_data.catalog()
     assert comments_between(catalog, 2u64, 0u64, 10u64).len() == 10

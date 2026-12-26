@@ -11,7 +11,12 @@ priv fn answer<T: std.Json>(move data: T) -> http.Response { http.Response.json(
 priv fn not_sold() -> http.Response { http.Response.json(404u16, shop_api.Refusal { code: shop_api.NOT_SOLD, message: "not sold" }) }
 
 /// The product at [index].
-priv fn goods_at(catalog: dummy_data.Catalog, index: u64) -> shop_api.Goods { shop_api.Goods.of(catalog.products[index], ADDRESS) }
+priv fn goods_at(catalog: dummy_data.Catalog, index: u64) -> shop_api.Goods {
+    shop_api.Goods { typeId: dummy_data.type_of(index), ..shop_api.Goods.of(catalog.products[index], ADDRESS) }
+}
+
+/// How many things come before [page], when each page has [size] of them.
+priv fn before_page(page: u64, size: u64) -> u64 { std.u64.saturating_mul(std.num.max(page, 1u64) - 1u64, size) }
 
 /// The products from [start] up to, but not including, [end], as far as the catalog goes.
 priv fn goods_between(catalog: dummy_data.Catalog, start: u64, end: u64) -> Vec<shop_api.Goods> {
@@ -28,6 +33,10 @@ priv fn comments_between(catalog: dummy_data.Catalog, index: u64, start: u64, en
 
 /// The coupons that count for the product at [index].
 priv fn coupons_at(catalog: dummy_data.Catalog, index: u64) -> Vec<shop_api.GoodsCoupon> { [shop_api.GoodsCoupon.of(coupon) for coupon in catalog.coupons_for(index)] }
+
+priv fn suggested_keywords(catalog: dummy_data.Catalog) -> Vec<shop_api.SearchKeyword> {
+    [shop_api.SearchKeyword { id: i + 1u64, name: catalog.keywords[i].clone(), sortNum: i } for i: u64 in 0..catalog.keywords.len()]
+}
 
 /// The place of the product that the query names with [key].
 priv fn asked_product(req: http.Request, key: str, catalog: dummy_data.Catalog) -> Option<u64> {
@@ -63,6 +72,8 @@ layer ProductServer: http.App needs { std.sys.Fs } {
         b.add(.Post, shop_api.SPECS_PATH, 4)?
         b.add(.Get, "/photo/{file}", 5)?
         b.add(.Post, shop_api.COMMENTS_PATH, 6)?
+        b.add(.Post, shop_api.TYPES_PATH, 7)?
+        b.add(.Post, shop_api.KEYWORDS_PATH, 8)?
     }
 
     fn handle(mut req: http.Request) -> http.Response {
@@ -71,9 +82,11 @@ layer ProductServer: http.App needs { std.sys.Fs } {
             0 => answer(move shop_api.Home { banner: [shop_api.Banner { id: 1u64, pic: "$ADDRESS/photo/01.jpg" }], goods: goods_between(catalog, 0u64, shop.PAGE_SIZE) })
             1 => {
                 let asked = try { req.json<shop_api.PageRequest>()? } catch { http.Answered { answer: refusal } => return refusal }
-                let start = std.num.max(asked.page, 1u64) * asked.size - asked.size
-                let pagination = shop_api.Pagination { total: catalog.products.len(), size: asked.size, page: asked.page }
-                answer(shop_api.GoodsPage { list: goods_between(catalog, start, start + asked.size), pagination })
+                let .Some(found) = found_products(catalog, asked) else { return http.Response.status(400u16) }
+                let first = std.num.min(before_page(asked.page, asked.size), found.len())
+                let end = first + std.num.min(asked.size, found.len() - first)
+                let pagination = shop_api.Pagination { total: found.len(), size: asked.size, page: asked.page }
+                answer(shop_api.GoodsPage { list: [goods_at(catalog, index) for index in found[first..end]], pagination })
             }
             2 => if asked_product(req, "goodsId", catalog) is .Some(index) {
                 answer(shop_api.Detail { goodsInfo: goods_at(catalog, index), coupon: coupons_at(catalog, index), comment: comments_between(catalog, index, 0u64, shop.FIRST_COMMENTS) })
@@ -89,10 +102,12 @@ layer ProductServer: http.App needs { std.sys.Fs } {
             6 => {
                 let asked = try { req.json<shop_api.CommentRequest>()? } catch { http.Answered { answer: refusal } => return refusal }
                 let .Some(index) = place_of(asked.goodsId, catalog) else { return not_sold() }
-                let start = std.num.max(asked.page, 1u64) * asked.size - asked.size
+                let start = before_page(asked.page, asked.size)
                 let pagination = shop_api.Pagination { total: catalog.comments_on(index).len(), size: asked.size, page: asked.page }
-                answer(shop_api.CommentPage { list: comments_between(catalog, index, start, start + asked.size), pagination })
+                answer(shop_api.CommentPage { list: comments_between(catalog, index, start, std.u64.saturating_add(start, asked.size)), pagination })
             }
+            7 => answer(shop_api.GoodsType.all_of(catalog.type_groups, ADDRESS))
+            8 => answer(suggested_keywords(catalog))
             _ => photo_answer(req.param(0) ?? "", catalog)
         }
     }

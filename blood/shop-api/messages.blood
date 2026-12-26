@@ -4,10 +4,12 @@ namespace shop_api
 
 pub const HOME_PATH: str = "/app/page/home"
 pub const FEED_PATH: str = "/app/goods/info/page"
+pub const TYPES_PATH: str = "/app/goods/type/list"
 pub const DETAIL_PATH: str = "/app/page/goodsDetail"
 pub const PRODUCT_PATH: str = "/app/goods/info/info"
 pub const SPECS_PATH: str = "/app/goods/spec/list"
 pub const COMMENTS_PATH: str = "/app/goods/comment/page"
+pub const KEYWORDS_PATH: str = "/app/goods/search/keyword/list"
 
 /// CoolMall's code for an answer without an error.
 pub const SUCCESS: u64 = 1000u64
@@ -72,8 +74,40 @@ pub struct CommentPage { pub list: Vec<GoodsComment>, pub pagination: Pagination
 @derive(std.Json)
 pub struct Detail { pub goodsInfo: Goods, pub coupon: Vec<GoodsCoupon>, pub comment: Vec<GoodsComment> }
 
-@derive(std.Json, Copy)
-pub struct PageRequest { pub page: u64 = 1u64, pub size: u64 = shop.PAGE_SIZE }
+/// Asks for a page of products. Without anything but `page` and `size` these are all products.
+@derive(std.Json)
+pub struct PageRequest {
+    pub page: u64 = 1u64
+    pub size: u64 = shop.PAGE_SIZE
+    /// Only products of any of these types.
+    @std.Json(omit_empty: true) pub typeId: Option<Vec<u64>> = .None
+    /// The lowest and the highest price, both included. CoolMall sends them as text.
+    @std.Json(omit_empty: true) pub minPrice: Option<str> = .None
+    @std.Json(omit_empty: true) pub maxPrice: Option<str> = .None
+    /// Only products with this in their name.
+    @std.Json(omit_empty: true) pub keyWord: Option<str> = .None
+    /// `ORDER_BY_SALES` or `ORDER_BY_PRICE`, and which way: `ASCENDING` or `DESCENDING`.
+    @std.Json(omit_empty: true) pub order: Option<str> = .None
+    @std.Json(omit_empty: true) pub sort: Option<str> = .None
+}
+
+pub const ORDER_BY_SALES: str = "sold"
+pub const ORDER_BY_PRICE: str = "price"
+pub const ASCENDING: str = "asc"
+pub const DESCENDING: str = "desc"
+
+/// A type of products, or a group of types, which then has no `parentId`.
+@derive(std.Json)
+pub struct GoodsType {
+    pub id: u64
+    pub name: str
+    pub parentId: Option<u64> = .None
+    pub sortNum: u64
+    pub pic: Option<str> = .None
+    pub status: u64 = 1u64
+    /// Not in CoolMall's API, like `Goods.photos`: the photo of `pic`.
+    pub photo: Option<GoodsPhoto> = .None
+}
 
 @derive(std.Json, Copy)
 pub struct SpecRequest { pub goodsId: u64 }
@@ -87,6 +121,9 @@ pub struct GoodsCoupon { pub id: u64, pub title: str, pub description: str, pub 
 /// Here CoolMall sends the product as text.
 @derive(std.Json)
 pub struct CommentRequest { pub goodsId: str, pub page: u64 = 1u64, pub size: u64 = shop.PAGE_SIZE }
+
+@derive(std.Json)
+pub struct SearchKeyword { pub id: u64, pub name: str, pub sortNum: u64 = 0u64 }
 
 @derive(std.Json)
 pub struct Answer<T> { pub code: u64 = SUCCESS, pub message: str = "success", pub data: T }
@@ -114,8 +151,26 @@ pub fn Goods.of(product: shop.Product, address: str) -> Goods {
             id: spec.id, goodsId: product.id, name: spec.name.clone()
             price: spec.price, stock: spec.stock, images: [photo_url(address, spec.photo)]
         } for spec in product.specs]
-        photos: [GoodsPhoto { url: photo_url(address, photo), width: photo.width, height: photo.height, color: photo.color } for photo in product.photos()]
+        photos: [GoodsPhoto.of(photo, address) for photo in product.photos()]
     }
+}
+
+priv fn GoodsPhoto.of(photo: shop.Photo, address: str) -> GoodsPhoto {
+    GoodsPhoto { url: photo_url(address, photo), width: photo.width, height: photo.height, color: photo.color }
+}
+
+/// [groups] as the server at [address] sends them: each group and each type on its own.
+pub fn GoodsType.all_of(groups: Vec<shop.TypeGroup>, address: str) -> Vec<GoodsType> {
+    let all: Vec<GoodsType> = []
+    for group in groups {
+        all.push(GoodsType { id: group.id, name: group.name.clone(), sortNum: all.len() })
+        for each in group.types {
+            let pic: Option<str> = if each.photo is .Some(photo) { .Some(photo_url(address, photo)) } else { .None }
+            let photo: Option<GoodsPhoto> = if each.photo is .Some(photo) { .Some(GoodsPhoto.of(photo, address)) } else { .None }
+            all.push(GoodsType { id: each.id, name: each.name.clone(), parentId: .Some(group.id), sortNum: all.len(), pic, photo })
+        }
+    }
+    all
 }
 
 /// [comment] about [product] as the server at [address] sends it.

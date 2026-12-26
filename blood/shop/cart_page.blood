@@ -24,7 +24,7 @@ priv fn take_cart_product(mut s: Shop, id: u64, move outcome: Outcome) -> bool {
         .CartProduct { product } => s.cart.renew(id, .Some(product))
         .Gone => s.cart.renew(id, .None)
         // The cart stays as it is, and the next opening asks again.
-        .Failed { .. } | .Feed { .. } | .ProductPage { .. } | .CommentPage { .. } => {
+        .Failed { .. } | .Feed { .. } | .ProductPage { .. } | .CommentPage { .. } | .Keywords { .. } | .Types { .. } => {
             s.unchecked = []
             return false
         }
