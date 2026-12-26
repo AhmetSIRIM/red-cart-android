@@ -62,6 +62,30 @@ class AccessibilityTest {
         assertNoProblems()
     }
 
+    @Test
+    fun anOrderPassesGooglesChecks() {
+        shop.start()
+        shop.openJug()
+        shop.startOrder()
+        assertNoProblems()
+        shop.tap("Submit Order")
+        shop.waitFor("Checkout")
+        assertNoProblems()
+        shop.tap("Pay ¥200")
+        shop.waitFor("Pending Shipment")
+        assertNoProblems()
+    }
+
+    /** Voice control sends a whole text instead of typing it. */
+    @Test
+    fun aRemarkCanBeSetByAService() {
+        shop.start()
+        shop.openJug()
+        shop.startOrder()
+        shop.setText("Order Remark", "Ring twice")
+        shop.waitFor("Ring twice")
+    }
+
     /** A screen reader does not touch the screen. It asks Android to press and to scroll. */
     @Test
     fun aProductCanBeBoughtWithAScreenReader() {
@@ -79,6 +103,13 @@ class AccessibilityTest {
         shop.waitUntilGone("Select Specification")
         shop.press("Cart")
         shop.waitFor(shop.app.jugInCart)
+        // CoolMall asks to log in before it takes an order.
+        if (shop.app == TestedApp.CoolMall) return
+        shop.press(shop.app.jugInCart)
+        shop.press("Checkout(1)")
+        shop.press("Submit Order")
+        shop.press("Pay ¥200")
+        shop.waitFor("Pending Shipment")
     }
 
     private fun assertNoProblems() = assertEquals("", shop.accessibilityProblems().joinToString("\n"))

@@ -1,8 +1,8 @@
 /// Bridges `shop` to Android's BloodView and links the native host into one shared library.
 Package {
     name: "shop.android"
-    // The cart is kept in a file.
-    caps: [.Fs]
+    // The cart and the coupons are kept in files, and an order has a time.
+    caps: [.Fs, .Clock]
     deps: [
         Dep { name: "shop", allow_ffi: true }
         Dep { name: "dummy_data", allow_ffi: true }
@@ -22,6 +22,7 @@ Package {
             "blood_android_event"
             "blood_android_snapshot"
             "blood_android_reader"
+            "blood_android_editor"
             "blood_android_register_view"
             "red_cart_log_warn"
             "JNI_OnLoad"

@@ -1,0 +1,188 @@
+namespace shop
+
+/// One second after another, in nanoseconds, so that no tap counts as the second of a double tap.
+priv const LATER_NS: u64 = 1000000000u64
+
+/// Sends [msg] a second after the last one.
+priv fn order_step(mut app: Shop, msg: OrderMsg) {
+    let cmds = ui.Cmds.new<Msg>()
+    app.now_ns += LATER_NS
+    app.clock += 1i64
+    app.on(Msg.Order { msg }, mut cmds)
+}
+
+/// Three of the small version of the first product, at 1190 each, ready to be ordered.
+priv fn ordering_shop() -> Shop {
+    let app = opened_shop(1u64)
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.Picker { msg: .Choose { index: 0u64 } }, mut cmds)
+    app.on(Msg.Picker { msg: .More }, mut cmds)
+    app.on(Msg.Picker { msg: .More }, mut cmds)
+    app.on(Msg.Picker { msg: .BuyNow }, mut cmds)
+    app
+}
+
+test "buying now leads through the order to its details" {
+    let app = ordering_shop()
+    // 2026-12-26 10:20:29, one second before the order.
+    app.clock = 1798280429i64
+    let labels = screen_labels(app)
+    assert labels.contains("Confirm Order") && labels.contains("Small, ¥1190.00, quantity 3")
+    assert labels.contains("Total: ¥3570.00")
+    assert labels.contains("Shipping to Kim, 1 Main Street, North, 555 0100")
+    order_step(mut app, .Submit)
+    assert screen_labels(app).contains("Pay ¥3570")
+    order_step(mut app, .ChooseMethod { index: 1u64 })
+    order_step(mut app, .Back)
+    let unpaid = screen_labels(app)
+    assert unpaid.contains("Pending Payment") && unpaid.contains("Payment Time: Not Paid")
+    assert unpaid.contains("Order Number: 20261226102030")
+    order_step(mut app, .GoToPay)
+    order_step(mut app, .Pay)
+    let paid = screen_labels(app)
+    assert paid.contains("Pending Shipment") && !paid.contains("Pay Now")
+    assert paid.contains("Payment Method: WeChat Pay") && paid.contains("Payment Time: 2026-12-26 10:20:34")
+    order_step(mut app, .Back)
+    assert !app.order_shown && app.product_shown
+}
+
+test "a double tap neither submits an order nor pays it" {
+    let app = ordering_shop()
+    let cmds = ui.Cmds.new<Msg>()
+    app.now_ns += 200000000u64
+    app.on(Msg.Order { msg: .Submit }, mut cmds)
+    assert app.order is .Some(waiting) && waiting.page == .Confirm
+    order_step(mut app, .Submit)
+    app.now_ns += 200000000u64
+    app.on(Msg.Order { msg: .Pay }, mut cmds)
+    assert app.order is .Some(order) && order.page == .Pay && order.paid_at is .None
+}
+
+test "only what was ordered leaves the cart" {
+    let app = opened_shop(1u64)
+    let cmds = ui.Cmds.new<Msg>()
+    let _ = app.cart.add(1u64, 0u64, 2u64, 3u64)
+    let _ = app.cart.add(1u64, 1u64, 1u64, 8u64)
+    app.on(Msg.Cart { msg: .Open }, mut cmds)
+    app.on(Msg.Cart { msg: .Checkout }, mut cmds)
+    assert !app.order_shown
+    app.on(Msg.Cart { msg: .Select { index: 0u64 } }, mut cmds)
+    app.on(Msg.Cart { msg: .Checkout }, mut cmds)
+    assert app.order_shown && app.cart.lines.len() == 2u64
+    order_step(mut app, .Back)
+    assert app.cart_shown && app.cart.lines.len() == 2u64
+    app.on(Msg.Cart { msg: .Checkout }, mut cmds)
+    order_step(mut app, .Submit)
+    assert app.cart.lines.len() == 1u64 && app.cart.lines[0].spec == 1u64
+}
+
+test "a coupon counts only for an order that is large enough, and is spent once" {
+    let app = opened_shop(1u64)
+    let cmds = ui.Cmds.new<Msg>()
+    app.order = .Some(Order { lines: [OrderLine { product: 1u64, spec: 0u64, quantity: 1u64, price: 300u64 }] })
+    app.order_shown = true
+    order_step(mut app, .Coupon { msg: .Open })
+    assert !app.sheet_shown()
+    app.on(Msg.Coupon { msg: .Receive { index: 0u64 } }, mut cmds)
+    app.on(Msg.Coupon { msg: .Receive { index: 1u64 } }, mut cmds)
+    order_step(mut app, .Coupon { msg: .Open })
+    assert app.sheet_shown()
+    let labels = screen_labels(app)
+    assert labels.contains("Select: Summer") && labels.contains("Insufficient: Winter")
+    order_step(mut app, .Coupon { msg: .Use { index: 0u64 } })
+    let after = screen_labels(app)
+    assert after.contains("Coupon: Summer") && after.contains("Coupon Discount: -¥20.00") && after.contains("Total: ¥280.00")
+    order_step(mut app, .Submit)
+    assert app.wallet.places() == [1u64]
+    // The product does not give it out again, also after a restart.
+    let again = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
+    assert again.restore_wallet(app.wallet.saved().view_of())
+    app.wallet.receive(0u64)
+    assert again.wallet.holds(0u64) && again.wallet.places() == [1u64] && app.wallet.places() == [1u64]
+}
+
+test "a tap on the page behind an order that slides in changes nothing" {
+    let app = ordering_shop()
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.Close, mut cmds)
+    app.on(Msg.OpenComments, mut cmds)
+    app.on(Msg.Cart { msg: .Open }, mut cmds)
+    app.on(Msg.Coupon { msg: .Open }, mut cmds)
+    assert app.product_shown && !app.comments_shown && !app.cart_shown && !app.coupon_sheet.sheet.shown
+}
+
+test "a coupon never takes off more than the order costs" {
+    let coupon = Coupon { amount: 500u64, least_total: 0u64, ..stub_coupon(0u64) }
+    let order = Order { lines: [OrderLine { product: 0u64, spec: 0u64, quantity: 1u64, price: 300u64 }], coupon: .Some(0u64) }
+    assert order.total([coupon]) == 0u64
+}
+
+test "an order and its remark come back on the same page" {
+    let app = ordering_shop()
+    app.write_remark("Ring twice\nПривет 😀", ui.FieldSelection { anchor: 4u64, caret: 4u64 }, 40.0)
+    let again = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
+    let state = app.saved_state(0.0)
+    assert again.restore(state.view_of())
+    let _ = again.show(PHONE, 0.0)
+    assert again.saved_state(0.0) == state
+    // Writing goes on at the end.
+    assert again.order is .Some(waiting) && waiting.remark.selection.caret == waiting.remark.text.len
+    assert again.order is .Some(order) && order.remark.text == "Ring twice\nПривет 😀" && order.lines[0].quantity == 3u64
+    order_step(mut again, .Submit)
+    order_step(mut again, .Pay)
+    let paid = again.saved_state(0.0)
+    let later = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
+    assert later.restore(paid.view_of())
+    let _ = later.show(PHONE, 0.0)
+    assert screen_labels(later).contains("Pending Shipment")
+}
+
+test "a saved order that makes no sense is refused" {
+    let catalog = stub_catalog()
+    let order = Order { lines: [OrderLine { product: 1u64, spec: 1u64, quantity: 2u64, price: 1590u64 }] }
+    let bytes = order.saved()
+    assert Order.restored(bytes.view_of(), catalog) is .Some(again) && again.lines == order.lines
+    for cut in 0u64..bytes.len() { assert Order.restored(bytes.view_of()[0u64..cut], catalog) is .None }
+    // The page, the coupon, the method, both times, the count, the product, its version, the quantity and the price.
+    for at in [0u64, 9u64, 12u64, 21u64, 29u64, 39u64, 43u64, 47u64, 51u64, 55u64] {
+        let damaged = bytes.clone()
+        damaged[at] = 77u8
+        assert Order.restored(damaged.view_of(), catalog) is .None
+    }
+    // A paid order is past the page that pays it.
+    let paid = Order { page: .Pay, paid_at: .Some(1i64), lines: order.lines.clone() }
+    assert Order.restored(paid.saved().view_of(), catalog) is .None
+    let text = bytes.clone()
+    text.push(0xFFu8)
+    assert Order.restored(text.view_of(), catalog) is .None
+}
+
+test "a remark that is too long ends after a whole character" {
+    let long = "a"
+    while long.len < MOST_REMARK_BYTES + 10u64 { long.push("é") }
+    let fitting = fitting_remark(long)
+    assert fitting.len == MOST_REMARK_BYTES - 1u64
+    assert fitting_remark("short") == "short"
+    let app = ordering_shop()
+    app.write_remark(long, ui.FieldSelection { anchor: long.len, caret: long.len }, 40.0)
+    // A new revision tells the editor to take the shorter text.
+    assert app.order is .Some(order) && order.remark.revision == 1u64 && order.remark.selection.caret == fitting.len
+}
+
+test "a remark that a service sends as a whole replaces the text and tells the editor" {
+    let app = ordering_shop()
+    app.write_remark("Ring", ui.FieldSelection { anchor: 4u64, caret: 4u64 }, 40.0)
+    app.replace_remark("Knock")
+    assert app.order is .Some(order) && order.remark.text == "Knock" && order.remark.revision == 1u64 && order.remark.selection.caret == 5u64
+}
+
+test "a long order draws only what is near the screen" {
+    let app = opened_shop(1u64)
+    app.order = .Some(Order { lines: [OrderLine { product: i, spec: 0u64, quantity: 1u64, price: 1190u64 } for i: u64 in 0..60] })
+    app.order_shown = true
+    let top = screen_labels(app)
+    assert top.contains("Mug 0") && !top.contains("Mug 40")
+    assert app.order_scrolled(40.0 * 170.0)
+    let below = screen_labels(app)
+    assert !below.contains("Mug 0") && below.contains("Mug 40")
+}

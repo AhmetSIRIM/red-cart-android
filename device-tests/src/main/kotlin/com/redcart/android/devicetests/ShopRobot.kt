@@ -3,6 +3,7 @@ package com.redcart.android.devicetests
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.os.Build
+import android.os.Bundle
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
@@ -211,6 +212,12 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
 
     fun shows(label: String): Boolean = find(label, 0) != null
 
+    /** Whether at least a line of the item called [label] can be seen. */
+    fun showsALine(label: String): Boolean {
+        val density = instrumentation.context.resources.displayMetrics.density
+        return waitFor(label).visibleBounds.height() >= LINE_DP * density
+    }
+
     /** Whether [label] turns up although it should not, given the time that a screen needs to slide in. */
     fun turnsUp(label: String): Boolean = find(label, 1_500) != null
 
@@ -238,6 +245,28 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         error("\"$label\" does not come to rest")
     }
 
+    /** Types [text] into the field called [label], does [meanwhile], and puts the keyboard away. */
+    fun write(label: String, text: String, meanwhile: () -> Unit = {}) {
+        // The title above the field may read the same.
+        val field = By.pkg(app.id).text(label).clickable(true)
+        repeat(MAX_SCROLLS) { if (device.findObject(field)?.isInReach() != true) scrollDown() }
+        checkNotNull(device.findObject(field)) { "no field is called \"$label\" among ${labels()}" }.click()
+        waitForKeyboard(shown = true)
+        device.shell("input text ${text.replace(" ", "%s")}")
+        waitFor(text)
+        meanwhile()
+        device.pressBack()
+        waitForKeyboard(shown = false)
+    }
+
+    private fun waitForKeyboard(shown: Boolean) {
+        val deadline = SystemClock.uptimeMillis() + TIMEOUT
+        while ("mInputShown=$shown" !in device.shell("dumpsys input_method")) {
+            check(SystemClock.uptimeMillis() < deadline) { "the keyboard does not ${if (shown) "open" else "close"}" }
+            SystemClock.sleep(POLL)
+        }
+    }
+
     /** Presses the button called [label] as a screen reader does, without touching the screen. */
     fun press(label: String) {
         waitFor(label)
@@ -245,11 +274,17 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         ask(AccessibilityNodeInfo.ACTION_CLICK) { it.isClickable && it.speaks(label) }
     }
 
+    /** Sets the text of the field called [label] through Android's accessibility services. */
+    fun setText(label: String, text: String) {
+        val arguments = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
+        ask(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments) { it.isEditable && it.speaks(label) }
+    }
+
     /** Sends [action] to the first item on the screen that [fits]. */
-    fun ask(action: Int, fits: (AccessibilityNodeInfo) -> Boolean) {
+    fun ask(action: Int, arguments: Bundle? = null, fits: (AccessibilityNodeInfo) -> Boolean) {
         val deadline = SystemClock.uptimeMillis() + TIMEOUT
         // An item that was just drawn anew refuses, so this looks it up again.
-        while (instrumentation.uiAutomation.rootInActiveWindow?.find(fits)?.performAction(action) != true) {
+        while (instrumentation.uiAutomation.rootInActiveWindow?.find(fits)?.performAction(action, arguments) != true) {
             check(SystemClock.uptimeMillis() < deadline) { "no item takes action $action among ${labels()}" }
             SystemClock.sleep(POLL)
         }
@@ -356,8 +391,9 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
     }
 
     /** Android also finds what lies behind the bar at the bottom of a page, where a tap would hit the bar. */
-    private fun isInReach(label: String): Boolean =
-        find(label, 1_500)?.let { it.visibleCenter.y < device.displayHeight * REACH } ?: false
+    private fun isInReach(label: String): Boolean = find(label, 1_500)?.isInReach() ?: false
+
+    private fun UiObject2.isInReach(): Boolean = visibleCenter.y < device.displayHeight * REACH
 
     /** Moves a finger from the middle of [label] down by [share] of the screen. */
     fun pullDown(label: String, share: Double) {
@@ -405,6 +441,7 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         const val REST_SCALE = 3
         const val MAX_SCROLLS = 3
         const val REACH = 0.8
+        const val LINE_DP = 40
         const val STATUS_BAR_DP = 52
         const val NAVIGATION_BAR_DP = 24
         const val SWIPE_STEPS = 10
@@ -425,6 +462,16 @@ fun ShopRobot.openReviews() {
     scrollTo(app.allReviews)
     tap(app.allReviews)
     waitFor("Product Reviews")
+}
+
+/** From a product to an order of one small version of it. CoolMall asks to log in before it takes an order. */
+fun ShopRobot.startOrder() {
+    assumeTrue("needs no account", app == TestedApp.RedCart)
+    tap("Select Spec")
+    tap(app.smallJug)
+    waitFor(app.smallJugChosen)
+    tap("Buy Now")
+    waitFor("Confirm Order")
 }
 
 /** The cart is reached from a product. */

@@ -83,6 +83,17 @@ pub fn Cart.total(c: Cart, products: [Product]) -> u64 {
     total
 }
 
+/// Takes out what [ordered] holds.
+pub fn Cart.remove_ordered(mut c: Cart, ordered: Vec<OrderLine>) {
+    let kept: Vec<CartLine> = []
+    for line in c.lines {
+        let is_ordered = false
+        for taken in ordered { if taken.product == line.product && taken.spec == line.spec { is_ordered = true } }
+        if !is_ordered { kept.push(line) }
+    }
+    c.lines = move kept
+}
+
 priv fn Cart.select_every(mut c: Cart, selected: bool) {
     for i in 0u64..c.lines.len() { c.lines[i] = CartLine { selected, ..c.lines[i] } }
 }
