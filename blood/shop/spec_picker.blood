@@ -280,7 +280,7 @@ pub fn draw_spec_picker<Msg: std.Clone>(product: Product, picker: SpecPicker, ph
     let touch = touch_style(8.0, palette.ink.with_alpha(0.08), mut v)
     let heading = std.num.max(sizes.heading.height, TOUCH_SIZE)
     let frame = SheetFrame {
-        title: "Select Specification", back: palette.card
+        title: "Select Specification", back: palette.card, handle: palette.outline
         end_height: GAP + std.num.max(TOUCH_SIZE, sizes.heading.height + 8.0) + SMALL_GAP
     }
     draw_sheet("picker", picker.sheet, frame, s, send(.Sheet { msg: .Close }), { event => send(.Sheet { msg: .Drag { event } }) }, { mut v =>

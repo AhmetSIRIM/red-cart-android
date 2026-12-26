@@ -1,0 +1,49 @@
+namespace shop
+
+/// Money off for whoever spends enough.
+pub struct Coupon {
+    pub title: str
+    /// What to know before using it.
+    pub instructions: str
+    pub amount: u64
+    /// The order has to cost at least this much.
+    pub least_total: u64
+    /// The last day, as a reader sees it.
+    pub valid_until: str
+}
+
+/// What the coupon does, in a few words.
+pub fn Coupon.offer(c: Coupon) -> str { "${c.amount} off when you spend ${c.least_total}" }
+
+/// The coupons the reader has received, as places in `Catalog.coupons`.
+pub struct CouponWallet {
+    received: Vec<u64> = []
+}
+
+pub fn CouponWallet.holds(w: CouponWallet, place: u64) -> bool { w.received.contains(place) }
+
+/// Takes in the coupon at [place]. Each one is given out once.
+pub fn CouponWallet.receive(mut w: CouponWallet, place: u64) { if !w.holds(place) { w.received.push(place) } }
+
+/// Changes when a wallet is written in another way, so that an old file is never misread.
+priv const WALLET_FORMAT: u32 = 1u32
+
+/// The wallet as a file, for `CouponWallet.restored`.
+pub fn CouponWallet.saved(w: CouponWallet) -> Vec<u8> {
+    let bytes: Vec<u8> = []
+    push_word(mut bytes, WALLET_FORMAT)
+    for place in w.received { push_word(mut bytes, place.to_u32()) }
+    bytes
+}
+
+/// None when [bytes] are not a saved wallet. Leaves out coupons the shop no longer has.
+pub fn CouponWallet.restored(bytes: [u8], coupon_count: u64) -> Option<CouponWallet> {
+    if bytes.len() < WORD_BYTES || bytes.len() % WORD_BYTES != 0u64 { return .None }
+    if std.bytes.load_u32_le(bytes, 0u64) != WALLET_FORMAT { return .None }
+    let wallet = CouponWallet {}
+    for i in 1u64..bytes.len() / WORD_BYTES {
+        let place = std.bytes.load_u32_le(bytes, i * WORD_BYTES).to_u64()
+        if place < coupon_count { wallet.receive(place) }
+    }
+    .Some(wallet)
+}

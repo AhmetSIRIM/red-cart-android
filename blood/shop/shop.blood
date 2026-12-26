@@ -9,6 +9,8 @@ pub enum Msg {
     DragPhotos { event: ui.DragEvent }
     /// Something in the sheet that chooses a version of the open product.
     Picker { msg: PickerMsg }
+    /// Something about the coupons of the open product.
+    Coupon { msg: CouponMsg }
     Cart { msg: CartMsg }
     /// To the screen with all comments, and back from it.
     OpenComments
@@ -28,6 +30,8 @@ pub struct Shop {
     /// The product opened last. It stays after closing, because it is still seen sliding away.
     pub product: Option<OpenProduct>
     pub product_shown: bool
+    pub coupon_sheet: CouponSheet
+    pub wallet: CouponWallet
     pub cart: Cart
     /// The cart lies over the product it was opened from.
     pub cart_shown: bool
@@ -52,7 +56,7 @@ pub struct Shop {
 
 pub fn Shop.new(move catalog: Catalog, move glyphs: GlyphWidths) -> Shop {
     let photos = PhotoStore.new(catalog.photo_count)
-    Shop { safe_area: ui.Insets.all(0.0), text_sizes: TextSizes {}, palette: Palette.light(), glyphs: move glyphs, feed: Feed.new(move catalog), photos: move photos, product: .None, product_shown: false, cart: Cart {}, cart_shown: false, cart_offset: 0.0, cart_start: .None, comments_shown: false, comments_offset: 0.0, comments_start: .None, toast: Toast {}, height: 0.0, now_ns: 0u64, start_offset: .None, restored: .None, glyphs_changed: false }
+    Shop { safe_area: ui.Insets.all(0.0), text_sizes: TextSizes {}, palette: Palette.light(), glyphs: move glyphs, feed: Feed.new(move catalog), photos: move photos, product: .None, product_shown: false, coupon_sheet: CouponSheet {}, wallet: CouponWallet {}, cart: Cart {}, cart_shown: false, cart_offset: 0.0, cart_start: .None, comments_shown: false, comments_offset: 0.0, comments_start: .None, toast: Toast {}, height: 0.0, now_ns: 0u64, start_offset: .None, restored: .None, glyphs_changed: false }
 }
 
 /// Uses the widths of the font that is really drawn, from the next `Shop.show` on.
@@ -108,7 +112,9 @@ pub fn Shop.product_scroll(s: Shop) -> Option<ui.Id> {
 pub fn Shop.open_product(mut s: Shop, index: u64) {
     let product = s.feed.catalog.products[index].clone()
     let comments: Vec<Comment> = [s.feed.catalog.comments[place].clone() for place in product.comments]
-    s.product = .Some(OpenProduct { index, product, comments, offset: 0.0 })
+    let coupons: Vec<Coupon> = [s.feed.catalog.coupons[place].clone() for place in product.coupons]
+    s.product = .Some(OpenProduct { index, product, comments, coupons, offset: 0.0 })
+    s.coupon_sheet = CouponSheet {}
     s.start_offset = .Some(0.0)
     s.product_shown = true
 }
@@ -176,6 +182,14 @@ pub fn Shop.open_picker(s: Shop) -> Option<SpecPicker> {
     if s.product_shown && s.product is .Some(open) && open.picker.sheet.shown { .Some(open.picker) } else { .None }
 }
 
+/// Whether a sheet lies over the product screen.
+pub fn Shop.sheet_shown(s: Shop) -> bool { s.product_shown && (s.coupon_sheet.sheet.shown || s.open_picker() is .Some(_)) }
+
+/// Whether a finger is pulling a sheet, so that a host sends every movement here and scrolls nothing.
+pub fn Shop.sheet_pulled(s: Shop) -> bool {
+    s.coupon_sheet.sheet.is_pulled() || (s.open_picker() is .Some(picker) && picker.sheet.is_pulled())
+}
+
 priv fn Shop.drag_photos(mut s: Shop, event: ui.DragEvent) {
     let .Some(open) = std.mem.replace(mut s.product, .None) else { return }
     let gallery = open.gallery
@@ -230,13 +244,14 @@ priv fn Shop.wanted_cart_photos(s: Shop, limit: u64) -> Vec<Photo> {
 /// One place takes a number and a fraction. The feed's place comes first, then the open product's.
 priv const PLACE_BYTES: u64 = 8u64
 /// After the product's place come the number of the photo it shows, the choice of a version, and the
-/// place in the cart or the comments over it.
+/// place in the cart or the comments over it. For the coupons it says which of them are expanded.
 priv const PRODUCT_BYTES: u64 = 2u64 * PLACE_BYTES + 8u64
 /// What lies over the product, in the number of its place.
 priv const NOTHING_OVER: u32 = 0u32
 priv const CART_BUYING: u32 = 1u32
 priv const CART_DELETING: u32 = 2u32
 priv const COMMENTS_OVER: u32 = 3u32
+priv const COUPONS_OVER: u32 = 4u32
 priv const AT_THE_TOP: u32 = 0xFFFFFFFFu32
 
 priv fn push_word(mut bytes: Vec<u8>, word: u32) {
@@ -267,6 +282,9 @@ pub fn Shop.saved_state(s: Shop, offset: f32) -> Vec<u8> {
             push_place(mut bytes, if s.cart.deleting { CART_DELETING } else { CART_BUYING }, s.cart_start ?? s.cart_offset)
         } else if s.comments_shown {
             push_place(mut bytes, COMMENTS_OVER, s.comments_start ?? s.comments_offset)
+        } else if s.coupon_sheet.sheet.shown {
+            push_word(mut bytes, COUPONS_OVER)
+            push_word(mut bytes, s.coupon_sheet.expanded)
         } else {
             push_place(mut bytes, NOTHING_OVER, 0.0)
         }
@@ -291,13 +309,18 @@ pub fn Shop.restore(mut s: Shop, state: [u8]) -> bool {
         let word = std.bytes.load_u32_le(state, 2u64 * PLACE_BYTES + 4u64)
         let .Some(picker) = SpecPicker.unpacked(word, s.feed.catalog.products[product].specs.view_of()) else { return false }
         let over = std.bytes.load_u32_le(state, 3u64 * PLACE_BYTES)
-        let over_offset = f32.from_bits(std.bytes.load_u32_le(state, 3u64 * PLACE_BYTES + 4u64))
-        if over > COMMENTS_OVER || !(over_offset >= 0.0 && std.f32.is_finite(over_offset)) { return false }
+        let over_word = std.bytes.load_u32_le(state, 3u64 * PLACE_BYTES + 4u64)
+        let over_offset = f32.from_bits(over_word)
+        if over > COUPONS_OVER { return false }
+        if over != COUPONS_OVER && !(over_offset >= 0.0 && std.f32.is_finite(over_offset)) { return false }
+        if over == COUPONS_OVER && s.feed.catalog.products[product].coupons.is_empty() { return false }
         if over == COMMENTS_OVER && s.feed.catalog.products[product].comments.is_empty() { return false }
         s.open_product(product)
         if over == COMMENTS_OVER {
             s.open_comments()
             s.comments_start = .Some(over_offset)
+        } else if over == COUPONS_OVER {
+            s.coupon_sheet = CouponSheet { sheet: Sheet { shown: true }, expanded: over_word }
         } else if over != NOTHING_OVER {
             s.open_cart()
             s.cart.deleting = over == CART_DELETING
@@ -317,6 +340,13 @@ pub fn Shop.restore_cart(mut s: Shop, bytes: [u8]) -> Option<u64> {
     let .Some(restored) = Cart.restored(bytes, s.feed.catalog.products.view_of()) else { return .None }
     s.cart = Cart { deleting: s.cart.deleting, ..move restored.cart }
     .Some(restored.dropped)
+}
+
+/// Takes the coupons a host has kept from an earlier run. Returns false when [bytes] are none.
+pub fn Shop.restore_wallet(mut s: Shop, bytes: [u8]) -> bool {
+    let .Some(wallet) = CouponWallet.restored(bytes, s.feed.catalog.coupons.len()) else { return false }
+    s.wallet = move wallet
+    true
 }
 
 /// What a host has to do after `Shop.show`.
@@ -395,7 +425,7 @@ impl ui.App<Msg> for Shop {
                     let side: ui.Justify = if covered > 0.0 { .End } else { .Start }
                     v.row("product-slot", ui.Box { w: .Fixed(width * (1.0 - covered)), h: .Fill, justify: side, pad: ui.Insets { left: width * (1.0 - slid) } }) { mut v =>
                         v.col("product-page", ui.Box { w: .Fixed(width), h: .Fill }) { mut v =>
-                            draw_product_screen(open, s.photos, product_screen(s, width, entered), s.glyphs, Msg.Close, { event => Msg.DragPhotos { event } }, { => Msg.Picker { msg: .Open } }, { => Msg.OpenComments }, Msg.Cart { msg: .Open }, mut v)
+                            draw_product_screen(open, s.photos, product_screen(s, width, entered), s.glyphs, Msg.Close, { event => Msg.DragPhotos { event } }, { => Msg.Picker { msg: .Open } }, Msg.Coupon { msg: .Open }, { => Msg.OpenComments }, Msg.Cart { msg: .Open }, mut v)
                         }
                     }
                 }
@@ -416,6 +446,7 @@ impl ui.App<Msg> for Shop {
             }
             if s.product_shown && !s.cart_shown && !s.comments_shown && s.product is .Some(open) {
                 // Beside the page and not on it, so that its shade also reaches the edges the page keeps free.
+                draw_coupon_sheet(s.coupon_sheet, open.coupons, open.product.coupons, s.wallet, product_screen(s, width, 1.0), s.glyphs, { msg => Msg.Coupon { msg } }, mut v)
                 draw_spec_picker(open.product, open.picker, s.photos, product_screen(s, width, 1.0), s.glyphs, { msg => Msg.Picker { msg } }, mut v)
             }
             draw_toast(s.toast, product_screen(s, width, 1.0), s.glyphs, mut v)
@@ -437,6 +468,15 @@ impl ui.App<Msg> for Shop {
                     .AddToCart => s.add_to_cart(mut cmds)
                     .BuyNow => s.tell(.Notice, NO_ORDERS.clone(), mut cmds)
                     _ => {}
+                }
+            }
+            .Coupon { msg } => {
+                let .Some(open) = s.product else { return }
+                if msg == .Open && (open.coupons.is_empty() || s.sheet_shown() || s.cart_shown || s.comments_shown) { return }
+                s.coupon_sheet.on(msg, s.now_ns)
+                if msg is .Receive { index } {
+                    s.wallet.receive(open.product.coupons[index])
+                    s.tell(.Success, "Coupon received", mut cmds)
                 }
             }
             .Cart { msg } => {

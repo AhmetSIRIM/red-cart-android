@@ -58,7 +58,7 @@ priv fn specs_of(index: u64, price: u64, photos: Vec<shop.Photo>) -> Vec<shop.Sp
 
 /// The product at [index]: always the same one, so two runs of the app show the same list.
 /// Every photographed item comes back after a full round, each time as another variant at another price.
-priv fn product_at(index: u64, comment_count: u64) -> shop.Product {
+priv fn product_at(index: u64, comment_count: u64, coupon_count: u64) -> shop.Product {
     let number = index % PHOTO_ITEMS.len()
     let item = PHOTO_ITEMS[number]
     let round = index / PHOTO_ITEMS.len()
@@ -75,14 +75,16 @@ priv fn product_at(index: u64, comment_count: u64) -> shop.Product {
         photo, other_photos
         specs: specs_of(index, price, photos)
         comments: comments_of(index, comment_count)
+        coupons: coupons_of(index, coupon_count)
     }
 }
 
 pub fn catalog() -> shop.Catalog {
     let comments = comments()
+    let coupons = coupons()
     shop.Catalog {
-        products: [product_at(i, comments.len()) for i in 0..CATALOG_SIZE]
+        products: [product_at(i, comments.len(), coupons.len()) for i in 0..CATALOG_SIZE]
         photo_count: PHOTO_ITEMS.len() + EXTRA_PHOTOS.len()
-        comments
+        comments, coupons
     }
 }

@@ -20,6 +20,7 @@ pub struct OpenProduct {
     pub index: u64
     pub product: Product
     pub comments: Vec<Comment> = []
+    pub coupons: Vec<Coupon> = []
     pub offset: f32
     pub gallery: Gallery = Gallery {}
     pub picker: SpecPicker = SpecPicker {}
@@ -59,7 +60,7 @@ priv fn draw_paragraph<Msg>(key: str, text: str, line: LineSize, weight: u16, fa
     }
 }
 
-priv fn draw_info<Msg>(product: Product, chosen: Option<u64>, s: ProductScreen, glyphs: GlyphWidths, move pick: Msg, mut v: ui.View<Msg>) {
+priv fn draw_info<Msg>(product: Product, coupons: Vec<Coupon>, chosen: Option<u64>, s: ProductScreen, glyphs: GlyphWidths, move receive: Msg, move pick: Msg, mut v: ui.View<Msg>) {
     let sizes = s.sizes
     let palette = s.palette
     let inner = std.num.max(s.width - 4.0 * SCREEN_PAD, 1.0)
@@ -79,7 +80,11 @@ priv fn draw_info<Msg>(product: Product, chosen: Option<u64>, s: ProductScreen, 
             }
             v.row("sold", ui.Box { w: .Hug, style: tag }) { mut v => v.text("count", "Sold ${product.sold}", tag_text) }
         }
-        v.rect("space-1", ui.Box { h: .Fixed(12.0) })
+        if coupons.is_empty() {
+            v.rect("space-1", ui.Box { h: .Fixed(12.0) })
+        } else {
+            draw_coupon_tags(coupons, inner, s, glyphs, move receive, mut v)
+        }
         draw_paragraph("name", product.name, sizes.title, 700u16, ui.FACE_BOLD, palette.ink, inner, glyphs, mut v)
         if !product.summary.is_empty() {
             v.rect("space-2", ui.Box { h: .Fixed(4.0) })
@@ -244,9 +249,9 @@ priv fn draw_action_bar<Msg>(s: ProductScreen, glyphs: GlyphWidths, pick: || -> 
 }
 
 /// Declares the whole screen. A tap on the arrow sends [back], a finger on the photos sends
-/// [drag], whatever opens the choice of versions sends [pick], the comments send [read], and the cart button
+/// [drag], whatever opens the choice of versions sends [pick], the coupons send [receive], the comments send [read], and the cart button
 /// [open_cart].
-pub fn draw_product_screen<Msg>(open: OpenProduct, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, move back: Msg, drag: |ui.DragEvent| -> Msg, pick: || -> Msg, read: || -> Msg, move open_cart: Msg, mut v: ui.View<Msg>) {
+pub fn draw_product_screen<Msg>(open: OpenProduct, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, move back: Msg, drag: |ui.DragEvent| -> Msg, pick: || -> Msg, move receive: Msg, read: || -> Msg, move open_cart: Msg, mut v: ui.View<Msg>) {
     let product = open.product
     let ratio = product.photo.ratio()
     let wide = std.num.max(s.width - 2.0 * SCREEN_PAD, 1.0)
@@ -258,7 +263,7 @@ pub fn draw_product_screen<Msg>(open: OpenProduct, photos: PhotoStore, s: Produc
         v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
             draw_gallery(open, photos, s.width, drag, mut v)
             v.col("cards", ui.Box { gap: SCREEN_PAD, pad: ui.Insets.all(SCREEN_PAD) }) { mut v =>
-                draw_info(product, open.picker.chosen, s, glyphs, pick(), mut v)
+                draw_info(product, open.coupons, open.picker.chosen, s, glyphs, move receive, pick(), mut v)
                 draw_delivery(s, glyphs, mut v)
                 if !open.comments.is_empty() { draw_first_comments(product, open.comments, photos, s, glyphs, read, mut v) }
                 v.col("details", ui.Box {}) { mut v =>

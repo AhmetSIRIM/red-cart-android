@@ -1,0 +1,63 @@
+namespace shop
+
+test "a coupon is received once, and comes back from the file" {
+    let wallet = CouponWallet {}
+    wallet.receive(2u64)
+    wallet.receive(0u64)
+    wallet.receive(2u64)
+    let bytes = wallet.saved()
+    assert CouponWallet.restored(bytes.view_of(), 3u64) is .Some(again) && again.received == [2u64, 0u64]
+    assert CouponWallet.restored(CouponWallet {}.saved().view_of(), 3u64) is .Some(empty) && empty.received.is_empty()
+}
+
+test "a coupon the shop no longer has is left out, and a damaged file is refused" {
+    let wallet = CouponWallet {}
+    wallet.receive(2u64)
+    wallet.receive(0u64)
+    let bytes = wallet.saved()
+    assert CouponWallet.restored(bytes.view_of(), 1u64) is .Some(fewer) && fewer.received == [0u64]
+    assert CouponWallet.restored(bytes.view_of()[0u64..7u64], 3u64) is .None
+    assert CouponWallet.restored([], 3u64) is .None
+    bytes[0] = 9u8
+    assert CouponWallet.restored(bytes.view_of(), 3u64) is .None
+}
+
+test "the open coupons can be read, received once, and come back after a restart of the screen" {
+    let app = opened_shop(1u64)
+    let cmds = ui.Cmds.new<Msg>()
+    assert screen_labels(app).contains("Receive Coupons: 20 off when you spend 200, 50 off when you spend 400")
+    app.on(Msg.Coupon { msg: .Open }, mut cmds)
+    assert app.sheet_shown()
+    app.on(Msg.Coupon { msg: .Expand { index: 1u64 } }, mut cmds)
+    let labels = screen_labels(app)
+    assert labels.contains("Summer, 20 off when you spend 200, Valid until 2030-01-01")
+    assert labels.contains("Receive: Summer") && labels.contains("Receive: Winter")
+    assert labels.contains("Once per order")
+    let again = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
+    assert again.restore(app.saved_state(0.0).view_of())
+    let _ = again.show(PHONE, 0.0)
+    assert screen_labels(again).contains("Once per order")
+    again.on(Msg.Coupon { msg: .Receive { index: 0u64 } }, mut cmds)
+    let after = screen_labels(again)
+    assert !after.contains("Receive: Summer") && after.contains("Received: Summer")
+    assert again.wallet.holds(0u64) && !again.wallet.holds(1u64)
+}
+
+test "only one sheet is open at a time, and a product without coupons opens none" {
+    let cmds = ui.Cmds.new<Msg>()
+    let app = opened_shop(1u64)
+    app.on(Msg.Picker { msg: .Open }, mut cmds)
+    app.on(Msg.Coupon { msg: .Open }, mut cmds)
+    assert app.open_picker() is .Some(_) && !app.coupon_sheet.sheet.shown
+    let without = opened_shop(0u64)
+    without.on(Msg.Coupon { msg: .Open }, mut cmds)
+    assert !without.sheet_shown()
+}
+
+test "coupons that do not fit side by side go on in the next row" {
+    let coupons: Vec<Coupon> = [stub_coupon(0u64), stub_coupon(1u64), stub_coupon(0u64)]
+    let glyphs = GlyphWidths.uniform(0.5)
+    let one = tag_width(coupons[0], TextSizes {}, glyphs)
+    assert tag_rows(coupons, 2.0 * one + SMALL_GAP, TextSizes {}, glyphs) == [[0u64, 1u64], [2u64]]
+    assert tag_rows(coupons, 1.0, TextSizes {}, glyphs).len() == 3
+}

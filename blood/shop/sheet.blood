@@ -53,6 +53,7 @@ pub fn Sheet.is_pulled(h: Sheet) -> bool { h.finger.down }
 pub struct SheetFrame {
     pub title: str
     pub back: ui.Color
+    pub handle: ui.Color
     /// How high the part below the scrolling content is.
     pub end_height: f32
     /// The content scrolls once it is higher than this.
@@ -75,7 +76,7 @@ pub fn draw_sheet<Msg: std.Clone>(key: str, sheet: Sheet, frame: SheetFrame, s: 
         overlay: true, blocks_input: true, bg: .Some(frame.back), clip_children: true
         radii: .Some(ui.CornerRadii.new(SHEET_RADIUS, SHEET_RADIUS, 0.0, 0.0))
     })
-    let handle = v.style(ui.Style { radius: 2.0, bg: .Some(s.palette.outline) })
+    let handle = v.style(ui.Style { radius: 2.0, bg: .Some(frame.handle) })
     let title = v.style(ui.Style { color: .Some(s.palette.ink), font: ui.Font.aligned(sizes.title.size, ui.FACE_BOLD, .Center) })
     let top = HANDLE_HEIGHT + sizes.title.height + TITLE_GAP
     let bottom = frame.end_height + s.safe_area.bottom

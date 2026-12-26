@@ -349,11 +349,15 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         device.waitForIdle()
     }
 
-    /** Scrolls down until [label] is on the screen, which it may already be on a large one. */
+    /** Scrolls down until [label] is in reach, which it may already be on a large screen. */
     fun scrollTo(label: String) {
-        repeat(MAX_SCROLLS) { if (!turnsUp(label)) scrollDown() }
+        repeat(MAX_SCROLLS) { if (!isInReach(label)) scrollDown() }
         waitFor(label)
     }
+
+    /** Android also finds what lies behind the bar at the bottom of a page, where a tap would hit the bar. */
+    private fun isInReach(label: String): Boolean =
+        find(label, 1_500)?.let { it.visibleCenter.y < device.displayHeight * REACH } ?: false
 
     /** Moves a finger from the middle of [label] down by [share] of the screen. */
     fun pullDown(label: String, share: Double) {
@@ -400,6 +404,7 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         /** Small enough to compare quickly, and still shows whether anything moves. */
         const val REST_SCALE = 3
         const val MAX_SCROLLS = 3
+        const val REACH = 0.8
         const val STATUS_BAR_DP = 52
         const val NAVIGATION_BAR_DP = 24
         const val SWIPE_STEPS = 10

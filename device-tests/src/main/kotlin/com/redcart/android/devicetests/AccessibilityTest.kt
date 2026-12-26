@@ -46,6 +46,15 @@ class AccessibilityTest {
     }
 
     @Test
+    fun theCouponsPassGooglesChecks() {
+        shop.start()
+        shop.openJug()
+        shop.tap(shop.app.coupons)
+        shop.waitFor("Receive Coupons")
+        assertNoProblems()
+    }
+
+    @Test
     fun theReviewsPassGooglesChecks() {
         shop.start()
         shop.openJug()

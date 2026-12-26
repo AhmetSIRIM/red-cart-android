@@ -1,5 +1,6 @@
 package com.redcart.android.devicetests
 
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -27,6 +28,23 @@ class LifecycleTest {
             shop.tap("Select All")
             shop.waitFor("Total: ¥400.00")
         }
+    }
+
+    /** CoolMall asks to log in before it gives out a coupon. */
+    @Test
+    fun aReceivedCouponIsStillThereAfterTheAppWasKilled() {
+        assumeTrue("needs no account", shop.app == TestedApp.RedCart)
+        shop.start()
+        shop.openJug()
+        shop.tap(shop.app.coupons)
+        shop.tap("Receive: Welcome to the shop")
+        shop.waitFor("Received: Welcome to the shop")
+        shop.kill()
+        shop.start()
+        shop.openJug()
+        shop.tap(shop.app.coupons)
+        shop.waitFor("Received: Welcome to the shop")
+        shop.waitFor("Receive: For the whole table")
     }
 
     @Test

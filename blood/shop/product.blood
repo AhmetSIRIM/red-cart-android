@@ -12,6 +12,8 @@ pub struct Product {
     pub specs: Vec<Spec> = []
     /// Where its comments are in `Catalog.comments`, the newest first.
     pub comments: Vec<u64> = []
+    /// Where the coupons that count for it are in `Catalog.coupons`.
+    pub coupons: Vec<u64> = []
 }
 
 /// One version of a product, such as a size.
@@ -54,4 +56,5 @@ pub struct Catalog {
     pub photo_count: u64
     /// Every comment once, since many products can share one.
     pub comments: Vec<Comment> = []
+    pub coupons: Vec<Coupon> = []
 }
