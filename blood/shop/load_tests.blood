@@ -150,6 +150,18 @@ test "too many comments are not saved, and then load again from the first" {
     assert again.comment_list.comments.is_empty() && again.take_requests().contains(.CommentPage { product: 2u64, page: 1u64 })
 }
 
+test "a product with too much text is not saved, and loads again" {
+    let app = started_shop(PHONE)
+    app.open_product(1u64)
+    let long = Comment { text: "Fine. ".repeat(100000u64), ..stub_comment(0u64) }
+    assert app.take_answer(Answer { request: .ProductPage { id: 1u64 }, outcome: .ProductPage { product: stub_product(0u64), coupons: [], first_comments: [long] } })
+    let state = app.saved_state(0.0)
+    assert state.len() < 10000u64
+    let again = new_shop()
+    assert again.restore(state.view_of())
+    assert again.product_shown && again.take_requests().contains(.ProductPage { id: 1u64 })
+}
+
 test "the retry page fits a low screen and the largest text" {
     let app = new_shop()
     let low = ui.Size { w: 640.0, h: 300.0 }

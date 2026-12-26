@@ -106,10 +106,9 @@ priv fn read(request: shop.Request, response: http.ClientResponse) -> shop.Outco
             let detail = data_of<Detail>(response)?
             let coupons: Vec<shop.Coupon> = [coupon.coupon() for coupon in detail.coupon]
             coupons.truncate(shop.MOST_COUPONS)
-            .ProductPage {
-                product: detail.goodsInfo.product()?, coupons
-                first_comments: [comment.comment() for comment in detail.comment]
-            }
+            let first_comments: Vec<shop.Comment> = [comment.comment() for comment in detail.comment]
+            first_comments.truncate(shop.FIRST_COMMENTS)
+            .ProductPage { product: detail.goodsInfo.product()?, coupons, first_comments }
         }
         .CommentPage { .. } => {
             let page = data_of<CommentPage>(response)?

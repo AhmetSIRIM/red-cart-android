@@ -566,6 +566,9 @@ priv fn saved_product(s: Shop) -> Option<SavedProduct> {
     })
 }
 
+/// Android refuses to keep more than about a megabyte while it recreates an activity.
+priv const MOST_SAVED_BYTES: u64 = 200000u64
+
 /// Where the reader is, for `Shop.restore`. Empty at the top of the feed with nothing open. The cart
 /// itself is not part of it.
 pub fn Shop.saved_state(s: Shop, offset: f32) -> Vec<u8> {
@@ -576,7 +579,11 @@ pub fn Shop.saved_state(s: Shop, offset: f32) -> Vec<u8> {
         .Here => .None
     }
     if anchor is .None && product is .None && awaited is .None { return [] }
-    pack_saved(SAVED_PLACE, SavedPlace { anchor, product: move product, awaited })
+    let state = pack_saved(SAVED_PLACE, SavedPlace { anchor, product: move product, awaited })
+    if state.len() <= MOST_SAVED_BYTES { return state }
+    // Too much to keep, so the product is asked for again.
+    let id: Option<u64> = if s.product is .Some(open) { .Some(open.product.id) } else { .None }
+    pack_saved(SAVED_PLACE, SavedPlace { anchor, product: .None, awaited: id })
 }
 
 /// Whether [over] can lie over the product in [saved].
