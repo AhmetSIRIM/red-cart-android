@@ -4,133 +4,28 @@ namespace product_server
 priv const PORT: u16 = 8001u16
 priv const ADDRESS: str = "http://127.0.0.1:8001"
 priv const PHOTO_FOLDER: str = "../app/src/main/assets/dummy-data/product-photos"
-/// CoolMall asks for more in pages of this size, and expects the home page to hold the first of them.
-priv const PAGE_SIZE: u64 = 10u64
-/// CoolMall's code for an answer without an error.
-priv const SUCCESS: u64 = 1000u64
 
-/// The names of the fields are those of CoolMall's API.
-@derive(std.Json)
-priv struct Goods {
-    id: u64
-    typeId: u64 = 1u64
-    title: str
-    subTitle: str
-    mainPic: str
-    pics: Vec<str>
-    contentPics: Vec<str>
-    price: u64
-    sold: u64
-    status: u64 = 1u64
-    specs: Vec<GoodsSpec>
-}
-
-@derive(std.Json)
-priv struct GoodsSpec { id: u64, goodsId: u64, name: str, price: u64, stock: u64, images: Vec<str> }
-
-@derive(std.Json)
-priv struct Banner { id: u64, pic: str }
-
-@derive(std.Json)
-priv struct Home {
-    /// CoolMall crashes without a banner.
-    banner: Vec<Banner>
-    category: Vec<Banner> = []
-    categoryAll: Vec<Banner> = []
-    flashSale: Vec<Goods> = []
-    recommend: Vec<Goods> = []
-    coupon: Vec<Banner> = []
-    goods: Vec<Goods>
-}
-
-@derive(std.Json, Copy)
-priv struct Pagination { total: u64, size: u64, page: u64 }
-
-@derive(std.Json)
-priv struct GoodsPage { list: Vec<Goods>, pagination: Pagination }
-
-@derive(std.Json)
-priv struct GoodsComment { id: u64, goodsId: u64, content: str, starCount: u64, pics: Vec<str>, nickName: str, createTime: str }
-
-@derive(std.Json)
-priv struct CommentPage { list: Vec<GoodsComment>, pagination: Pagination }
-
-@derive(std.Json)
-priv struct Detail { goodsInfo: Goods, coupon: Vec<GoodsCoupon>, comment: Vec<GoodsComment> }
-
-@derive(std.Json, Copy)
-priv struct PageRequest { page: u64 = 1u64, size: u64 = PAGE_SIZE }
-
-@derive(std.Json, Copy)
-priv struct SpecRequest { goodsId: u64 }
-
-@derive(std.Json, Copy)
-priv struct CouponCondition { fullAmount: u64 }
-
-@derive(std.Json)
-priv struct GoodsCoupon { id: u64, title: str, description: str, amount: u64, endTime: str, condition: CouponCondition }
-
-/// Here CoolMall sends the product as text.
-@derive(std.Json)
-priv struct CommentRequest { goodsId: str, page: u64 = 1u64, size: u64 = PAGE_SIZE }
-
-@derive(std.Json)
-priv struct Answer<T> { code: u64 = SUCCESS, message: str = "success", data: T }
-
-priv fn answer<T: std.Json>(move data: T) -> http.Response { http.Response.json(200u16, Answer<T> { data }) }
-
-priv fn photo_file(number: u64) -> str { if number < 10u64 { "0${number}.jpg" } else { "${number}.jpg" } }
-
-priv fn photo_address(photo: shop.Photo) -> str { "$ADDRESS/photo/${photo_file(photo.number)}" }
+priv fn answer<T: std.Json>(move data: T) -> http.Response { http.Response.json(200u16, shop_api.Answer<T> { data }) }
 
 /// The product at [index].
-priv fn goods_at(catalog: shop.Catalog, index: u64) -> Goods {
-    let product = catalog.products[index]
-    let photos: Vec<str> = [photo_address(photo) for photo in product.photos()]
-    let specs: Vec<GoodsSpec> = [GoodsSpec {
-        id: spec.id, goodsId: product.id, name: spec.name.clone()
-        price: spec.price, stock: spec.stock, images: [photo_address(spec.photo)]
-    } for spec in product.specs]
-    Goods {
-        id: product.id, title: product.name.clone(), subTitle: product.summary.clone(), mainPic: photo_address(product.photo)
-        pics: photos.clone(), contentPics: photos, price: product.price, sold: product.sold, specs
-    }
-}
+priv fn goods_at(catalog: shop.Catalog, index: u64) -> shop_api.Goods { shop_api.Goods.of(catalog.products[index], ADDRESS) }
 
 /// The products from [start] up to, but not including, [end], as far as the catalog goes.
-priv fn goods_between(catalog: shop.Catalog, start: u64, end: u64) -> Vec<Goods> {
+priv fn goods_between(catalog: shop.Catalog, start: u64, end: u64) -> Vec<shop_api.Goods> {
     let last = std.num.min(end, catalog.products.len())
     [goods_at(catalog, index) for index: u64 in std.num.min(start, last)..last]
 }
 
 /// The comments of the product at [index] from [start] up to, but not including, [end], as far as they go.
-priv fn comments_between(catalog: shop.Catalog, index: u64, start: u64, end: u64) -> Vec<GoodsComment> {
+priv fn comments_between(catalog: shop.Catalog, index: u64, start: u64, end: u64) -> Vec<shop_api.GoodsComment> {
     let product = catalog.products[index]
     let last = std.num.min(end, product.comments.len())
-    let found: Vec<GoodsComment> = []
-    for turn: u64 in std.num.min(start, last)..last {
-        let place = product.comments[turn]
-        let comment = catalog.comments[place]
-        found.push(GoodsComment {
-            id: comment.id, goodsId: product.id, content: comment.text.clone(), starCount: comment.stars
-            pics: [photo_address(photo) for photo in comment.photos(product)]
-            nickName: comment.author.clone(), createTime: comment.written.clone()
-        })
-    }
-    found
+    [shop_api.GoodsComment.of(catalog.comments[product.comments[turn]], product, ADDRESS) for turn: u64 in std.num.min(start, last)..last]
 }
 
 /// The coupons that count for the product at [index].
-priv fn coupons_at(catalog: shop.Catalog, index: u64) -> Vec<GoodsCoupon> {
-    let found: Vec<GoodsCoupon> = []
-    for place in catalog.products[index].coupons {
-        let coupon = catalog.coupons[place]
-        found.push(GoodsCoupon {
-            id: coupon.id, title: coupon.title.clone(), description: coupon.instructions.clone(), amount: coupon.amount
-            endTime: coupon.valid_until.clone(), condition: CouponCondition { fullAmount: coupon.least_total }
-        })
-    }
-    found
+priv fn coupons_at(catalog: shop.Catalog, index: u64) -> Vec<shop_api.GoodsCoupon> {
+    [shop_api.GoodsCoupon.of(catalog.coupons[place]) for place in catalog.products[index].coupons]
 }
 
 /// The place of the product that the query names with [key].
@@ -150,7 +45,7 @@ priv fn place_of(name: str, catalog: shop.Catalog) -> Option<u64> {
 
 /// Only a photo of the catalog, so no other file can be asked for.
 priv fn photo_answer(file: str, catalog: shop.Catalog) -> http.Response needs { std.sys.Fs } {
-    let names: Vec<str> = [photo_file(number) for number: u64 in 0..catalog.photo_count]
+    let names: Vec<str> = [shop_api.photo_file(number) for number: u64 in 0..catalog.photo_count]
     if !names.contains(file) { return http.Response.status(404u16) }
     let bytes = try { std.sys.Fs.read("$PHOTO_FOLDER/$file")? } catch { std.sys.IoError { .. } => return http.Response.status(500u16) }
     http.Response.bytes(200u16, bytes).with_content_type("image/jpeg")
@@ -160,42 +55,42 @@ layer ProductServer: http.App needs { std.sys.Fs } {
     let catalog: shop.Catalog = dummy_data.catalog()
 
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
-        b.add(.Get, "/app/page/home", 0)?
-        b.add(.Post, "/app/goods/info/page", 1)?
-        b.add(.Get, "/app/page/goodsDetail", 2)?
-        b.add(.Get, "/app/goods/info/info", 3)?
-        b.add(.Post, "/app/goods/spec/list", 4)?
+        b.add(.Get, shop_api.HOME_PATH, 0)?
+        b.add(.Post, shop_api.FEED_PATH, 1)?
+        b.add(.Get, shop_api.DETAIL_PATH, 2)?
+        b.add(.Get, shop_api.PRODUCT_PATH, 3)?
+        b.add(.Post, shop_api.SPECS_PATH, 4)?
         b.add(.Get, "/photo/{file}", 5)?
-        b.add(.Post, "/app/goods/comment/page", 6)?
+        b.add(.Post, shop_api.COMMENTS_PATH, 6)?
     }
 
     fn handle(mut req: http.Request) -> http.Response {
         if http.unmatched_response(req) is .Some(refusal) { return refusal }
         match req.route_id {
-            0 => answer(move Home { banner: [Banner { id: 1u64, pic: "$ADDRESS/photo/01.jpg" }], goods: goods_between(catalog, 0u64, PAGE_SIZE) })
+            0 => answer(move shop_api.Home { banner: [shop_api.Banner { id: 1u64, pic: "$ADDRESS/photo/01.jpg" }], goods: goods_between(catalog, 0u64, shop.PAGE_SIZE) })
             1 => {
-                let asked = try { req.json<PageRequest>()? } catch { http.Answered { answer: refusal } => return refusal }
+                let asked = try { req.json<shop_api.PageRequest>()? } catch { http.Answered { answer: refusal } => return refusal }
                 let start = std.num.max(asked.page, 1u64) * asked.size - asked.size
-                let pagination = Pagination { total: catalog.products.len(), size: asked.size, page: asked.page }
-                answer(GoodsPage { list: goods_between(catalog, start, start + asked.size), pagination })
+                let pagination = shop_api.Pagination { total: catalog.products.len(), size: asked.size, page: asked.page }
+                answer(shop_api.GoodsPage { list: goods_between(catalog, start, start + asked.size), pagination })
             }
             2 => if asked_product(req, "goodsId", catalog) is .Some(index) {
-                answer(Detail { goodsInfo: goods_at(catalog, index), coupon: coupons_at(catalog, index), comment: comments_between(catalog, index, 0u64, shop.FIRST_COMMENTS) })
+                answer(shop_api.Detail { goodsInfo: goods_at(catalog, index), coupon: coupons_at(catalog, index), comment: comments_between(catalog, index, 0u64, shop.FIRST_COMMENTS) })
             } else { http.Response.status(404u16) }
             3 => if asked_product(req, "id", catalog) is .Some(index) {
                 answer(goods_at(catalog, index))
             } else { http.Response.status(404u16) }
             4 => {
-                let asked = try { req.json<SpecRequest>()? } catch { http.Answered { answer: refusal } => return refusal }
+                let asked = try { req.json<shop_api.SpecRequest>()? } catch { http.Answered { answer: refusal } => return refusal }
                 if asked.goodsId < 1u64 || asked.goodsId > catalog.products.len() { return http.Response.status(404u16) }
                 answer(goods_at(catalog, asked.goodsId - 1u64).specs.clone())
             }
             6 => {
-                let asked = try { req.json<CommentRequest>()? } catch { http.Answered { answer: refusal } => return refusal }
+                let asked = try { req.json<shop_api.CommentRequest>()? } catch { http.Answered { answer: refusal } => return refusal }
                 let .Some(index) = place_of(asked.goodsId, catalog) else { return http.Response.status(404u16) }
                 let start = std.num.max(asked.page, 1u64) * asked.size - asked.size
-                let pagination = Pagination { total: catalog.products[index].comments.len(), size: asked.size, page: asked.page }
-                answer(CommentPage { list: comments_between(catalog, index, start, start + asked.size), pagination })
+                let pagination = shop_api.Pagination { total: catalog.products[index].comments.len(), size: asked.size, page: asked.page }
+                answer(shop_api.CommentPage { list: comments_between(catalog, index, start, start + asked.size), pagination })
             }
             _ => photo_answer(req.param(0) ?? "", catalog)
         }

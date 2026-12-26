@@ -80,7 +80,7 @@ tasks.register<Exec>("testBlood") {
     group = "verification"
     usesService(bloodCompilerLock)
     workingDir(bloodWorkspace)
-    commandLine(bloodCompiler.get(), "test", "shop/", "dummy-data/", "product-server/")
+    commandLine(bloodCompiler.get(), "test", "shop/", "shop-api/", "dummy-data/", "product-server/")
 }
 
 tasks.register<Exec>("serveProducts") {

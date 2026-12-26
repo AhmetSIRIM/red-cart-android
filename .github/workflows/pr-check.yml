@@ -39,7 +39,7 @@ jobs:
       - name: Lint
         run: blood lint
       - name: Test
-        run: blood test shop/ dummy-data/ product-server/
+        run: blood test shop/ shop-api/ dummy-data/ product-server/
 
   android:
     name: Android

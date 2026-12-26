@@ -1,0 +1,8 @@
+/// What the server and the app say to each other. Both use the same types, so they cannot differ.
+Package {
+    name: "shop_api"
+    caps: []
+    deps: [
+        Dep { name: "shop", allow_ffi: true }
+    ]
+}
