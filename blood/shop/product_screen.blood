@@ -4,7 +4,10 @@ namespace shop
 priv const SCREEN_PAD: f32 = 12.0
 priv const BAR_BUTTON: f32 = 38.0
 priv const ACTION_HEIGHT: f32 = 34.0
-priv const SHORTCUT_WIDTH: f32 = 40.0
+/// The least side of what a finger has to hit, as Android advises. The face of a button may be smaller.
+pub const TOUCH_SIZE: f32 = 48.0
+/// How far the touch area of a button in the top bar reaches beyond its face.
+priv const BAR_REACH: f32 = (TOUCH_SIZE - BAR_BUTTON) / 2.0
 /// What the action bar needs next to its texts: paddings, gaps, and room for inexact text widths.
 priv const ACTION_SPACES: f32 = 124.0
 /// The top bar is solid once the screen has scrolled this far.
@@ -87,7 +90,7 @@ priv fn draw_info<Msg>(product: Product, chosen: Option<u64>, s: ProductScreen, 
         let choice_lines = break_lines(choice_label, sizes.body.size, 400u16, std.num.max(inner - 72.0, 1.0), 0u16, glyphs)
         let touch = touch_style(8.0, palette.ink.with_alpha(0.08), mut v)
         v.stack("choice", ui.Box {}) { mut v =>
-            v.row("picture", ui.Box { align: .Center, justify: .SpaceBetween, style: choice }) { mut v =>
+            v.row("picture", ui.Box { min_h: TOUCH_SIZE, align: .Center, justify: .SpaceBetween, style: choice }) { mut v =>
                 v.row("label", ui.Box { w: .Hug, gap: 4.0, align: .Center }) { mut v =>
                     draw_icon(.Box, "icon", 20.0, palette.ink.with_alpha(0.6), mut v)
                     draw_lines(choice_lines, "text", sizes.body.height, .Hug, choice_text, mut v)
@@ -149,15 +152,15 @@ priv fn draw_disc<Msg>(icon: Icon, icon_size: f32, entered: f32, mut v: ui.View<
 priv fn draw_top_bar<Msg>(s: ProductScreen, offset: f32, move back: Msg, mut v: ui.View<Msg>) {
     let bar = v.style(ui.Style {
         bg: .Some(s.palette.bar.with_alpha(bar_opacity(offset)))
-        pad: ui.Insets { left: SCREEN_PAD, top: s.safe_area.top + 8.0, right: SCREEN_PAD, bottom: 8.0 }
+        pad: ui.Insets { left: SCREEN_PAD - BAR_REACH, top: s.safe_area.top + 8.0 - BAR_REACH, right: SCREEN_PAD, bottom: 8.0 - BAR_REACH }
     })
     let touch = v.style(ui.Style {
         corners: .Circle, color: .Some(ui.Color.clear()), font: ui.Font.sized(1.0, ui.FACE_REGULAR)
         bg: .Some(ui.Color.clear()), hover_bg: .Some(ui.Color.clear()), pressed_bg: .Some(ui.Color.from_rgb(0xFFFFFFu32, 1.0).with_alpha(0.2))
     })
-    v.row("top-bar", ui.Box { justify: .SpaceBetween, style: bar }) { mut v =>
-        v.stack("back", ui.Box { w: .Fixed(BAR_BUTTON), h: .Fixed(BAR_BUTTON) }) { mut v =>
-            draw_disc(.Back, 28.0, s.entered, mut v)
+    v.row("top-bar", ui.Box { align: .Center, justify: .SpaceBetween, style: bar }) { mut v =>
+        v.stack("back", ui.Box { w: .Fixed(TOUCH_SIZE), h: .Fixed(TOUCH_SIZE) }) { mut v =>
+            v.row("picture", ui.Box { h: .Fixed(TOUCH_SIZE), align: .Center, justify: .Center }) { mut v => draw_disc(.Back, 28.0, s.entered, mut v) }
             v.button_box("button", "Back", .Fill, .Fill, touch, move back)
         }
         v.col("share", ui.Box { w: .Hug }) { mut v => draw_disc(.Share, 20.0, s.entered, mut v) }
@@ -166,7 +169,7 @@ priv fn draw_top_bar<Msg>(s: ProductScreen, offset: f32, move back: Msg, mut v: 
 
 priv fn draw_shortcut<Msg>(key: str, icon: Icon, label: str, size: f32, palette: Palette, mut v: ui.View<Msg>) {
     let text = text_style(palette.ink, size, ui.FACE_REGULAR, mut v)
-    v.col(key, ui.Box { w: .Hug, min_w: SHORTCUT_WIDTH, align: .Center, pad: ui.Insets.xy(0.0, 4.0) }) { mut v =>
+    v.col(key, ui.Box { w: .Hug, min_w: TOUCH_SIZE, min_h: TOUCH_SIZE, align: .Center, justify: .Center }) { mut v =>
         draw_icon(icon, "icon", 20.0, palette.ink, mut v)
         v.text("text", label, text)
     }
@@ -179,8 +182,8 @@ pub fn action_text_share(width: f32, sizes: TextSizes, glyphs: GlyphWidths) -> f
     let cart = line_width("Cart", sizes.small.size, 400u16, glyphs)
     let buttons = line_width("Add to Cart", sizes.body.size, 400u16, glyphs) + line_width("Buy Now", sizes.heading.size, 700u16, glyphs)
     // A shortcut never gets narrower than its least width, however small its text.
-    let share = std.num.min(room / (service + cart + buttons), (room - 2.0 * SHORTCUT_WIDTH) / buttons)
-    std.num.clamp(std.num.min(share, (room - SHORTCUT_WIDTH) / (service + buttons)), 0.1, 1.0)
+    let share = std.num.min(room / (service + cart + buttons), (room - 2.0 * TOUCH_SIZE) / buttons)
+    std.num.clamp(std.num.min(share, (room - TOUCH_SIZE) / (service + buttons)), 0.1, 1.0)
 }
 
 /// A see-through button over the text drawn before it.
@@ -197,10 +200,11 @@ priv fn draw_action_bar<Msg>(s: ProductScreen, glyphs: GlyphWidths, pick: || -> 
     let heading = s.sizes.heading.resized(s.sizes.heading.size * share)
     let bar = v.style(ui.Style {
         bg: .Some(s.palette.card), shadow_blur: 8.0, shadow_alpha: 0.12
-        pad: ui.Insets { left: 8.0, top: 8.0, right: 16.0, bottom: 8.0 + s.safe_area.bottom }
+        pad: ui.Insets { left: 8.0, top: 4.0, right: 16.0, bottom: 4.0 + s.safe_area.bottom }
     })
     let height = std.num.max(ACTION_HEIGHT, heading.height + 8.0)
-    let full = std.num.max(height, small.height + 28.0) + 16.0 + s.safe_area.bottom
+    let touch_height = std.num.max(height, TOUCH_SIZE)
+    let full = std.num.max(touch_height, small.height + 20.0) + 8.0 + s.safe_area.bottom
     let pad = ui.Insets.xy(16.0, 0.0)
     let bordered = v.style(ui.Style { radius: 8.0, border_w: 1.0, border: .Some(accent_color()), pad })
     let filled = v.style(ui.Style { radius: 8.0, gradient: .Some(ui.Gradient { from: accent_color(), to: accent_end_color() }), pad })
@@ -210,7 +214,7 @@ priv fn draw_action_bar<Msg>(s: ProductScreen, glyphs: GlyphWidths, pick: || -> 
         // The slot grows to the bar's height, and until then the bar hangs out of it, below the screen.
         v.col("slot", ui.Box { h: .Fixed(full * std.num.clamp(s.entered, 0.0, 1.0)) }) { mut v =>
             v.row("actions", ui.Box { h: .Fixed(full), align: .Center, justify: .SpaceBetween, style: bar }) { mut v =>
-                v.row("shortcuts", ui.Box { w: .Hug, gap: 4.0 }) { mut v =>
+                v.row("shortcuts", ui.Box { w: .Hug }) { mut v =>
                     draw_shortcut("service", .Headset, "Service", small.size, s.palette, mut v)
                     v.stack("cart", ui.Box { w: .Hug }) { mut v =>
                         draw_shortcut("face", .Cart, "Cart", small.size, s.palette, mut v)
@@ -220,13 +224,17 @@ priv fn draw_action_bar<Msg>(s: ProductScreen, glyphs: GlyphWidths, pick: || -> 
                     }
                 }
                 v.row("buy", ui.Box { w: .Hug, gap: 16.0 }) { mut v =>
-                    v.stack("add", ui.Box { w: .Hug, h: .Fixed(height) }) { mut v =>
-                        v.row("face", ui.Box { w: .Hug, h: .Fixed(height), align: .Center, style: bordered }) { mut v => v.text("text", "Add to Cart", bordered_text) }
-                        draw_touch("Add to Cart", height, pick(), mut v)
+                    v.stack("add", ui.Box { w: .Hug, h: .Fixed(touch_height) }) { mut v =>
+                        v.row("picture", ui.Box { w: .Hug, h: .Fixed(touch_height), align: .Center }) { mut v =>
+                            v.row("face", ui.Box { w: .Hug, h: .Fixed(height), align: .Center, style: bordered }) { mut v => v.text("text", "Add to Cart", bordered_text) }
+                        }
+                        draw_touch("Add to Cart", touch_height, pick(), mut v)
                     }
-                    v.stack("now", ui.Box { w: .Hug, h: .Fixed(height) }) { mut v =>
-                        v.row("face", ui.Box { w: .Hug, h: .Fixed(height), align: .Center, style: filled }) { mut v => v.text("text", "Buy Now", filled_text) }
-                        draw_touch("Buy Now", height, pick(), mut v)
+                    v.stack("now", ui.Box { w: .Hug, h: .Fixed(touch_height) }) { mut v =>
+                        v.row("picture", ui.Box { w: .Hug, h: .Fixed(touch_height), align: .Center }) { mut v =>
+                            v.row("face", ui.Box { w: .Hug, h: .Fixed(height), align: .Center, style: filled }) { mut v => v.text("text", "Buy Now", filled_text) }
+                        }
+                        draw_touch("Buy Now", touch_height, pick(), mut v)
                     }
                 }
             }
