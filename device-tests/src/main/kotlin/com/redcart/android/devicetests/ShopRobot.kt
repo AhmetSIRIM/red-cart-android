@@ -137,6 +137,18 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         return frames.shownSince(start).zipWithNext { one, next -> (next - one) / 1e6 }
     }
 
+    /** Makes Android close the screen and build it again, [times] times. */
+    fun recreate(times: Int) = repeat(times) { turn ->
+        device.shell("cmd uimode night ${if (turn % 2 == 0) "yes" else "no"}")
+        SystemClock.sleep(SETTLE)
+    }
+
+    /** The memory in kilobytes that native code, such as Blood's, holds now. */
+    fun nativeMemory(): Int = memoryReport("""Native Heap:\s+(\d+)""")
+
+    /** How many screens the app holds in memory, the closed ones that something still refers to included. */
+    fun screensInMemory(): Int = memoryReport("""Activities:\s+(\d+)""")
+
     fun waitFor(label: String): UiObject2 =
         checkNotNull(find(label, TIMEOUT)) { "\"$label\" is not on the screen, which has: ${labels()}" }
 
@@ -304,6 +316,11 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
 
     /** Everything a screen reader finds now. */
     fun labels(): List<String> = device.findObjects(By.pkg(app.id)).mapNotNull { it.contentDescription ?: it.text }
+
+    private fun memoryReport(line: String): Int {
+        val report = device.shell("dumpsys meminfo ${app.id}")
+        return checkNotNull(Regex(line).find(report)) { report }.groupValues[1].toInt()
+    }
 
     private fun find(label: String, timeout: Long): UiObject2? {
         val deadline = System.currentTimeMillis() + timeout
