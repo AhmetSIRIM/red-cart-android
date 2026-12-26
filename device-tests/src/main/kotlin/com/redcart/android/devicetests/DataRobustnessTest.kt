@@ -1,7 +1,6 @@
 package com.redcart.android.devicetests
 
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -49,8 +48,8 @@ class DataRobustnessTest {
         assertFalse(shop.shows("Copper Amber Jug, Small"))
         shop.tap("Edit")
         shop.tap("Select All")
-        assertTrue(shop.labels().any { it.startsWith("Delete(") })
-        shop.tap(shop.labels().first { it.startsWith("Delete(") })
+        // The cart drops the one that is sold out.
+        shop.tap("Delete(59)")
         shop.waitFor("Cart is Empty")
     }
 }
