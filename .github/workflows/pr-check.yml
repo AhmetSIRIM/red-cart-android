@@ -36,7 +36,7 @@ jobs:
       - name: Check
         run: blood check
       - name: Test
-        run: blood test shop/ dummy-data/
+        run: blood test shop/ dummy-data/ product-server/
 
   android:
     name: Android

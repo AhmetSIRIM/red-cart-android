@@ -1,0 +1,26 @@
+namespace product_server
+
+test "the home page holds the first page of the feed" {
+    provide { std.sys.Host, ProductServer } {
+        let answer = http.call(.Get, "/app/page/home")
+        assert answer.status == 200u16
+        assert http.call(.Get, "/app/page/goodsDetail?goodsId=1").status == 200u16
+    }
+}
+
+test "what the catalog does not have is not found" {
+    provide { std.sys.Host, ProductServer } {
+        for path in ["/app/page/goodsDetail?goodsId=0", "/app/page/goodsDetail?goodsId=3001", "/app/goods/info/info?id=x", "/app/goods/info/info", "/photo/999.jpg", "/photo/main.blood"] {
+            assert http.call(.Get, path).status == 404u16
+        }
+        assert http.call(.Post, "/app/goods/spec/list", "", r#"{"goodsId": 0}"#).status == 404u16
+    }
+}
+
+test "the feed ends with the last product" {
+    let catalog = dummy_data.catalog()
+    assert goods_between(catalog, 2990u64, 3000u64).len() == 10
+    assert goods_between(catalog, 3000u64, 3010u64).len() == 0
+    assert goods_between(catalog, 2995u64, 3005u64).len() == 5
+    assert goods_at(catalog, 2u64).title == "Copper Amber Jug"
+}

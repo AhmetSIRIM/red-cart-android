@@ -1,0 +1,11 @@
+/// Gives another shop app the invented products of this one, so that both can be compared.
+Package {
+    name: "product_server"
+    entry: "product_server.main"
+    caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio]
+    deps: [
+        Dep { name: "dummy_data", allow_ffi: true }
+        Dep { name: "shop", allow_ffi: true }
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+    ]
+}
