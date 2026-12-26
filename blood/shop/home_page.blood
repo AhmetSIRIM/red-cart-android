@@ -21,9 +21,10 @@ pub struct Shown {
 pub fn Shop.show(mut s: Shop, size: ui.Size, offset: f32) -> Shown {
     s.height = size.h
     let width = size.w - s.safe_area.left - s.safe_area.right
-    let height = size.h - s.safe_area.top - tab_bar_height(s.text_sizes, s.safe_area)
+    // A keyboard may leave no room above the bar.
+    let height = std.num.max(size.h - s.safe_area.top - tab_bar_height(s.text_sizes, s.safe_area), 1.0)
     // Until the window has a size there is nothing to lay out.
-    if width <= 0.0 || height <= 0.0 { return Shown { redraw: false, scroll_by: 0.0 } }
+    if width <= 0.0 || size.h <= 0.0 { return Shown { redraw: false, scroll_by: 0.0 } }
     let is_fitted = width == s.feed.width && s.text_sizes == s.feed.sizes && !s.glyphs_changed
     let goes_back = s.restored is .Some(_) && !s.feed.is_waiting()
     if is_fitted && !goes_back { return Shown { redraw: s.feed.show(offset, height), scroll_by: 0.0 } }

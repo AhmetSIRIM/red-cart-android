@@ -2,6 +2,7 @@
 namespace shop
 
 priv fn open_comments(mut s: Shop) {
+    if s.product is .None { return }
     s.comment_list = CommentList {}
     s.pages.open(.Comments)
     ask_for_comments(mut s)

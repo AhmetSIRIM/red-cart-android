@@ -265,3 +265,26 @@ test "a tap that reaches a page behind changes nothing" {
     assert app.pages.shown() == [Page.Product, Page.Cart]
     assert app.open_picker() is .None && app.product is .Some(open) && open.product.id == 2u64
 }
+
+test "a saved place with more pages than there are is refused, and asks for nothing" {
+    let app = new_shop()
+    let before = app.take_requests().len()
+    let pages: Vec<SavedPage> = [SavedPage { content: .Awaited { id: 1u64 }, offset: 0.0 } for _ in 0u64..50u64]
+    assert !app.restore(pack_saved(SAVED_PLACE, SavedPlace { anchor: .None, pages }).view_of())
+    assert before <= 1u64 && app.take_requests().is_empty() && app.pages.front() is .None
+}
+
+test "the feed is as wide as the window when a keyboard leaves no room above the bar" {
+    let app = new_shop()
+    app.safe_area = ui.Insets { bottom: 270.0, ..ui.Insets.all(0.0) }
+    let _ = app.show(ui.Size { w: 640.0, h: 320.0 }, 0.0)
+    assert app.feed.width == 640.0
+}
+
+test "comments do not open before their product is there" {
+    let app = new_shop()
+    let cmds = ui.Cmds.new<Msg>()
+    app.open_product(1u64)
+    app.on(Msg.OpenComments, mut cmds)
+    assert app.pages.shown() == [Page.Product]
+}

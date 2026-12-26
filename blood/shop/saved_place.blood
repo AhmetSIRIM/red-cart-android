@@ -102,7 +102,7 @@ pub fn Shop.restore(mut s: Shop, state: [u8]) -> bool {
     let saved: Option<SavedPlace> = unpack_saved(SAVED_PLACE, state)
     let .Some(place) = saved else { return false }
     if place.anchor is .Some(a) && !(a.hidden >= 0.0 && a.hidden <= 1.0) { return false }
-    if !is_length(place.cart_offset) { return false }
+    if !is_length(place.cart_offset) || place.pages.len() > PAGES.len() { return false }
     for page in place.pages {
         if !restore_page(mut s, page) {
             s.pages = PageStack.new()
