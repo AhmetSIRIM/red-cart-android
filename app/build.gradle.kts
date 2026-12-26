@@ -80,7 +80,14 @@ tasks.register<Exec>("testBlood") {
     group = "verification"
     usesService(bloodCompilerLock)
     workingDir(bloodWorkspace)
-    commandLine(bloodCompiler.get(), "test", "shop/", "dummy-data/")
+    commandLine(bloodCompiler.get(), "test", "shop/", "dummy-data/", "product-server/")
+}
+
+tasks.register<Exec>("serveProducts") {
+    description = "Gives CoolMall the products of Red Cart until it is stopped."
+    group = "verification"
+    workingDir(bloodWorkspace)
+    commandLine(bloodCompiler.get(), "run", "product-server/", "--release")
 }
 
 androidComponents {
