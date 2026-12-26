@@ -432,7 +432,16 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
     }
 
     /** Android also finds what lies behind the bar at the bottom of a page, where a tap would hit the bar. */
-    private fun isInReach(label: String): Boolean = find(label, 1_500)?.isInReach() ?: false
+    private fun isInReach(label: String): Boolean {
+        repeat(3) {
+            try {
+                return find(label, 1_500)?.isInReach() ?: false
+            } catch (_: StaleObjectException) {
+                // The item was drawn anew. The next look finds the new one.
+            }
+        }
+        return false
+    }
 
     private fun UiObject2.isInReach(): Boolean = visibleCenter.y < device.displayHeight * REACH
 
