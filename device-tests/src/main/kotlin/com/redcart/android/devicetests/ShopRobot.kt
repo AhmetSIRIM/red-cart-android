@@ -10,6 +10,9 @@ import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import org.junit.Assume.assumeTrue
 import org.junit.rules.ExternalResource
 
 /**
@@ -74,6 +77,19 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         error("${app.id} still runs")
     }
 
+    /** Puts [bytes] in place of the saved cart. */
+    fun replaceSavedCart(bytes: ByteArray) = prepareStorage("--es cart ${bytes.inBase64()}")
+
+    /** Lets every attempt to save the cart fail, as on a phone without free space. */
+    fun refuseToSave() = prepareStorage("--ez read_only true")
+
+    private fun prepareStorage(extras: String) {
+        assumeTrue("only our own app lets the tests prepare its storage", app == TestedApp.RedCart)
+        val answer = device.shell("am broadcast --include-stopped-packages -n ${app.id}/.StorageReceiver $extras")
+        check("result=1" in answer) { answer }
+        kill()
+    }
+
     /** The id of the app's process, which changes when the app crashes, or nothing while it does not run. */
     fun process(): String = device.shell("pidof ${app.id}")
 
@@ -84,6 +100,8 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         val gone = device.wait(Until.gone(described(label)), TIMEOUT) && device.wait(Until.gone(written(label)), TIMEOUT)
         check(gone) { "\"$label\" is still on the screen" }
     }
+
+    fun shows(label: String): Boolean = find(label, 0) != null
 
     /** Whether [label] turns up although it should not, given the time that a screen needs to slide in. */
     fun turnsUp(label: String): Boolean = find(label, 1_500) != null
@@ -215,4 +233,10 @@ fun ShopRobot.openCart() {
     openJug()
     tap("Cart")
     waitUntilGone("Select Spec")
+}
+
+/** A cart as `Cart.saved` in `cart.blood` writes it, from the places of products and versions, and quantities. */
+fun savedCart(vararg lines: Triple<Int, Int, Int>): ByteArray {
+    val words = listOf(1) + lines.flatMap { (product, version, quantity) -> listOf(product, version, quantity, 0) }
+    return ByteBuffer.allocate(words.size * Int.SIZE_BYTES).order(ByteOrder.LITTLE_ENDIAN).apply { words.forEach(::putInt) }.array()
 }
