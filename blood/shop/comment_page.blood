@@ -1,0 +1,42 @@
+/// The page with all comments, which lies over the product they are about.
+namespace shop
+
+priv fn open_comments(mut s: Shop) {
+    s.comment_list = CommentList {}
+    s.pages.open(.Comments)
+    ask_for_comments(mut s)
+}
+
+/// Asks for more comments, unless they are on their way, did not come, or there are none.
+priv fn ask_for_comments(mut s: Shop) {
+    let .Some(open) = s.product else { return }
+    let product = open.product.id
+    if s.comment_list.pages.begin() is .Some(page) { s.outbox.push(.CommentPage { product, page }) }
+}
+
+priv fn retry_comments(mut s: Shop) {
+    s.comment_list.pages.retry()
+    ask_for_comments(mut s)
+}
+
+priv fn take_comment_page(mut s: Shop, product: u64, page: u64, move outcome: Outcome) -> bool {
+    let is_open = s.shows(.Comments) && s.product is .Some(open) && open.product.id == product
+    if !is_open { return false }
+    if move outcome is .CommentPage { comments, is_last } {
+        if !s.comment_list.pages.end(page, false, is_last) { return false }
+        s.comment_list.comments.append_move(move comments)
+        true
+    } else {
+        s.comment_list.pages.end(page, true, false)
+    }
+}
+
+/// Opens the comments on the restored product again. Changes nothing and returns false when it has none.
+priv fn restore_comments(mut s: Shop, list: CommentList) -> bool {
+    let .Some(open) = s.product else { return false }
+    if open.comments.is_empty() { return false }
+    s.comment_list = restored_comments(list)
+    s.pages.open(.Comments)
+    if s.comment_list.is_waiting() { ask_for_comments(mut s) }
+    true
+}

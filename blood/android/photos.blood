@@ -1,0 +1,57 @@
+/// Opens photos for the renderer, and lets a screen reader go through those of a product.
+namespace shop.android
+
+/// Opens the one photo that is wanted most and closes the ones in its way. One at a time, because
+/// opening takes a while and the next frame should not wait for a whole screen of them.
+priv fn open_next_photo(mut session: Session, handle: u64) needs { ui.WindowHost, AndroidLog } {
+    let wanted = session.app.wanted_photos(shop.OPEN_PHOTO_BYTES)
+    let .Some(photo) = session.app.photos.next_to_open(wanted.view_of()) else { return }
+    session.surface.inner.window.invalidate()
+    let .Some(pixels) = session.app.photos.decode(photo) else {
+        AndroidLog.warn("photo ${photo.number} is not an image of the expected size")
+        session.app.photos.broken(photo.number)
+        return
+    }
+    while session.app.photos.next_to_close(photo, wanted.view_of()) is .Some(other) {
+        if ui.WindowHost.release_image(handle, session.app.photos.image_of(other).raw.to_u64()) == 0u64 {
+            AndroidLog.warn("the host did not release photo ${other}")
+        }
+        session.app.photos.closed(other)
+    }
+    let image = ui.ImageId {
+        raw: ui.WindowHost.image(handle, 0u64, pixels.pixels.view_of(), pixels.w.to_u64(), pixels.h.to_u64()).to_u32()
+    }
+    if image.is_none() {
+        AndroidLog.warn("the host refused photo ${photo.number}")
+        session.app.photos.broken(photo.number)
+    } else {
+        session.app.photos.opened(photo, image)
+    }
+}
+
+/// What a screen reader offers on the photos of a product, since a swipe already means something else to it.
+priv const NEXT_PHOTO: str = "Next photo"
+priv const PREVIOUS_PHOTO: str = "Previous photo"
+
+priv fn reader_actions(app: shop.Shop) -> Vec<ui.android.ReaderAction> {
+    let actions: Vec<ui.android.ReaderAction> = []
+    let .Some(id) = app.gallery_item() else { return actions }
+    if app.photo_beside(.Next) is .Some(_) { actions.push(ui.android.ReaderAction { id, label: NEXT_PHOTO }) }
+    if app.photo_beside(.Previous) is .Some(_) { actions.push(ui.android.ReaderAction { id, label: PREVIOUS_PHOTO }) }
+    actions
+}
+
+/// Carries out one of `reader_actions`. Returns whether [ev] was one.
+priv fn turn_photo(mut session: Session, ev: ui.engine.HostEvent, label: [u8]) -> bool {
+    let .Some(id) = session.app.gallery_item() else { return false }
+    if ev.mods != ui.android.CUSTOM || ui.engine.a11y_event_id(ev) != id { return false }
+    let next: [u8] = NEXT_PHOTO
+    let previous: [u8] = PREVIOUS_PHOTO
+    if label != next && label != previous { return false }
+    // The photo may have changed since the screen reader was offered the action.
+    if session.app.photo_beside(if label == next { .Next } else { .Previous }) is .Some(page) {
+        session.app.show_photo(page)
+        session.surface.inner.window.invalidate()
+    }
+    true
+}

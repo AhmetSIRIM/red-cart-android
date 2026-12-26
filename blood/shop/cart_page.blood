@@ -1,0 +1,69 @@
+/// The page of the cart, and how its lines stay up to date.
+namespace shop
+
+priv fn open_cart(mut s: Shop) {
+    s.cart.start_over()
+    s.pages.open(.Cart)
+    check_cart(mut s)
+}
+
+/// Asks what the products in the cart cost now, one after another, and leaves out what is no longer sold.
+priv fn check_cart(mut s: Shop) {
+    s.unchecked = s.cart.products()
+    ask_for_next_line(mut s)
+}
+
+priv fn ask_for_next_line(mut s: Shop) { if !s.unchecked.is_empty() { s.outbox.push(.CartProduct { id: s.unchecked[0] }) } }
+
+priv fn take_cart_product(mut s: Shop, id: u64, move outcome: Outcome) -> bool {
+    if !s.shows(.Cart) || s.unchecked.is_empty() || s.unchecked[0] != id { return false }
+    let changed = match move outcome {
+        .CartProduct { product } => s.cart.renew(id, .Some(product))
+        .Gone => s.cart.renew(id, .None)
+        // The cart stays as it is, and the next opening asks again.
+        .Failed { .. } | .Feed { .. } | .ProductPage { .. } | .CommentPage { .. } => {
+            s.unchecked = []
+            return false
+        }
+    }
+    s.unchecked = s.unchecked[1u64..s.unchecked.len()].to_vec()
+    ask_for_next_line(mut s)
+    changed
+}
+
+priv fn on_cart(mut s: Shop, msg: CartMsg, mut cmds: ui.Cmds<Msg>) {
+    s.cart.on(msg)
+    match msg {
+        .Visit { product } => s.open_product(product)
+        .Delete => cmds.after(std.time.millis(LEAVING_MILLIS), Msg.Cart { msg: .Deleted })
+        .Checkout => check_out(mut s)
+        .Select | .SelectAll | .More | .Fewer | .SwitchMode | .Deleted => {}
+    }
+}
+
+/// An order of what is selected in the cart.
+priv fn check_out(mut s: Shop) {
+    start_order(mut s, [OrderLine { product: line.product, name: line.name.clone(), spec: line.spec.clone(), quantity: line.quantity } for line in s.cart.lines if line.selected && !line.leaving], .Cart)
+}
+
+/// Whether other lines are near the screen after a scroll.
+priv fn brings_other_lines(s: Shop, from: f32, to: f32) -> bool {
+    let screen = product_screen(s, s.feed.width, 1.0)
+    let cards = lay_out_cart(s.cart, screen.width, s.text_sizes, s.glyphs)
+    cards_in_view(cards.view_of(), to, cart_room(screen)) != cards_in_view(cards.view_of(), from, cart_room(screen))
+}
+
+priv fn cart_page_photos(s: Shop, limit: u64) -> Vec<Photo> {
+    let screen = product_screen(s, s.feed.width, 1.0)
+    let cards = lay_out_cart(s.cart, screen.width, s.text_sizes, s.glyphs)
+    first_photos(cart_photos(s.cart, cards.view_of(), s.pages.offset_of(.Cart), cart_room(screen)), limit)
+}
+
+/// Takes the cart a host has kept from an earlier run. Returns how many lines are sold out and left
+/// out, or none when [bytes] are not a cart.
+pub fn Shop.restore_cart(mut s: Shop, bytes: [u8]) -> Option<u64> {
+    let .Some(restored) = Cart.restored(bytes) else { return .None }
+    s.cart = Cart { deleting: s.cart.deleting, ..move restored.cart }
+    if s.shows(.Cart) { check_cart(mut s) }
+    .Some(restored.dropped)
+}

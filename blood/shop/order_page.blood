@@ -1,0 +1,121 @@
+/// The page of an order, which lies over whatever the order was made from.
+namespace shop
+
+/// Lets the reader look over an order of [lines].
+priv fn start_order(mut s: Shop, move lines: Vec<OrderLine>, source: OrderSource) {
+    if lines.is_empty() || s.shows(.Order) { return }
+    s.order = .Some(Order { lines, source })
+    s.pages.open(.Order)
+    s.order_turned_ns = s.now_ns
+}
+
+/// The second tap of a double tap comes within this time.
+priv const DOUBLE_TAP_NS: u64 = 400000000u64
+
+/// What the sheet offers for each received coupon.
+priv fn coupon_offers(s: Shop, order: Order) -> Vec<CouponOffer> {
+    let offers: Vec<CouponOffer> = []
+    for coupon in s.wallet.usable() {
+        let is_used = order.coupon is .Some(used) && used.id == coupon.id
+        offers.push(if is_used { .Used } else if order.goods_total() < coupon.least_total { .TooSmall } else { .Use })
+    }
+    offers
+}
+
+/// Every message belongs to one page, because a second tap may arrive after the page has turned.
+priv fn on_order(mut s: Shop, msg: OrderMsg, mut cmds: ui.Cmds<Msg>) {
+    let .Some(order) = std.mem.replace(mut s.order, .None) else { return }
+    let page = order.page
+    // Each of the main buttons lies where the one before it was, and a double tap must press only one.
+    let is_deliberate = s.now_ns >= s.order_turned_ns + DOUBLE_TAP_NS
+    match msg {
+        .Back => { if page == .Pay { order.page = .Detail } else { s.pages.close_front() } }
+        .Coupon { msg } => {
+            if page == .Confirm {
+                if msg == .Open && s.wallet.usable().is_empty() {
+                    tell(mut s, .Notice, "You have no coupons yet", mut cmds)
+                } else {
+                    order.coupon_sheet.on(msg, s.now_ns)
+                }
+                if msg is .Use { index } {
+                    order.coupon = .Some(s.wallet.usable()[index].clone())
+                    order.coupon_sheet.sheet.close()
+                }
+            }
+        }
+        .Submit => {
+            if page == .Confirm && is_deliberate {
+                order.ordered_at = s.clock
+                order.page = .Pay
+                if order.source == .Cart { s.cart.remove_ordered(order.lines) }
+                if order.coupon is .Some(coupon) { s.wallet.spend(coupon.id) }
+            }
+        }
+        .ChooseMethod { index } => { if page == .Pay { order.method = index } }
+        .GoToPay => { if page == .Detail && order.paid_at is .None { order.page = .Pay } }
+        .Pay => {
+            if page == .Pay && is_deliberate {
+                order.paid_at = .Some(s.clock)
+                order.page = .Detail
+                tell(mut s, .Success, "Payment successful", mut cmds)
+            }
+        }
+    }
+    if order.page != page {
+        s.order_turned_ns = s.now_ns
+        s.pages.scroll(.Order, 0.0)
+    }
+    s.order = .Some(move order)
+}
+
+/// The field for a remark, while the reader can write in it.
+pub fn Shop.remark_field(s: Shop) -> Option<ui.Id> {
+    if s.shows(.Order) && s.order is .Some(order) && order.page == .Confirm && !order.coupon_sheet.sheet.shown { .Some(remark_field_in(page_root(.Order))) } else { .None }
+}
+
+/// Takes what the reader has written so far. What a remark has no room for is left out.
+pub fn Shop.write_remark(mut s: Shop, text: str, selection: ui.FieldSelection, text_height: f32) {
+    let .Some(order) = std.mem.replace(mut s.order, .None) else { return }
+    let fitting = fitting_remark(text)
+    let is_cut = fitting.len() != text.len()
+    let remark = Remark {
+        selection: ui.FieldSelection { anchor: std.num.min(selection.anchor, fitting.len()), caret: std.num.min(selection.caret, fitting.len()) }
+        revision: order.remark.revision + (if is_cut { 1u64 } else { 0u64 })
+        text: fitting, text_height
+    }
+    s.order = .Some(Order { remark, ..move order })
+}
+
+/// Puts [text] in place of the remark, for a reader who does not use Android's editor.
+pub fn Shop.replace_remark(mut s: Shop, text: str) {
+    let .Some(before) = s.order else { return }
+    s.write_remark(text, ui.FieldSelection { anchor: text.len(), caret: text.len() }, before.remark.text_height)
+    let .Some(order) = std.mem.replace(mut s.order, .None) else { return }
+    order.remark.revision += 1u64
+    s.order = .Some(move order)
+}
+
+/// Whether other goods are near the screen after a scroll.
+priv fn order_changes(s: Shop, from: f32, to: f32) -> bool {
+    let .Some(order) = s.order else { return false }
+    brings_other_goods(order, s.address, from, to, product_screen(s, s.feed.width, 1.0), s.glyphs)
+}
+
+priv fn order_page_photos(s: Shop, limit: u64) -> Vec<Photo> {
+    let .Some(order) = s.order else { return [] }
+    first_photos(order_photos(order, s.address, s.pages.offset_of(.Order), product_screen(s, s.feed.width, 1.0), s.glyphs), limit)
+}
+
+/// Opens the order in [saved] again. Changes nothing and returns false when it makes no sense.
+priv fn restore_order(mut s: Shop, saved: SavedOrder) -> bool {
+    let .Some(order) = restored_order(saved) else { return false }
+    s.order = .Some(move order)
+    s.pages.open(.Order)
+    true
+}
+
+priv fn draw_order_sheet(s: Shop, width: f32, mut v: ui.View<Msg>) {
+    let .Some(order) = s.order else { return }
+    if order.page != .Confirm { return }
+    draw_coupon_sheet("coupon-choice", "Select Coupon", order.coupon_sheet, s.wallet.usable(), coupon_offers(s, order), product_screen(s, width, 1.0), s.glyphs, { msg => Msg.Order { msg: .Coupon { msg } } }, mut v)
+}

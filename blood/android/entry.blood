@@ -1,16 +1,6 @@
 /// The functions Android's BloodView calls, declared in `native/android/AndroidApp.h`.
 namespace shop.android
 
-/// A file that keeps something while the app is closed.
-priv struct KeptFile {
-    /// What it keeps, for the log.
-    name: str
-    /// None until MainActivity sends it.
-    path: Option<str> = .None
-    /// What the file holds.
-    held: Vec<u8> = []
-}
-
 priv struct Session {
     app: shop.Shop
     surface: ui.android.Surface<shop.Msg>
@@ -117,96 +107,6 @@ pub fn open(snapshot: [u8]) -> u64 needs { AndroidLog } {
 @export("blood_android_close")
 pub fn close(handle: u64) -> bool { std.hot.try_box_drop<Session>(handle) }
 
-/// What a screen reader offers on the photos of a product, since a swipe already means something else to it.
-priv const NEXT_PHOTO: str = "Next photo"
-priv const PREVIOUS_PHOTO: str = "Previous photo"
-
-priv fn reader_actions(app: shop.Shop) -> Vec<ui.android.ReaderAction> {
-    let actions: Vec<ui.android.ReaderAction> = []
-    let .Some(id) = app.gallery_item() else { return actions }
-    if app.photo_beside(.Next) is .Some(_) { actions.push(ui.android.ReaderAction { id, label: NEXT_PHOTO }) }
-    if app.photo_beside(.Previous) is .Some(_) { actions.push(ui.android.ReaderAction { id, label: PREVIOUS_PHOTO }) }
-    actions
-}
-
-/// Carries out one of `reader_actions`. Returns whether [ev] was one.
-priv fn turn_photo(mut session: Session, ev: ui.engine.HostEvent, label: [u8]) -> bool {
-    let .Some(id) = session.app.gallery_item() else { return false }
-    if ev.mods != ui.android.CUSTOM || ui.engine.a11y_event_id(ev) != id { return false }
-    let next: [u8] = NEXT_PHOTO
-    let previous: [u8] = PREVIOUS_PHOTO
-    if label != next && label != previous { return false }
-    // The photo may have changed since the screen reader was offered the action.
-    if session.app.photo_beside(if label == next { .Next } else { .Previous }) is .Some(page) {
-        session.app.show_photo(page)
-        session.surface.inner.window.invalidate()
-    }
-    true
-}
-
-/// Takes a remark that a service such as voice control sends as a whole. Returns whether [ev] was one.
-priv fn replace_remark(mut session: Session, ev: ui.engine.HostEvent, data: [u8]) -> bool {
-    if ev.mods != ui.android.SET_TEXT || session.app.remark_field() != .Some(ui.engine.a11y_event_id(ev)) { return false }
-    session.app.replace_remark(std.text.from_utf8_lossy(data))
-    session.surface.inner.window.invalidate()
-    true
-}
-
-/// Reads the file at [path] and remembers it, so that `KeptFile.keep` can write to it later. None when it
-/// cannot be read; [held] is what an empty one would hold.
-priv fn KeptFile.open(mut k: KeptFile, path: [u8], move held: Vec<u8>) -> Option<Vec<u8>> needs { AndroidLog, std.sys.Fs } {
-    k.held = move held
-    try {
-        let file = std.text.from_utf8_slice(path)?
-        k.path = .Some(file.clone())
-        let bytes = std.sys.Fs.read(file)?
-        k.held = bytes.clone()
-        return .Some(bytes)
-    } catch {
-        // Nothing has been kept yet.
-        std.sys.IoError { kind: .NotFound, .. } => return .None
-        std.sys.IoError { kind, .. } => AndroidLog.warn("the ${k.name} cannot be read: ${kind.message()}")
-        std.Malformed { .. } => AndroidLog.warn("the path of the ${k.name}'s file is not text, so the ${k.name} will not be kept")
-    }
-    .None
-}
-
-/// Leaves a file nobody could use as it is until there is something to keep, which is not what [held] says. So a
-/// mistake of the app costs nobody a cart.
-priv fn KeptFile.refuse(mut k: KeptFile, move held: Vec<u8>) { k.held = move held }
-
-/// Writes [bytes] whenever they have changed. A new file takes the place of the old one in a single
-/// step, so the app can be stopped at any moment and still find a whole file.
-priv fn KeptFile.keep(mut k: KeptFile, move bytes: Vec<u8>) needs { AndroidLog, std.sys.Fs } {
-    let .Some(file) = k.path else { return }
-    if bytes == k.held { return }
-    try { std.sys.Fs.write_atomic(file, bytes.view_of())? } catch {
-        std.sys.IoError { kind, .. } => AndroidLog.warn("the ${k.name} cannot be saved: ${kind.message()}")
-    }
-    k.held = move bytes
-}
-
-priv fn load_cart(mut session: Session, path: [u8]) needs { AndroidLog, std.sys.Fs } {
-    let .Some(bytes) = session.cart_file.open(path, session.app.cart.saved()) else { return }
-    match session.app.restore_cart(bytes.view_of()) {
-        .Some(dropped) => { if dropped > 0u64 { AndroidLog.warn("${dropped} lines of the cart are sold out") } }
-        .None => {
-            AndroidLog.warn("the saved cart is not usable, so the cart starts empty")
-            session.cart_file.refuse(session.app.cart.saved())
-        }
-    }
-    session.surface.inner.window.invalidate()
-}
-
-priv fn load_wallet(mut session: Session, path: [u8]) needs { AndroidLog, std.sys.Fs } {
-    let .Some(bytes) = session.wallet_file.open(path, session.app.wallet.saved()) else { return }
-    if !session.app.restore_wallet(bytes.view_of()) {
-        AndroidLog.warn("the saved coupons are not usable, so there are none")
-        session.wallet_file.refuse(session.app.wallet.saved())
-    }
-    session.surface.inner.window.invalidate()
-}
-
 priv fn take_connection(mut session: Session, number: [u8]) needs { AndroidLog } {
     try { session.connection = .Some(std.num.parse_i32(std.text.from_utf8_slice(number)?)?) } catch {
         std.Malformed { .. } => AndroidLog.warn("the number of the connection is not a number")
@@ -266,7 +166,7 @@ priv fn fit_feed(mut session: Session, now_ns: u64) {
     if shown.redraw { session.surface.inner.window.invalidate() }
 }
 
-priv fn Session.scroll_to(mut session: Session, scroll: ui.Id, offset: f32, now_ns: u64) {
+priv fn scroll_to(mut session: Session, scroll: ui.Id, offset: f32, now_ns: u64) {
     // The next layout moves it back if the content ends earlier.
     let _ = session.surface.inner.window.eph.scroll_by(scroll, offset - session.surface.inner.window.scroll_of(scroll), offset, now_ns)
     session.surface.inner.window.invalidate()
@@ -275,7 +175,7 @@ priv fn Session.scroll_to(mut session: Session, scroll: ui.Id, offset: f32, now_
 /// Scrolls a page that comes up to where it starts, and tells the shop what part of it is on the screen.
 priv fn fit_page(mut session: Session, now_ns: u64) {
     let .Some(scroll) = session.app.page_scroll() else { return }
-    if session.app.take_page_start() is .Some(start) { session.scroll_to(scroll, start, now_ns) }
+    if session.app.take_page_start() is .Some(start) { scroll_to(mut session, scroll, start, now_ns) }
     if session.app.page_scrolled(session.surface.inner.window.scroll_of(scroll)) { session.surface.inner.window.invalidate() }
 }
 
@@ -285,87 +185,6 @@ priv fn look_for_list_end(mut session: Session) {
     let .Some(end) = session.app.list_end() else { return }
     let window = session.surface.inner.window
     if window.rect_of(end) is .Some(rect) && rect.y < 2.0 * window.vp().h { session.app.near_list_end() }
-}
-
-/// Far below the end of any order, for a scroll that the next layout moves back to the end.
-priv const PAST_THE_END: f32 = 1000000.0
-
-/// The field Android's own editor lies over, while the reader writes in it.
-priv fn written_field(session: Session) -> Option<ui.Id> {
-    let .Some(field) = session.app.remark_field() else { return .None }
-    if session.surface.inner.window.focused() == field { .Some(field) } else { .None }
-}
-
-/// What the remark needs above and below its text in the height that Android's editor reports.
-priv const EDITOR_PAD: f32 = 8.0
-
-/// A color as Android writes it.
-priv fn rgb_of(color: ui.Color) -> u32 {
-    (ui.linear_to_srgb_u8(color.r).to_u32() << 16u32) | (ui.linear_to_srgb_u8(color.g).to_u32() << 8u32) | ui.linear_to_srgb_u8(color.b).to_u32()
-}
-
-/// Android's editor with the remark in it, in the look of the field below.
-priv fn remark_editor(app: shop.Shop) -> Option<ui.android.Editor> {
-    let .Some(order) = app.order else { return .None }
-    let remark = order.remark
-    let line = app.text_sizes.heading
-    .Some(ui.android.Editor {
-        value: remark.text.clone(), selection: remark.selection, revision: remark.revision, placeholder: shop.REMARK_HINT
-        keyboard: .Message, action: .Newline, height: remark.text_height + EDITOR_PAD, max_height: PAST_THE_END
-        size: line.size, line_height: line.height, rgb: rgb_of(app.palette.ink), caret_rgb: .Some(rgb_of(shop.accent_color()))
-        hint_rgb: rgb_of(app.palette.secondary)
-    })
-}
-
-priv fn editor_state(session: Session) -> Vec<u8> {
-    let nothing: Vec<u8> = []
-    let .Some(field) = written_field(session) else { return nothing }
-    let .Some(editor) = remark_editor(session.app) else { return nothing }
-    let state: Vec<u8> = [0u8 for _i: u64 in 0..editor.write(session.surface, field, mut nothing)]
-    let _ = editor.write(session.surface, field, mut state)
-    state
-}
-
-/// Takes what Android's editor reports. Returns whether [ev] came from it.
-priv fn take_edit(mut session: Session, ev: ui.engine.HostEvent, data: [u8]) -> bool {
-    if ev.kind != ui.android.EV_EDIT && ev.kind != ui.android.EV_EDITOR_HEIGHT { return false }
-    let .Some(field) = session.app.remark_field() else { return true }
-    let .Some(editor) = remark_editor(session.app) else { return true }
-    if editor.receive(field, ev, data) {
-        session.app.write_remark(editor.value, editor.selection, editor.height - EDITOR_PAD)
-        session.surface.inner.window.invalidate()
-        // A field that grows would do so behind the bar below it.
-        if ev.kind == ui.android.EV_EDITOR_HEIGHT && session.app.page_scroll() is .Some(scroll) { session.scroll_to(scroll, PAST_THE_END, ev.t_ns) }
-    }
-    true
-}
-
-/// Opens the one photo that is wanted most and closes the ones in its way. One at a time, because
-/// opening takes a while and the next frame should not wait for a whole screen of them.
-priv fn open_next_photo(mut session: Session, handle: u64) needs { ui.WindowHost, AndroidLog } {
-    let wanted = session.app.wanted_photos(shop.OPEN_PHOTO_BYTES)
-    let .Some(photo) = session.app.photos.next_to_open(wanted.view_of()) else { return }
-    session.surface.inner.window.invalidate()
-    let .Some(pixels) = session.app.photos.decode(photo) else {
-        AndroidLog.warn("photo ${photo.number} is not an image of the expected size")
-        session.app.photos.broken(photo.number)
-        return
-    }
-    while session.app.photos.next_to_close(photo, wanted.view_of()) is .Some(other) {
-        if ui.WindowHost.release_image(handle, session.app.photos.image_of(other).raw.to_u64()) == 0u64 {
-            AndroidLog.warn("the host did not release photo ${other}")
-        }
-        session.app.photos.closed(other)
-    }
-    let image = ui.ImageId {
-        raw: ui.WindowHost.image(handle, 0u64, pixels.pixels.view_of(), pixels.w.to_u64(), pixels.h.to_u64()).to_u32()
-    }
-    if image.is_none() {
-        AndroidLog.warn("the host refused photo ${photo.number}")
-        session.app.photos.broken(photo.number)
-    } else {
-        session.app.photos.opened(photo, image)
-    }
 }
 
 @export("blood_android_event")
@@ -386,7 +205,7 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
                 let covered = edges.combined()
                 // The field is the last thing on its page, so its end is what the keyboard would cover.
                 if covered.bottom > session.app.safe_area.bottom && written_field(session) is .Some(_) && session.app.page_scroll() is .Some(scroll) {
-                    session.scroll_to(scroll, PAST_THE_END, now_ns)
+                    scroll_to(mut session, scroll, PAST_THE_END, now_ns)
                 }
                 session.app.safe_area = ui.Insets {
                     left: covered.left, top: covered.top, right: covered.right, bottom: covered.bottom
@@ -460,8 +279,8 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
             }
         }
         send_requests(mut session)
-        session.cart_file.keep(session.app.cart.saved())
-        session.wallet_file.keep(session.app.wallet.saved())
+        keep(mut session.cart_file, session.app.cart.saved())
+        keep(mut session.wallet_file, session.app.wallet.saved())
         let state = session.app.saved_state(session.surface.inner.window.scroll_of(shop.feed_scroll()))
         let dirty = state != session.saved_state
         session.saved_state = move state

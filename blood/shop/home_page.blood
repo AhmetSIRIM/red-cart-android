@@ -1,0 +1,50 @@
+/// The feed as the first screen of the shop.
+namespace shop
+
+/// The feed's scroll view, which a host asks for its scroll position.
+pub fn feed_scroll() -> ui.Id { ui.key("window").child("screen").child("feed-slot").child("feed-page").child("feed") }
+
+priv fn take_feed_page(mut s: Shop, page: u64, move outcome: Outcome) -> bool {
+    if move outcome is .Feed { products, is_last } { s.feed.take(page, .Some(products), is_last, s.glyphs) } else { s.feed.take(page, .None, false, s.glyphs) }
+}
+
+/// What a host has to do after `Shop.show`.
+@derive(Copy)
+pub struct Shown {
+    pub redraw: bool
+    /// How far to scroll so that the right product is at the top; not zero only after a refit.
+    pub scroll_by: f32
+}
+
+/// Fits the feed to a screen of [size] scrolled down by [offset]. A host calls this after every
+/// event, since `draw` cannot see the scroll position.
+pub fn Shop.show(mut s: Shop, size: ui.Size, offset: f32) -> Shown {
+    s.height = size.h
+    let width = size.w - s.safe_area.left - s.safe_area.right
+    let height = size.h - s.safe_area.top
+    // Until the window has a size there is nothing to lay out.
+    if width <= 0.0 || height <= 0.0 { return Shown { redraw: false, scroll_by: 0.0 } }
+    let is_fitted = width == s.feed.width && s.text_sizes == s.feed.sizes && !s.glyphs_changed
+    let goes_back = s.restored is .Some(_) && !s.feed.is_waiting()
+    if is_fitted && !goes_back { return Shown { redraw: s.feed.show(offset, height), scroll_by: 0.0 } }
+    let anchor = if goes_back { s.restored } else { s.feed.anchor_at(offset) }
+    if goes_back { s.restored = .None }
+    s.glyphs_changed = false
+    s.feed.fit(width, s.text_sizes, s.glyphs)
+    let kept = s.feed.offset_of(anchor) ?? offset
+    let _ = s.feed.show(kept, height)
+    Shown { redraw: true, scroll_by: kept - offset }
+}
+
+priv fn draw_home_page(s: Shop, width: f32, mut v: ui.View<Msg>) {
+    let page = v.style(ui.Style { pad: ui.Insets { top: s.safe_area.top } })
+    v.col("feed-page", ui.Box { w: .Fixed(width), h: .Fill, style: page }) { mut v =>
+        if s.feed.is_waiting() {
+            draw_waiting(s.feed.pages.state, product_screen(s, width, 1.0), s.glyphs, Msg.RetryFeed, mut v)
+        } else {
+            v.scroll("feed", ui.Box { h: .Fill, pad: ui.Insets { bottom: s.safe_area.bottom } }) { mut v =>
+                draw_feed(s.feed, s.photos, s.palette, s.glyphs, { index => Msg.Open { index } }, Msg.RetryFeed, mut v)
+            }
+        }
+    }
+}
