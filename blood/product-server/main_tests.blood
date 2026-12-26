@@ -25,6 +25,14 @@ test "the feed ends with the last product" {
     assert goods_at(catalog, 2u64).title == "Copper Amber Jug"
 }
 
+test "a product comes with its coupons" {
+    let catalog = dummy_data.catalog()
+    let found = coupons_at(catalog, 2u64)
+    assert found.len() == catalog.products[2].coupons.len() && found.len() > 0
+    assert found[0].condition.fullAmount == catalog.coupons[0].least_total
+    assert coupons_at(catalog, 3u64).is_empty()
+}
+
 test "comments come page by page" {
     let catalog = dummy_data.catalog()
     assert comments_between(catalog, 2u64, 0u64, 10u64).len() == 10

@@ -1,0 +1,109 @@
+/// A sheet that comes up over the lower part of the screen, laid out as CoolMall's `BottomModal`:
+/// see `licenses/CoolMall.txt`.
+namespace shop
+
+pub const SHEET_PAD: f32 = 16.0
+priv const SHEET_RADIUS: f32 = 16.0
+/// The sheet does not get wider than this, so on a wide screen it stands in the middle.
+priv const MAX_SHEET_WIDTH: f32 = 640.0
+priv const HANDLE_HEIGHT: f32 = 36.0
+priv const TITLE_GAP: f32 = 16.0
+/// What stays free above the tallest sheet.
+priv const ABOVE_SHEET: f32 = 24.0
+priv const SCRIM: f32 = 0.32
+/// A finger that pulls the sheet down this far closes it, also without a flick.
+priv const CLOSING_WAY: f32 = 56.0
+
+@derive(Copy, Eq)
+pub enum SheetMsg {
+    Close
+    /// A finger on the top of the sheet.
+    Drag { event: ui.DragEvent }
+}
+
+@derive(Copy, Eq)
+pub struct Sheet {
+    pub shown: bool = false
+    finger: Finger = Finger {}
+}
+
+pub fn Sheet.open(mut h: Sheet) { h = Sheet { shown: true } }
+
+pub fn Sheet.close(mut h: Sheet) { h = Sheet {} }
+
+pub fn Sheet.on(mut h: Sheet, msg: SheetMsg, now_ns: u64) {
+    match msg {
+        .Close => h.close()
+        .Drag { event } => h.drag(event, now_ns)
+    }
+}
+
+priv fn Sheet.drag(mut h: Sheet, event: ui.DragEvent, now_ns: u64) {
+    h.finger.follow(event.kind, event.dy, now_ns)
+    if event.kind == .End {
+        let closes = h.finger.flicked_forward() || (h.finger.way >= CLOSING_WAY && !h.finger.flicked_back())
+        h = Sheet { shown: h.shown && !closes }
+    }
+}
+
+/// Whether the finger is pulling the sheet, so that a host sends every movement here and scrolls nothing.
+pub fn Sheet.is_pulled(h: Sheet) -> bool { h.finger.down }
+
+/// What a sheet says about itself.
+pub struct SheetFrame {
+    pub title: str
+    pub back: ui.Color
+    pub handle: ui.Color
+    /// How high the part below the scrolling content is.
+    pub end_height: f32
+    /// The content scrolls once it is higher than this.
+    pub most_height: f32 = f32.INFINITY
+}
+
+/// The width a sheet has for its content.
+pub fn sheet_inner_width(s: ProductScreen) -> f32 { std.num.max(std.num.min(s.width, MAX_SHEET_WIDTH) - 2.0 * SHEET_PAD, 1.0) }
+
+/// Declares the sheet over everything else, while any of it can be seen. [content] scrolls, and [end] stays below it.
+/// Inlined, because only then may [content] and [end] use what the caller has at hand.
+@inline
+pub fn draw_sheet<Msg: std.Clone>(key: str, sheet: Sheet, frame: SheetFrame, s: ProductScreen, close: Msg, drag: |ui.DragEvent| -> Msg, content: |mut ui.View<Msg>| -> (), end: |mut ui.View<Msg>| -> (), mut v: ui.View<Msg>) {
+    let open = v.spring("$key-open", if sheet.shown { 1.0 } else { 0.0 }, ui.motion.SETTLE)
+    let pulled = v.spring("$key-pulled", std.num.max(sheet.finger.way, 0.0), if sheet.finger.down { ui.motion.INSTANT } else { ui.motion.SETTLE })
+    if open <= 0.0 && !sheet.shown { return }
+    let sizes = s.sizes
+    let shade = v.style(ui.Style { overlay: true, blocks_input: true, bg: .Some(ui.Color.from_rgb(0u32, SCRIM * std.num.clamp(open, 0.0, 1.0))) })
+    let face = v.style(ui.Style {
+        overlay: true, blocks_input: true, bg: .Some(frame.back), clip_children: true
+        radii: .Some(ui.CornerRadii.new(SHEET_RADIUS, SHEET_RADIUS, 0.0, 0.0))
+    })
+    let handle = v.style(ui.Style { radius: 2.0, bg: .Some(frame.handle) })
+    let title = v.style(ui.Style { color: .Some(s.palette.ink), font: ui.Font.aligned(sizes.title.size, ui.FACE_BOLD, .Center) })
+    let top = HANDLE_HEIGHT + sizes.title.height + TITLE_GAP
+    let bottom = frame.end_height + s.safe_area.bottom
+    let room = std.num.clamp(s.height - s.safe_area.top - ABOVE_SHEET - top - bottom, 1.0, frame.most_height)
+    v.stack(key, ui.Box { h: .Fill, style: shade }) { mut v =>
+        v.rect("outside", ui.Box { h: .Fill })
+        v.on_click(close.clone())
+        v.decorative()
+        v.col("place", ui.Box { h: .Fill, align: .Center }) { mut v =>
+            v.rect("above", ui.Box { h: .Fixed((1.0 - open) * s.height + pulled) })
+            // As high as the screen, so whatever is above pushes it out at the bottom, however high the sheet is.
+            v.col("slot", ui.Box { h: .Fixed(s.height), align: .Center, justify: .End }) { mut v =>
+                v.col("sheet", ui.Box { w: .Fixed(std.num.min(s.width, MAX_SHEET_WIDTH)), style: face }) { mut v =>
+                    v.describe_dialog()
+                    // The shade keeps the page's own keys from working, so Back needs one here.
+                    if sheet.shown { v.key(.Escape, ui.Mods {}, close.clone()) }
+                    v.col("top", ui.Box { h: .Fixed(top), align: .Center }) { mut v =>
+                        v.row("handle-row", ui.Box { h: .Fixed(HANDLE_HEIGHT), align: .Center, justify: .Center }) { mut v =>
+                            v.rect("handle", ui.Box { w: .Fixed(40.0), h: .Fixed(4.0), style: handle })
+                        }
+                        v.text_box("title", frame.title, .Fill, .Fixed(sizes.title.height), title)
+                    }
+                    v.on_drag({ event => .Some(drag(event)) })
+                    v.scroll("options", ui.Box { h: .Hug, max_h: room, pad: ui.Insets.xy(SHEET_PAD, 0.0) }) { mut v => content(mut v) }
+                    v.col("end", ui.Box { h: .Fixed(bottom), pad: ui.Insets.xy(SHEET_PAD, 0.0) }) { mut v => end(mut v) }
+                }
+            }
+        }
+    }
+}

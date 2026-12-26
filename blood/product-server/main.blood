@@ -56,13 +56,19 @@ struct GoodsComment { id: u64, goodsId: u64, content: str, starCount: u64, pics:
 struct CommentPage { list: Vec<GoodsComment>, pagination: Pagination }
 
 @derive(std.Json)
-struct Detail { goodsInfo: Goods, coupon: Vec<Banner> = [], comment: Vec<GoodsComment> }
+struct Detail { goodsInfo: Goods, coupon: Vec<GoodsCoupon>, comment: Vec<GoodsComment> }
 
 @derive(std.Json, Copy)
 struct PageRequest { page: u64 = 1u64, size: u64 = PAGE_SIZE }
 
 @derive(std.Json, Copy)
 struct SpecRequest { goodsId: u64 }
+
+@derive(std.Json, Copy)
+struct CouponCondition { fullAmount: u64 }
+
+@derive(std.Json)
+struct GoodsCoupon { id: u64, title: str, description: str, amount: u64, endTime: str, condition: CouponCondition }
 
 /// Here CoolMall sends the product as text.
 @derive(std.Json)
@@ -119,6 +125,19 @@ priv fn comments_between(catalog: shop.Catalog, index: u64, start: u64, end: u64
     found
 }
 
+/// The coupons that count for the product at [index].
+priv fn coupons_at(catalog: shop.Catalog, index: u64) -> Vec<GoodsCoupon> {
+    let found: Vec<GoodsCoupon> = []
+    for place in catalog.products[index].coupons {
+        let coupon = catalog.coupons[place]
+        found.push(GoodsCoupon {
+            id: place + 1u64, title: coupon.title.clone(), description: coupon.instructions.clone(), amount: coupon.amount
+            endTime: coupon.valid_until.clone(), condition: CouponCondition { fullAmount: coupon.least_total }
+        })
+    }
+    found
+}
+
 /// The place of the product that the query names with [key].
 priv fn asked_product(req: http.Request, key: str, catalog: shop.Catalog) -> Option<u64> {
     let query = try { std.text.from_utf8(req.query().to_vec())? } catch { std.Malformed { .. } => return .None }
@@ -166,7 +185,7 @@ layer ProductServer: http.App needs { std.sys.Fs } {
                 answer(GoodsPage { list: goods_between(catalog, start, start + asked.size), pagination })
             }
             2 => if asked_product(req, "goodsId", catalog) is .Some(index) {
-                answer(Detail { goodsInfo: goods_at(catalog, index), comment: comments_between(catalog, index, 0u64, shop.FIRST_COMMENTS) })
+                answer(Detail { goodsInfo: goods_at(catalog, index), coupon: coupons_at(catalog, index), comment: comments_between(catalog, index, 0u64, shop.FIRST_COMMENTS) })
             } else { http.Response.status(404u16) }
             3 => if asked_product(req, "id", catalog) is .Some(index) {
                 answer(goods_at(catalog, index))

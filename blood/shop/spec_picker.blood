@@ -2,16 +2,8 @@
 /// `SpecSelectModal`: see `licenses/CoolMall.txt`.
 namespace shop
 
-priv const SHEET_PAD: f32 = 16.0
-priv const SHEET_RADIUS: f32 = 16.0
-/// The sheet does not get wider than this, so on a wide screen it stands in the middle.
-priv const MAX_SHEET_WIDTH: f32 = 640.0
-priv const HANDLE_HEIGHT: f32 = 36.0
-/// What stays free above the tallest sheet.
-priv const ABOVE_SHEET: f32 = 24.0
 priv const GAP: f32 = 12.0
 priv const SMALL_GAP: f32 = 8.0
-priv const LARGE_GAP: f32 = 16.0
 priv const COVER_SIZE: f32 = 100.0
 priv const TILES_IN_ROW: u64 = 3u64
 priv const TILE_PHOTO_HEIGHT: f32 = 100.0
@@ -21,14 +13,10 @@ priv const BUTTON_HEIGHT: f32 = 40.0
 /// The face of a round button, which takes taps in a larger square around it.
 priv const STEP_SIZE: f32 = 24.0
 priv const MIN_QUANTITY_WIDTH: f32 = 24.0
-priv const SCRIM: f32 = 0.32
-/// A finger that pulls the sheet down this far closes it, also without a flick.
-priv const CLOSING_WAY: f32 = 56.0
 
 @derive(Copy, Eq)
 pub enum PickerMsg {
     Open
-    Close
     /// A tap on the version at this place; a second tap takes the choice back.
     Choose { index: u64 }
     More
@@ -37,24 +25,22 @@ pub enum PickerMsg {
     /// Closes the sheet. Whoever shows it takes the choice to the cart.
     AddToCart
     BuyNow
-    /// A finger on the top of the sheet.
-    Drag { event: ui.DragEvent }
+    Sheet { msg: SheetMsg }
 }
 
 /// What the reader has chosen. It stays when the sheet closes.
 @derive(Copy, Eq)
 pub struct SpecPicker {
-    pub shown: bool = false
+    pub sheet: Sheet = Sheet {}
     pub chosen: Option<u64> = Option.None
     pub quantity: u64 = 1u64
     as_list: bool = false
-    finger: Finger = Finger {}
 }
 
 pub fn SpecPicker.on(mut p: SpecPicker, msg: PickerMsg, specs: [Spec], now_ns: u64) {
     match msg {
-        .Open => { p.shown = true; p.finger = Finger {} }
-        .Close | .AddToCart | .BuyNow => { p.shown = false; p.finger = Finger {} }
+        .Open => p.sheet.open()
+        .AddToCart | .BuyNow => p.sheet.close()
         .Choose { index } => {
             p.chosen = if p.chosen == .Some(index) { .None } else { .Some(index) }
             p.quantity = std.num.min(p.quantity, p.most(specs))
@@ -62,13 +48,7 @@ pub fn SpecPicker.on(mut p: SpecPicker, msg: PickerMsg, specs: [Spec], now_ns: u
         .More => p.quantity = std.num.min(p.quantity + 1u64, p.most(specs))
         .Fewer => p.quantity = std.num.max(p.quantity, 2u64) - 1u64
         .SwitchView => p.as_list = !p.as_list
-        .Drag { event } => {
-            p.finger.follow(event.kind, event.dy, now_ns)
-            if event.kind == .End {
-                if p.finger.flicked_forward() || (p.finger.way >= CLOSING_WAY && !p.finger.flicked_back()) { p.shown = false }
-                p.finger = Finger {}
-            }
-        }
+        .Sheet { msg } => p.sheet.on(msg, now_ns)
     }
 }
 
@@ -76,9 +56,6 @@ pub fn SpecPicker.on(mut p: SpecPicker, msg: PickerMsg, specs: [Spec], now_ns: u
 priv fn SpecPicker.most(p: SpecPicker, specs: [Spec]) -> u64 {
     match p.chosen { .Some(index) => std.num.max(specs[index].stock, 1u64), .None => p.quantity }
 }
-
-/// Whether the finger is pulling the sheet, so that a host sends every movement here and scrolls nothing.
-pub fn SpecPicker.is_pulled(p: SpecPicker) -> bool { p.finger.down }
 
 priv const QUANTITY_BITS: u32 = 0xFFFFu32
 priv const CHOSEN_SHIFT: u32 = 16u32
@@ -89,7 +66,7 @@ priv const LIST_BIT: u32 = 0x2000000u32
 /// All of it in one number, for `SpecPicker.unpacked`.
 pub fn SpecPicker.packed(p: SpecPicker) -> u32 {
     let chosen = match p.chosen { .Some(index) => index.to_u32() + 1u32, .None => 0u32 }
-    let flags = (if p.shown { SHOWN_BIT } else { 0u32 }) | (if p.as_list { LIST_BIT } else { 0u32 })
+    let flags = (if p.sheet.shown { SHOWN_BIT } else { 0u32 }) | (if p.as_list { LIST_BIT } else { 0u32 })
     p.quantity.to_u32() | (chosen << CHOSEN_SHIFT) | flags
 }
 
@@ -99,7 +76,7 @@ pub fn SpecPicker.unpacked(word: u32, specs: [Spec]) -> Option<SpecPicker> {
     let quantity = (word & QUANTITY_BITS).to_u64()
     if chosen > specs.len() || quantity == 0u64 { return .None }
     let picker = SpecPicker {
-        shown: (word & SHOWN_BIT) != 0u32, as_list: (word & LIST_BIT) != 0u32, quantity
+        sheet: Sheet { shown: (word & SHOWN_BIT) != 0u32 }, as_list: (word & LIST_BIT) != 0u32, quantity
         chosen: if chosen == 0u64 { .None } else { .Some(chosen - 1u64) }
     }
     if quantity > picker.most(specs) { return .None }
@@ -269,7 +246,7 @@ priv fn draw_buy_row<Msg>(enabled: bool, s: ProductScreen, send: |PickerMsg| -> 
     let touch_height = std.num.max(height, TOUCH_SIZE)
     let radius = height / 2.0
     let bordered = v.style(ui.Style { radius, border_w: 1.0, border: .Some(accent) })
-    let filled = v.style(ui.Style { radius, gradient: .Some(ui.Gradient { from: accent, to: accent_end_color().with_alpha(strength) }) })
+    let filled = v.style(ui.Style { radius, gradient: .Some(ui.Gradient { from: accent_start_color().with_alpha(strength), to: accent_end_color().with_alpha(strength) }) })
     let bordered_text = text_style(accent, size.size, ui.FACE_REGULAR, mut v)
     let filled_text = text_style(ui.Color.from_rgb(0xFFFFFFu32, 1.0), size.size, ui.FACE_REGULAR, mut v)
     let flags = if enabled { 0u8 } else { ui.DISABLED }
@@ -294,80 +271,43 @@ priv fn draw_buy_row<Msg>(enabled: bool, s: ProductScreen, send: |PickerMsg| -> 
     }
 }
 
-priv fn draw_sheet<Msg>(product: Product, picker: SpecPicker, photos: PhotoStore, wide: f32, s: ProductScreen, glyphs: GlyphWidths, send: |PickerMsg| -> Msg, mut v: ui.View<Msg>) {
+/// Declares the sheet over everything else, while any of it can be seen.
+pub fn draw_spec_picker<Msg: std.Clone>(product: Product, picker: SpecPicker, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, send: |PickerMsg| -> Msg, mut v: ui.View<Msg>) {
     let sizes = s.sizes
     let palette = s.palette
-    let inner = std.num.max(wide - 2.0 * SHEET_PAD, 1.0)
-    let sheet = v.style(ui.Style {
-        overlay: true, blocks_input: true, bg: .Some(palette.card), clip_children: true
-        radii: .Some(ui.CornerRadii.new(SHEET_RADIUS, SHEET_RADIUS, 0.0, 0.0))
-    })
-    let handle = v.style(ui.Style { radius: 2.0, bg: .Some(palette.outline) })
-    let title = v.style(ui.Style { color: .Some(palette.ink), font: ui.Font.aligned(sizes.title.size, ui.FACE_BOLD, .Center) })
+    let inner = sheet_inner_width(s)
     let line = v.style(ui.Style { bg: .Some(palette.outline) })
     let touch = touch_style(8.0, palette.ink.with_alpha(0.08), mut v)
-    let top = HANDLE_HEIGHT + sizes.title.height + LARGE_GAP
-    let end = GAP + std.num.max(TOUCH_SIZE, sizes.heading.height + 8.0) + SMALL_GAP + s.safe_area.bottom
     let heading = std.num.max(sizes.heading.height, TOUCH_SIZE)
-    let room = std.num.max(s.height - s.safe_area.top - ABOVE_SHEET - top - end, 1.0)
-    let sides = ui.Insets.xy(SHEET_PAD, 0.0)
-    v.col("sheet", ui.Box { w: .Fixed(wide), style: sheet }) { mut v =>
-        v.describe_dialog()
-        // The shade keeps the page's own keys from working, so Back needs one here.
-        if picker.shown { v.key(.Escape, ui.Mods {}, send(.Close)) }
-        v.col("top", ui.Box { h: .Fixed(top), align: .Center }) { mut v =>
-            v.row("handle-row", ui.Box { h: .Fixed(HANDLE_HEIGHT), align: .Center, justify: .Center }) { mut v =>
-                v.rect("handle", ui.Box { w: .Fixed(40.0), h: .Fixed(4.0), style: handle })
-            }
-            v.text_box("title", "Select Specification", .Fill, .Fixed(sizes.title.height), title)
-        }
-        v.on_drag({ event => .Some(send(.Drag { event })) })
-        v.scroll("options", ui.Box { h: .Hug, max_h: room, pad: sides }) { mut v =>
-            draw_cover(product, picker, photos, inner, s, glyphs, mut v)
-            v.rect("space-1", ui.Box { h: .Fixed(GAP) })
-            v.rect("line", ui.Box { h: .Fixed(0.5), style: line })
-            v.row("heading", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
-                v.col("title", ui.Box { w: .Hug }) { mut v => draw_title("Specification Category", sizes.heading.height, sizes, palette, mut v) }
-                v.stack("view", ui.Box { w: .Fixed(TOUCH_SIZE), h: .Fixed(heading) }) { mut v =>
-                    v.row("picture", ui.Box { h: .Fixed(heading), align: .Center, justify: .End }) { mut v =>
-                        draw_icon(if picker.as_list { .Tiles } else { .List }, "icon", 20.0, palette.ink.with_alpha(0.6), mut v)
-                    }
-                    v.decorative()
-                    v.button_box("button", if picker.as_list { "Show as tiles" } else { "Show as list" }, .Fill, .Fill, touch, send(.SwitchView))
+    let frame = SheetFrame {
+        title: "Select Specification", back: palette.card, handle: palette.outline
+        end_height: GAP + std.num.max(TOUCH_SIZE, sizes.heading.height + 8.0) + SMALL_GAP
+    }
+    draw_sheet("picker", picker.sheet, frame, s, send(.Sheet { msg: .Close }), { event => send(.Sheet { msg: .Drag { event } }) }, { mut v =>
+        draw_cover(product, picker, photos, inner, s, glyphs, mut v)
+        v.rect("space-1", ui.Box { h: .Fixed(GAP) })
+        v.rect("line", ui.Box { h: .Fixed(0.5), style: line })
+        v.row("heading", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
+            v.col("title", ui.Box { w: .Hug }) { mut v => draw_title("Specification Category", sizes.heading.height, sizes, palette, mut v) }
+            v.stack("view", ui.Box { w: .Fixed(TOUCH_SIZE), h: .Fixed(heading) }) { mut v =>
+                v.row("picture", ui.Box { h: .Fixed(heading), align: .Center, justify: .End }) { mut v =>
+                    draw_icon(if picker.as_list { .Tiles } else { .List }, "icon", 20.0, palette.ink.with_alpha(0.6), mut v)
                 }
-            }
-            if picker.as_list {
-                draw_list(product.specs, picker.chosen, photos, inner, s, glyphs, send, mut v)
-            } else {
-                draw_tiles(product.specs, picker.chosen, photos, inner, s, glyphs, send, mut v)
-            }
-            if picker.chosen is .Some(_) {
-                v.rect("space-2", ui.Box { h: .Fixed(SMALL_GAP / 2.0) })
-                draw_quantity(picker.quantity, picker.most(product.specs.view_of()), s, glyphs, send, mut v)
+                v.decorative()
+                v.button_box("button", if picker.as_list { "Show as tiles" } else { "Show as list" }, .Fill, .Fill, touch, send(.SwitchView))
             }
         }
-        v.col("end", ui.Box { h: .Fixed(end), pad: ui.Insets { left: SHEET_PAD, top: GAP, right: SHEET_PAD } }) { mut v =>
-            draw_buy_row(picker.chosen is .Some(index) && product.specs[index].stock > 0u64, s, send, mut v)
+        if picker.as_list {
+            draw_list(product.specs, picker.chosen, photos, inner, s, glyphs, send, mut v)
+        } else {
+            draw_tiles(product.specs, picker.chosen, photos, inner, s, glyphs, send, mut v)
         }
-    }
-}
-
-/// Declares the sheet over everything else, while any of it can be seen.
-pub fn draw_spec_picker<Msg>(product: Product, picker: SpecPicker, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, send: |PickerMsg| -> Msg, mut v: ui.View<Msg>) {
-    let open = v.spring("picker-open", if picker.shown { 1.0 } else { 0.0 }, ui.motion.SETTLE)
-    let pulled = v.spring("picker-pulled", std.num.max(picker.finger.way, 0.0), if picker.finger.down { ui.motion.INSTANT } else { ui.motion.SETTLE })
-    if open <= 0.0 && !picker.shown { return }
-    let shade = v.style(ui.Style { overlay: true, blocks_input: true, bg: .Some(ui.Color.from_rgb(0u32, SCRIM * std.num.clamp(open, 0.0, 1.0))) })
-    v.stack("picker", ui.Box { h: .Fill, style: shade }) { mut v =>
-        v.rect("outside", ui.Box { h: .Fill })
-        v.on_click(send(.Close))
-        v.decorative()
-        v.col("place", ui.Box { h: .Fill, align: .Center }) { mut v =>
-            v.rect("above", ui.Box { h: .Fixed((1.0 - open) * s.height + pulled) })
-            // As high as the screen, so whatever is above pushes it out at the bottom, however high the sheet is.
-            v.col("slot", ui.Box { h: .Fixed(s.height), align: .Center, justify: .End }) { mut v =>
-                draw_sheet(product, picker, photos, std.num.min(s.width, MAX_SHEET_WIDTH), s, glyphs, send, mut v)
-            }
+        if picker.chosen is .Some(_) {
+            v.rect("space-2", ui.Box { h: .Fixed(SMALL_GAP / 2.0) })
+            draw_quantity(picker.quantity, picker.most(product.specs.view_of()), s, glyphs, send, mut v)
         }
-    }
+    }, { mut v =>
+        v.rect("space", ui.Box { h: .Fixed(GAP) })
+        draw_buy_row(picker.chosen is .Some(index) && product.specs[index].stock > 0u64, s, send, mut v)
+    }, mut v)
 }

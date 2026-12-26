@@ -1,0 +1,198 @@
+/// The coupons of a product: as tags on its screen, and as cards in a sheet to receive them.
+/// Laid out as CoolMall's `CouponTag` and `CouponCard`: see `licenses/CoolMall.txt`.
+namespace shop
+
+priv const TAG_ICON: f32 = 12.0
+priv const COUPON_ICON: f32 = 46.0
+priv const RECEIVE_HEIGHT: f32 = 34.0
+/// The cards scroll once they are higher than this.
+priv const COUPONS_HEIGHT: f32 = 500.0
+/// A bit of `CouponSheet.expanded` for each coupon of the product.
+pub const MOST_COUPONS: u64 = 32u64
+
+@derive(Copy, Eq)
+pub enum CouponMsg {
+    Open
+    Sheet { msg: SheetMsg }
+    /// Shows or hides the instructions of the coupon at this place among those of the product.
+    Expand { index: u64 }
+    Receive { index: u64 }
+}
+
+@derive(Copy, Eq)
+pub struct CouponSheet {
+    pub sheet: Sheet = Sheet {}
+    /// Which coupons show their instructions.
+    expanded: u32 = 0u32
+}
+
+priv fn CouponSheet.is_expanded(c: CouponSheet, index: u64) -> bool { (c.expanded >> index.to_u32()) & 1u32 == 1u32 }
+
+pub fn CouponSheet.on(mut c: CouponSheet, msg: CouponMsg, now_ns: u64) {
+    match msg {
+        .Open => c = CouponSheet { sheet: Sheet { shown: true } }
+        .Sheet { msg } => c.sheet.on(msg, now_ns)
+        .Expand { index } => c.expanded = c.expanded ^ (1u32 << index.to_u32())
+        .Receive { .. } => {}
+    }
+}
+
+priv fn tag_width(coupon: Coupon, sizes: TextSizes, glyphs: GlyphWidths) -> f32 {
+    // A little more than the text, because the widths of its letters are rounded.
+    2.0 * SMALL_GAP + TAG_ICON + 4.0 + line_width(coupon.offer(), sizes.small.size, 500u16, glyphs) + 1.0
+}
+
+/// Which coupons stand side by side, row by row.
+priv fn tag_rows(coupons: Vec<Coupon>, width: f32, sizes: TextSizes, glyphs: GlyphWidths) -> Vec<Vec<u64>> {
+    let rows: Vec<Vec<u64>> = []
+    let row: Vec<u64> = []
+    let used: f32 = 0.0
+    for i: u64 in 0..coupons.len() {
+        let wide = tag_width(coupons[i], sizes, glyphs)
+        if !row.is_empty() && used + SMALL_GAP + wide > width {
+            rows.push(std.mem.replace(mut row, []))
+            used = 0.0
+        }
+        used += (if row.is_empty() { 0.0 } else { SMALL_GAP }) + wide
+        row.push(i)
+    }
+    if !row.is_empty() { rows.push(row) }
+    rows
+}
+
+/// The tags, which are all one button, because each of them opens the same sheet.
+pub fn draw_coupon_tags<Msg>(coupons: Vec<Coupon>, width: f32, s: ProductScreen, glyphs: GlyphWidths, move open: Msg, mut v: ui.View<Msg>) {
+    let red = price_color()
+    let small = s.sizes.small
+    let tag = v.style(ui.Style { radius: 4.0, border_w: 0.5, border: .Some(red) })
+    let text = text_style(red, small.size, ui.FACE_MEDIUM, mut v)
+    let touch = touch_style(8.0, s.palette.ink.with_alpha(0.08), mut v)
+    let offers = std.text.join([coupon.offer() for coupon in coupons], ", ")
+    v.stack("coupons", ui.Box {}) { mut v =>
+        v.col("tags", ui.Box { min_h: TOUCH_SIZE, gap: SMALL_GAP, pad: ui.Insets { top: SMALL_GAP, bottom: GAP } }) { mut v =>
+            let rows = tag_rows(coupons, width, s.sizes, glyphs)
+            for r: u64 in 0..rows.len() {
+                v.row("$r", ui.Box { gap: SMALL_GAP }) { mut v =>
+                    for i in rows[r] {
+                        v.row("$i", ui.Box { w: .Fixed(tag_width(coupons[i], s.sizes, glyphs)), h: .Fixed(small.height + 8.0), gap: 4.0, align: .Center, style: tag, pad: ui.Insets.xy(SMALL_GAP, 0.0) }) { mut v =>
+                            draw_icon(.Coupon, "icon", TAG_ICON, red, mut v)
+                            v.text("offer", coupons[i].offer(), text)
+                        }
+                    }
+                }
+            }
+        }
+        v.decorative()
+        v.button_box("open", "Receive Coupons: $offers", .Fill, .Fill, touch, move open)
+    }
+}
+
+/// What the coupon gives, and until when.
+priv fn draw_offer<Msg>(coupon: Coupon, width: f32, s: ProductScreen, glyphs: GlyphWidths, mut v: ui.View<Msg>) {
+    let sizes = s.sizes
+    let palette = s.palette
+    let accent = accent_color()
+    let least = "Min ¥${coupon.least_total}"
+    let until = "Valid until ${coupon.valid_until}"
+    let price_width = line_width("¥", sizes.body.size, 400u16, glyphs) + 1.0 + line_width("${coupon.amount}", sizes.price.size, 700u16, glyphs) + line_width(".00", sizes.body.size, 400u16, glyphs)
+    let beside = std.num.max(price_width, line_width(least, sizes.body.size, 400u16, glyphs)) + 2.0
+    let texts = std.num.max(width - 4.0 * GAP - COUPON_ICON - beside, 1.0)
+    let title = break_lines(coupon.title, sizes.heading.size, 700u16, texts, 2u16, glyphs)
+    let until_lines = break_lines(until, sizes.body.size, 400u16, texts, 0u16, glyphs)
+    let tile = v.style(ui.Style { radius: 8.0, gradient: .Some(ui.Gradient { from: accent.with_alpha(0.9), to: accent.with_alpha(0.7), vertical: true }) })
+    let bold = text_style(palette.ink, sizes.heading.size, ui.FACE_BOLD, mut v)
+    let faint = text_style(summary_color(), sizes.body.size, ui.FACE_REGULAR, mut v)
+    let condition = text_style(palette.secondary, sizes.body.size, ui.FACE_REGULAR, mut v)
+    let spoken = spoken_style(mut v)
+    v.stack("offer", ui.Box {}) { mut v =>
+        v.row("face", ui.Box { gap: GAP, align: .Center, pad: ui.Insets.all(GAP) }) { mut v =>
+            v.row("tile", ui.Box { w: .Fixed(COUPON_ICON), h: .Fixed(COUPON_ICON), align: .Center, justify: .Center, style: tile }) { mut v =>
+                draw_icon(.Coupon, "icon", 24.0, ui.Color.from_rgb(0xFFFFFFu32, 1.0), mut v)
+            }
+            v.col("texts", ui.Box { w: .Fixed(texts), gap: 4.0 }) { mut v =>
+                draw_lines(title, "title", sizes.heading.height, .Fill, bold, mut v)
+                draw_lines(until_lines, "until", sizes.body.height, .Fill, faint, mut v)
+            }
+            v.col("amount", ui.Box { w: .Fixed(beside), gap: 4.0, align: .End }) { mut v =>
+                draw_price("${coupon.amount}", sizes.price.size, sizes.body.size, mut v)
+                v.text("least", least, condition)
+            }
+        }
+        v.decorative()
+        v.text_box("spoken", "${coupon.title}, ${coupon.offer()}, $until", .Fill, .Fill, spoken)
+    }
+}
+
+/// Receives the coupon, or says that the reader has it.
+priv fn draw_receive<Msg>(coupon: Coupon, received: bool, s: ProductScreen, move receive: Msg, mut v: ui.View<Msg>) {
+    let body = s.sizes.body
+    let heading = s.sizes.heading
+    if received {
+        let faint = text_style(s.palette.ink.with_alpha(0.6), body.size, ui.FACE_REGULAR, mut v)
+        v.stack("received", ui.Box { w: .Hug }) { mut v =>
+            v.text("text", "Received", faint)
+            v.decorative()
+            v.text_box("spoken", "Received: ${coupon.title}", .Fill, .Fill, spoken_style(mut v))
+        }
+        return
+    }
+    let height = std.num.max(RECEIVE_HEIGHT, heading.height + 8.0)
+    let touch_height = std.num.max(height, TOUCH_SIZE)
+    let face = v.style(ui.Style { radius: height / 2.0, bg: .Some(accent_color()), pad: ui.Insets.xy(2.0 * GAP, 0.0) })
+    let text = text_style(ui.Color.from_rgb(0xFFFFFFu32, 1.0), heading.size, ui.FACE_BOLD, mut v)
+    let touch = touch_style(height / 2.0, ui.Color.from_rgb(0u32, 0.12), mut v)
+    v.stack("receive", ui.Box { w: .Hug, h: .Fixed(touch_height) }) { mut v =>
+        v.row("picture", ui.Box { w: .Hug, h: .Fixed(touch_height), align: .Center }) { mut v =>
+            v.row("face", ui.Box { w: .Hug, h: .Fixed(height), align: .Center, justify: .Center, style: face }) { mut v => v.text("text", "Receive", text) }
+        }
+        v.decorative()
+        v.button_box("button", "Receive: ${coupon.title}", .Fill, .Fill, touch, move receive)
+    }
+}
+
+priv fn draw_coupon_card<Msg>(index: u64, coupon: Coupon, expanded: bool, received: bool, width: f32, s: ProductScreen, glyphs: GlyphWidths, send: |CouponMsg| -> Msg, mut v: ui.View<Msg>) {
+    let sizes = s.sizes
+    let card = v.style(ui.Style { radius: 12.0, clip_children: true, bg: .Some(s.palette.card) })
+    let line = v.style(ui.Style { bg: .Some(s.palette.outline) })
+    let faint = text_style(s.palette.ink.with_alpha(0.6), sizes.body.size, ui.FACE_REGULAR, mut v)
+    let spoken = spoken_style(mut v)
+    let touch = touch_style(8.0, s.palette.ink.with_alpha(0.08), mut v)
+    let height = std.num.max(TOUCH_SIZE, sizes.body.height + 2.0 * GAP)
+    v.col("$index", ui.Box { style: card }) { mut v =>
+        draw_offer(coupon, width, s, glyphs, mut v)
+        v.rect("line", ui.Box { h: .Fixed(0.5), style: line })
+        v.row("bottom", ui.Box { align: .Center, justify: .SpaceBetween, pad: ui.Insets.xy(GAP, 4.0) }) { mut v =>
+            v.stack("instructions", ui.Box { w: .Hug, h: .Fixed(height) }) { mut v =>
+                v.row("face", ui.Box { w: .Hug, h: .Fixed(height), gap: 4.0, align: .Center }) { mut v =>
+                    v.text("text", "Usage Instructions", faint)
+                    draw_icon(if expanded { .Up } else { .Down }, "arrow", 16.0, s.palette.ink.with_alpha(0.6), mut v)
+                }
+                v.decorative()
+                v.button_box("button", "Usage Instructions: ${coupon.title}", .Fill, .Fill, touch, send(.Expand { index }))
+                v.describe(0u8, if expanded { "Expanded" } else { "Collapsed" })
+            }
+            draw_receive(coupon, received, s, send(.Receive { index }), mut v)
+        }
+        if expanded {
+            let lines = break_lines(coupon.instructions, sizes.body.size, 400u16, std.num.max(width - 2.0 * GAP, 1.0), 0u16, glyphs)
+            v.stack("more", ui.Box { pad: ui.Insets { left: GAP, right: GAP, bottom: GAP } }) { mut v =>
+                draw_lines(lines, "lines", sizes.body.height, .Fill, faint, mut v)
+                v.decorative()
+                v.text_box("spoken", coupon.instructions, .Fill, .Fill, spoken)
+            }
+        }
+    }
+}
+
+/// Declares the sheet over everything else, while any of it can be seen.
+pub fn draw_coupon_sheet<Msg: std.Clone>(c: CouponSheet, coupons: Vec<Coupon>, places: Vec<u64>, wallet: CouponWallet, s: ProductScreen, glyphs: GlyphWidths, send: |CouponMsg| -> Msg, mut v: ui.View<Msg>) {
+    let width = sheet_inner_width(s)
+    let frame = SheetFrame { title: "Receive Coupons", back: s.palette.page, handle: s.palette.ink.with_alpha(0.1), end_height: 0.0, most_height: COUPONS_HEIGHT }
+    draw_sheet("coupon-sheet", c.sheet, frame, s, send(.Sheet { msg: .Close }), { event => send(.Sheet { msg: .Drag { event } }) }, { mut v =>
+        v.col("cards", ui.Box { gap: GAP, pad: ui.Insets { bottom: 2.0 * GAP } }) { mut v =>
+            for i: u64 in 0..coupons.len() {
+                draw_coupon_card(i, coupons[i], c.is_expanded(i), wallet.holds(places[i]), width, s, glyphs, send, mut v)
+            }
+        }
+    }, { mut v => }, mut v)
+}

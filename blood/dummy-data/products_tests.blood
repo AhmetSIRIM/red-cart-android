@@ -14,6 +14,8 @@ test "the catalog is the same every time and all its photos exist" {
         for spec in first.products[i].specs { assert spec.price > 0u64 && spec.photo.number < first.photo_count }
         assert first.products[i].comments == again.products[i].comments
         for place in first.products[i].comments { assert place < first.comments.len() }
+        assert first.products[i].coupons == again.products[i].coupons
+        for place in first.products[i].coupons { assert place < first.coupons.len() }
     }
 }
 
@@ -21,6 +23,14 @@ test "some products have no comment, some one, and some every comment there is" 
     let shop = catalog()
     let counts: Vec<u64> = [product.comments.len() for product in shop.products]
     assert counts.contains(0u64) && counts.contains(1u64) && counts.contains(shop.comments.len())
+}
+
+test "some products have no coupon, and some every coupon there is" {
+    let all = catalog()
+    let counts: Vec<u64> = [product.coupons.len() for product in all.products]
+    assert counts.contains(0u64) && counts.contains(all.coupons.len())
+    assert all.coupons.len() <= shop.MOST_COUPONS
+    for coupon in all.coupons { assert coupon.amount < coupon.least_total }
 }
 
 test "comments go from the newest to the oldest" {

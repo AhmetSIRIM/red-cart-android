@@ -22,6 +22,7 @@ priv fn stub_product(index: u64) -> Product {
         specs: [stub_spec("Small", 1190u64, 3u64), stub_spec("Large", 1590u64, 8u64), stub_spec("Gift Box", 1690u64, 0u64)]
         // Every fourth product has no comment.
         comments: if index % 4u64 == 0u64 { [] } else { [0u64, 1u64, 2u64, 3u64] }
+        coupons: if index % 4u64 == 0u64 { [] } else { [0u64, 1u64] }
     }
 }
 
@@ -29,7 +30,12 @@ priv fn stub_comment(index: u64) -> Comment {
     Comment { author: "Buyer ${index}", stars: index + 1u64, text: if index == 1u64 { "" } else { "Fine" }, written: "2026-01-0${index + 1u64} 10:00", photo_count: index }
 }
 
+priv fn stub_coupon(index: u64) -> Coupon {
+    if index == 0u64 { return Coupon { title: "Summer", instructions: "Not for money", amount: 20u64, least_total: 200u64, valid_until: "2030-01-01" } }
+    Coupon { title: "Winter", instructions: "Once per order", amount: 50u64, least_total: 400u64, valid_until: "2030-02-01" }
+}
+
 /// Canned products for the tests of this package.
 priv fn stub_catalog() -> Catalog {
-    Catalog { products: [stub_product(i) for i: u64 in 0..3000], photo_count: STUB_PHOTOS, comments: [stub_comment(i) for i: u64 in 0..4] }
+    Catalog { products: [stub_product(i) for i: u64 in 0..3000], photo_count: STUB_PHOTOS, comments: [stub_comment(i) for i: u64 in 0..4], coupons: [stub_coupon(i) for i: u64 in 0..2] }
 }

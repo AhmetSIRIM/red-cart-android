@@ -1,0 +1,13 @@
+/// Invented coupons.
+namespace dummy_data
+
+priv fn coupons() -> Vec<shop.Coupon> {
+    [
+        shop.Coupon { title: "Welcome to the shop", instructions: "One coupon for each order. It cannot be exchanged for money.", amount: 20u64, least_total: 200u64, valid_until: "2030-01-01" }
+        shop.Coupon { title: "For the whole table", instructions: "One coupon for each order. It counts for everything in the order, whatever the price of a single product.", amount: 60u64, least_total: 500u64, valid_until: "2030-06-30" }
+        shop.Coupon { title: "Big orders, small price, and a gift box if there is one left", instructions: "One coupon for each order. If you send something back, we pay back what you paid.", amount: 300u64, least_total: 2000u64, valid_until: "2030-12-31" }
+    ]
+}
+
+/// The coupons for the product at [index] among [count]: none, or the first few.
+priv fn coupons_of(index: u64, count: u64) -> Vec<u64> { [i for i: u64 in 0..(index + 1u64) % (count + 1u64)] }

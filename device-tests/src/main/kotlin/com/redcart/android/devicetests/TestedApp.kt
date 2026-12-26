@@ -20,6 +20,8 @@ enum class TestedApp(
     val jugSelector: String,
     /** Raises the quantity, where a label says so. */
     val oneMore: String?,
+    /** On a product, leads to its coupons. */
+    val coupons: String,
     /** On a product, leads to all of its reviews. */
     val allReviews: String,
 ) {
@@ -31,6 +33,7 @@ enum class TestedApp(
         jugInCart = "Copper Amber Jug, Small",
         jugSelector = "Copper Amber Jug, Small",
         oneMore = "One more",
+        coupons = "Receive Coupons: 20 off when you spend 200, 60 off when you spend 500, 300 off when you spend 2000",
         allReviews = "Reviews, View All",
     ),
     CoolMall(
@@ -41,6 +44,8 @@ enum class TestedApp(
         jugInCart = "Copper Amber Jug",
         jugSelector = "Unselected",
         oneMore = null,
+        // CoolMall mixes up the two numbers.
+        coupons = "200 off when you spend 20",
         allReviews = "View All",
     );
 
