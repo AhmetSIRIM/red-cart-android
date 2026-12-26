@@ -1,8 +1,9 @@
-/// What the server and the app say to each other. Both use the same types, so they cannot differ.
+/// What the server and the app say to each other, and how the app asks. Both use the same types, so they cannot differ.
 Package {
     name: "shop_api"
-    caps: []
+    caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler]
     deps: [
         Dep { name: "shop", allow_ffi: true }
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
     ]
 }

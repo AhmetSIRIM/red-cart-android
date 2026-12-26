@@ -1,0 +1,47 @@
+/// What the shop asks its server for, and what comes back. A host carries both, away from the thread that draws.
+namespace shop
+
+@derive(Copy, Eq, Show, bind.Pack)
+pub enum Request {
+    /// The first products of the feed.
+    Home
+    /// More of them. The first page is what `Home` brings.
+    FeedPage { page: u64 }
+    /// All about one product, for its own screen.
+    ProductPage { id: u64 }
+    CommentPage { product: u64, page: u64 }
+    /// What a product in the cart costs now, and how many are left.
+    CartProduct { id: u64 }
+}
+
+@derive(Eq, bind.Pack)
+pub enum Outcome {
+    Feed { products: Vec<Product>, is_last: bool }
+    ProductPage { product: Product, coupons: Vec<Coupon>, first_comments: Vec<Comment> }
+    CommentPage { comments: Vec<Comment>, is_last: bool }
+    CartProduct { product: Product }
+    /// The server does not have it any more.
+    Gone
+    /// [reason] is for the log.
+    Failed { reason: str }
+}
+
+/// Carries what was asked, so that nobody has to remember who waits for it.
+@derive(Eq, bind.Pack)
+pub struct Answer {
+    pub request: Request
+    pub outcome: Outcome
+}
+
+priv const SENT_REQUEST: str = "request"
+priv const SENT_ANSWER: str = "answer"
+
+/// The request as bytes, for `Request.unpacked`.
+pub fn Request.packed(r: Request) -> Vec<u8> { pack_saved(SENT_REQUEST, r) }
+
+pub fn Request.unpacked(bytes: [u8]) -> Option<Request> { unpack_saved(SENT_REQUEST, bytes) }
+
+/// The answer as bytes, for `Answer.unpacked`.
+pub fn Answer.packed(a: Answer) -> Vec<u8> { pack_saved(SENT_ANSWER, a) }
+
+pub fn Answer.unpacked(bytes: [u8]) -> Option<Answer> { unpack_saved(SENT_ANSWER, bytes) }

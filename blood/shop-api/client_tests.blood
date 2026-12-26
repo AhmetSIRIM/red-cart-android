@@ -1,0 +1,86 @@
+namespace shop_api
+
+priv const SERVER: str = "http://shop"
+
+priv fn stub_goods(id: u64) -> Goods { Goods.of(shop.Product { id, ..stub_product() }, SERVER) }
+
+/// What the shop gets when the server answers [request] with [body].
+priv fn outcome_of(request: shop.Request, status: u16, body: str) -> shop.Outcome {
+    provide { http.Client.Stub(.empty()) } {
+        http.ClientStubCtrl.on(if question_of(request).body.is_empty() { .Get } else { .Post }, .Target { target: question_of(request).target }, status, body)
+        let answer = fetch(SERVER, request)
+        assert answer.request == request
+        answer.outcome
+    }
+}
+
+priv fn outcome_of_data<T: std.Json>(request: shop.Request, move data: T) -> shop.Outcome { outcome_of(request, 200u16, std.json.encode(Answer<T> { data })) }
+
+/// What the shop gets for a page with [count] of [total] products.
+priv fn outcome_of_page(page: u64, total: u64, count: u64) -> shop.Outcome {
+    let list: Vec<Goods> = [stub_goods(id) for id: u64 in 0..count]
+    outcome_of_data(.FeedPage { page }, GoodsPage { list, pagination: Pagination { total, size: 10u64, page } })
+}
+
+test "a product comes back from the server as it was sent" {
+    assert stub_goods(7u64).product()? == stub_product()
+}
+
+test "the home page brings the start of the feed, and a short one all of it" {
+    let short = Home { banner: [], goods: [stub_goods(1u64), stub_goods(2u64)] }
+    assert outcome_of_data(.Home, short) is .Feed { products, is_last } && [product.id for product in products] == [1u64, 2u64] && is_last
+    let full = Home { banner: [], goods: [stub_goods(id) for id: u64 in 1..=shop.PAGE_SIZE] }
+    assert outcome_of_data(.Home, full) is .Feed { is_last: false, .. }
+}
+
+test "a page of the feed is the last one when it reaches the total, or is empty" {
+    assert outcome_of_page(2u64, 21u64, 10u64) is .Feed { is_last: false, .. }
+    assert outcome_of_page(2u64, 20u64, 10u64) is .Feed { is_last: true, .. }
+    assert outcome_of_page(2u64, 21u64, 0u64) is .Feed { is_last: true, .. }
+}
+
+test "a product's page has its coupons and first comments" {
+    let comment = shop.Comment { id: 4u64, author: "Kim", stars: 5u64, text: "Fine", written: "2026-01-04 10:00", photo_count: 1u64 }
+    let coupon = shop.Coupon { id: 2u64, title: "Summer", instructions: "Not for money", amount: 20u64, least_total: 200u64, valid_until: "2030-01-01" }
+    let detail = Detail { goodsInfo: stub_goods(7u64), coupon: [GoodsCoupon.of(coupon)], comment: [GoodsComment.of(comment, stub_product(), SERVER)] }
+    assert outcome_of_data(.ProductPage { id: 7u64 }, detail) is .ProductPage { product, coupons, first_comments }
+        && product.id == 7u64 && coupons == [coupon] && first_comments == [comment]
+}
+
+test "a page asks for what CoolMall asks for" {
+    provide { http.Client.Stub(.empty()) } {
+        let _ = fetch(SERVER, .FeedPage { page: 3u64 })
+        let _ = fetch(SERVER, .CommentPage { product: 7u64, page: 2u64 })
+        let _ = fetch(SERVER, .ProductPage { id: 7u64 })
+        let asked = http.ClientStubCtrl.requests()
+        assert asked[0].url == "http://shop/app/goods/info/page" && asked[0].body is .Json { data } && data == r#"{"page":3,"size":10}"#
+        assert asked[1].url == "http://shop/app/goods/comment/page" && asked[1].body is .Json { data: more } && more == r#"{"goodsId":"7","page":2,"size":10}"#
+        assert asked[2].url == "http://shop/app/page/goodsDetail?goodsId=7" && asked[2].method == .Get
+    }
+}
+
+test "what the server does not have is gone, and every other failure says why" {
+    assert outcome_of(.CartProduct { id: 1u64 }, 404u16, "") is .Gone
+    assert outcome_of(.Home, 500u16, "") is .Failed { reason } && reason.contains("500")
+    assert outcome_of(.Home, 200u16, "<html>") is .Failed { .. }
+    assert outcome_of(.Home, 200u16, r#"{"code": 1001, "message": "no", "data": {"banner": [], "goods": []}}"#) is .Failed { reason: code } && code.contains("1001")
+    provide { http.Client.Stub(.empty()) } {
+        http.ClientStubCtrl.on_error(.Get, .Any, .Timeout { phase: .Header })
+        assert fetch(SERVER, .Home).outcome is .Failed { reason: late } && late.contains("Timeout")
+    }
+}
+
+test "a product the shop could not draw or count is refused" {
+    let good = stub_goods(7u64)
+    let photo = GoodsPhoto { url: "http://shop/photo/03.jpg", width: 400u64, height: 300u64, color: 0u32 }
+    let wrong: Vec<Goods> = [
+        Goods { photos: [], ..good.clone() }
+        Goods { photos: [GoodsPhoto { width: 0u64, ..photo.clone() }], ..good.clone() }
+        Goods { photos: [GoodsPhoto { url: "http://shop/photo/3.jpg", ..photo.clone() }], ..good.clone() }
+        Goods { photos: [GoodsPhoto { url: "http://shop/photo/1000.jpg", ..photo.clone() }], ..good.clone() }
+        Goods { photos: [GoodsPhoto { url: "jpg", ..photo.clone() }], ..good.clone() }
+        Goods { price: std.u64.MAX, ..good.clone() }
+        Goods { specs: [GoodsSpec { id: 1u64, goodsId: 7u64, name: "Small", price: 1u64, stock: std.u64.MAX, images: [] }], ..good.clone() }
+    ]
+    for each in wrong { assert outcome_of_data(.CartProduct { id: 7u64 }, each.clone()) is .Failed { .. } }
+}

@@ -1,6 +1,7 @@
 namespace shop
 
 /// Money off for whoever spends enough.
+@derive(Eq, bind.Pack)
 pub struct Coupon {
     pub id: u64
     pub title: str

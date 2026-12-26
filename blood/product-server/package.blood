@@ -6,7 +6,7 @@ Package {
     deps: [
         Dep { name: "dummy_data", allow_ffi: true }
         Dep { name: "shop", allow_ffi: true }
-        Dep { name: "shop_api", allow_ffi: true }
+        Dep { name: "shop_api", allow_ffi: true, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
         Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
     ]
 }

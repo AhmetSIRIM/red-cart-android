@@ -1,5 +1,6 @@
 namespace shop
 
+@derive(Eq, bind.Pack)
 pub struct Product {
     /// The shop's own number for it.
     pub id: u64
@@ -19,6 +20,7 @@ pub struct Product {
 }
 
 /// One version of a product, such as a size.
+@derive(Eq, bind.Pack)
 pub struct Spec {
     pub id: u64
     pub name: str
@@ -35,7 +37,7 @@ pub fn Product.photos(p: Product) -> Vec<Photo> {
     photos
 }
 
-@derive(Copy, Eq, Show)
+@derive(Copy, Eq, Show, bind.Pack)
 pub struct Photo {
     /// The number a host delivers the photo's file with.
     pub number: u64

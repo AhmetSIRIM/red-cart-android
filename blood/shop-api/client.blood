@@ -1,0 +1,139 @@
+/// Asks the server for what the shop needs.
+namespace shop_api
+
+/// CoolMall gives up when it cannot connect or when nothing arrives for ten seconds.
+priv const PATIENCE_MS: u64 = 10000u64
+/// Ends an answer that arrives in drops. CoolMall has no such limit.
+priv const MOST_PATIENCE_MS: u64 = 30000u64
+priv const MOST_ANSWER_BYTES: u64 = 4u64 * 1024u64 * 1024u64
+/// Anything larger is not a photo a phone can open.
+priv const LONGEST_SIDE: u64 = 10000u64
+
+/// A request in the words of HTTP. One without a body is a GET.
+pub struct Question {
+    pub target: str
+    pub body: str = ""
+}
+
+pub fn question_of(request: shop.Request) -> Question {
+    match request {
+        .Home => Question { target: HOME_PATH }
+        .FeedPage { page } => Question { target: FEED_PATH, body: std.json.encode(PageRequest { page }) }
+        .ProductPage { id } => Question { target: "$DETAIL_PATH?goodsId=$id" }
+        .CommentPage { product, page } => Question { target: COMMENTS_PATH, body: std.json.encode(CommentRequest { goodsId: "$product", page }) }
+        .CartProduct { id } => Question { target: "$PRODUCT_PATH?id=$id" }
+    }
+}
+
+/// The answer is JSON, and still not what the shop can use.
+priv struct Unusable { what: str }
+
+/// The number of the photo at [url], which the name of its file tells.
+priv fn photo_number(url: str) -> u64 fails { Unusable } {
+    let start: u64 = 0u64
+    for at: u64 in 0..url.len() { if url.byte(at) == '/' { start = at + 1u64 } }
+    let end = std.num.max(url.len(), 4u64) - 4u64
+    if start < end {
+        let number = try { std.num.parse_u64(url[start..end])? } catch {
+            std.Malformed { .. } => fail Unusable { what: "the photo $url" }
+            std.Overflow { .. } => fail Unusable { what: "the photo $url" }
+        }
+        if number < shop.MOST_PHOTOS && photo_file(number) == url[start..url.len()] { return number }
+    }
+    fail Unusable { what: "the photo $url" }
+}
+
+priv fn GoodsPhoto.photo(p: GoodsPhoto) -> shop.Photo fails { Unusable } {
+    if p.width == 0u64 || p.height == 0u64 || p.width > LONGEST_SIDE || p.height > LONGEST_SIDE { fail Unusable { what: "the size of ${p.url}" } }
+    shop.Photo { number: photo_number(p.url)?, width: p.width, height: p.height, color: p.color }
+}
+
+/// The version's own photo, or the product's when it has none.
+priv fn GoodsSpec.spec(s: GoodsSpec, goods: Goods, photos: Vec<shop.Photo>) -> shop.Spec fails { Unusable } {
+    if s.price > shop.HIGHEST_PRICE || s.stock > shop.MOST_QUANTITY { fail Unusable { what: "version ${s.id}" } }
+    let photo = photos[0]
+    for i: u64 in 0..photos.len() { if s.images.contains(goods.photos[i].url) { photo = photos[i]; break } }
+    shop.Spec { id: s.id, name: s.name.clone(), price: s.price, stock: s.stock, photo }
+}
+
+/// The product as the shop knows it.
+pub fn Goods.product(g: Goods) -> shop.Product fails { Unusable } {
+    if g.price > shop.HIGHEST_PRICE || g.photos.is_empty() { fail Unusable { what: "product ${g.id}" } }
+    let photos: Vec<shop.Photo> = []
+    for photo in g.photos { photos.push(photo.photo()?) }
+    let specs: Vec<shop.Spec> = []
+    for spec in g.specs { specs.push(spec.spec(g, photos)?) }
+    shop.Product {
+        id: g.id, name: g.title.clone(), summary: g.subTitle.clone(), price: g.price, sold: g.sold
+        photo: photos[0], other_photos: photos[1..photos.len()].to_vec(), specs
+    }
+}
+
+priv fn GoodsComment.comment(c: GoodsComment) -> shop.Comment {
+    shop.Comment { id: c.id, author: c.nickName.clone(), stars: c.starCount, text: c.content.clone(), written: c.createTime.clone(), photo_count: c.pics.len() }
+}
+
+priv fn GoodsCoupon.coupon(c: GoodsCoupon) -> shop.Coupon {
+    shop.Coupon { id: c.id, title: c.title.clone(), instructions: c.description.clone(), amount: c.amount, least_total: c.condition.fullAmount, valid_until: c.endTime.clone() }
+}
+
+priv fn products_of(goods: Vec<Goods>) -> Vec<shop.Product> fails { Unusable } {
+    let products: Vec<shop.Product> = []
+    for each in goods { products.push(each.product()?) }
+    products
+}
+
+/// Whether nothing comes after this page of [found] things.
+priv fn Pagination.is_last(p: Pagination, found: u64) -> bool { found == 0u64 || p.size == 0u64 || p.total == 0u64 || p.page > (p.total - 1u64) / p.size }
+
+priv fn data_of<T: std.Json>(response: http.ClientResponse) -> T fails { http.ClientError, Unusable } {
+    let answer = response.json<Answer<T>>()?
+    if answer.code != SUCCESS { fail Unusable { what: "code ${answer.code}, ${answer.message}" } }
+    let Answer { data, .. } = move answer
+    data
+}
+
+priv fn read(request: shop.Request, response: http.ClientResponse) -> shop.Outcome fails { http.ClientError, Unusable } {
+    match request {
+        .Home => {
+            let home = data_of<Home>(response)?
+            .Feed { products: products_of(home.goods)?, is_last: home.goods.len() < shop.PAGE_SIZE }
+        }
+        .FeedPage { .. } => {
+            let page = data_of<GoodsPage>(response)?
+            .Feed { products: products_of(page.list)?, is_last: page.pagination.is_last(page.list.len()) }
+        }
+        .ProductPage { .. } => {
+            let detail = data_of<Detail>(response)?
+            let coupons: Vec<shop.Coupon> = [coupon.coupon() for coupon in detail.coupon]
+            coupons.truncate(shop.MOST_COUPONS)
+            .ProductPage {
+                product: detail.goodsInfo.product()?, coupons
+                first_comments: [comment.comment() for comment in detail.comment]
+            }
+        }
+        .CommentPage { .. } => {
+            let page = data_of<CommentPage>(response)?
+            .CommentPage { comments: [comment.comment() for comment in page.list], is_last: page.pagination.is_last(page.list.len()) }
+        }
+        .CartProduct { .. } => .CartProduct { product: data_of<Goods>(response)?.product()? }
+    }
+}
+
+/// Asks the server at [address], and waits for its answer. Every failure is an answer too.
+pub fn fetch(address: str, request: shop.Request) -> shop.Answer needs { http.Client } {
+    let question = question_of(request)
+    let url = "$address${question.target}"
+    let asked = (if question.body.is_empty() { http.ClientRequest.get(url) } else { http.ClientRequest.post(url).with_json_body(question.body) })
+        .with_timeout(http.ClientTimeout { connect_ms: PATIENCE_MS, headers_ms: PATIENCE_MS, idle_ms: PATIENCE_MS, total_ms: MOST_PATIENCE_MS })
+        .with_max_response_bytes(MOST_ANSWER_BYTES)
+    let outcome: shop.Outcome = try {
+        read(request, http.Client.execute(asked)?.filter_status_ok()?)?
+    } catch {
+        http.ClientError.Response { status: 404u16, .. } => .Gone
+        http.ClientError.Response { status, kind, .. } => .Failed { reason: "$status, ${std.text.show(kind)}" }
+        http.ClientError.Request { kind, .. } => .Failed { reason: std.text.show(kind) }
+        Unusable { what } => .Failed { reason: "the answer makes no sense: $what" }
+    }
+    shop.Answer { request, outcome }
+}

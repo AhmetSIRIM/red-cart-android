@@ -92,9 +92,9 @@ pub fn shown_time(seconds: i64, format: str) -> str {
 /// Two orders of one reader are never made in the same second.
 pub fn Order.number(o: Order) -> str { shown_time(o.ordered_at, "%Y%m%d%H%M%S") }
 
-/// No order goes beyond these. Damaged bytes may, and then the sums would overflow.
-priv const MOST_QUANTITY: u64 = 100000u64
-priv const HIGHEST_PRICE: u64 = 1000000000u64
+/// No order goes beyond these. Damaged bytes and answers may, and then the sums would overflow.
+pub const MOST_QUANTITY: u64 = 100000u64
+pub const HIGHEST_PRICE: u64 = 1000000000u64
 priv const MOST_ORDER_LINES: u64 = 10000u64
 /// The end of the year 2099.
 priv const LATEST_TIME: i64 = 4102444799i64

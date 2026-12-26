@@ -1,7 +1,7 @@
 namespace shop
 
 /// What a buyer says about a product.
-@derive(Eq)
+@derive(Eq, bind.Pack)
 pub struct Comment {
     pub id: u64
     pub author: str

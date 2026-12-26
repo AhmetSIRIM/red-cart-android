@@ -1,0 +1,10 @@
+namespace shop
+
+test "a request and an answer survive the way between two threads" {
+    for request in [Request.Home, Request.FeedPage { page: 300u64 }, Request.CommentPage { product: 7u64, page: 2u64 }] {
+        assert Request.unpacked(request.packed().view_of()) == .Some(request)
+    }
+    let answer = Answer { request: .FeedPage { page: 2u64 }, outcome: .Feed { products: [stub_product(1u64), stub_product(2u64)], is_last: true } }
+    assert Answer.unpacked(answer.packed().view_of()) == .Some(answer)
+    assert Answer.unpacked(Request.Home.packed().view_of()) is .None
+}

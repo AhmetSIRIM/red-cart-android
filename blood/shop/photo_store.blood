@@ -1,6 +1,9 @@
 /// Keeps the photos near the screen open and lets go of the others.
 namespace shop
 
+/// A photo with a number from here on is not taken in.
+pub const MOST_PHOTOS: u64 = 1000u64
+
 /// What Blood's Android host allows for all open images together, at four bytes per pixel.
 pub const OPEN_PHOTO_BYTES: u64 = 16u64 * 1024u64 * 1024u64
 
