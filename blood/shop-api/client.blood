@@ -6,8 +6,6 @@ priv const PATIENCE_MS: u64 = 10000u64
 /// Ends an answer that arrives in drops. CoolMall has no such limit.
 priv const MOST_PATIENCE_MS: u64 = 30000u64
 priv const MOST_ANSWER_BYTES: u64 = 4u64 * 1024u64 * 1024u64
-/// Anything larger is not a photo a phone can open.
-priv const LONGEST_SIDE: u64 = 10000u64
 
 /// A request in the words of HTTP. One without a body is a GET.
 pub struct Question {
@@ -38,22 +36,24 @@ priv fn photo_number(url: str) -> u64 fails { Unusable } {
             std.Malformed { .. } => fail Unusable { what: "the photo $url" }
             std.Overflow { .. } => fail Unusable { what: "the photo $url" }
         }
-        if number < shop.MOST_PHOTOS && photo_file(number) == url[start..url.len()] { return number }
+        if photo_file(number) == url[start..url.len()] { return number }
     }
     fail Unusable { what: "the photo $url" }
 }
 
 priv fn GoodsPhoto.photo(p: GoodsPhoto) -> shop.Photo fails { Unusable } {
-    if p.width == 0u64 || p.height == 0u64 || p.width > LONGEST_SIDE || p.height > LONGEST_SIDE { fail Unusable { what: "the size of ${p.url}" } }
-    shop.Photo { number: photo_number(p.url)?, width: p.width, height: p.height, color: p.color }
+    let photo = shop.Photo { number: photo_number(p.url)?, width: p.width, height: p.height, color: p.color }
+    if !photo.is_sound() { fail Unusable { what: "the photo ${p.url}" } }
+    photo
 }
 
 /// The version's own photo, or the product's when it has none.
 priv fn GoodsSpec.spec(s: GoodsSpec, goods: Goods, photos: Vec<shop.Photo>) -> shop.Spec fails { Unusable } {
-    if s.price > shop.HIGHEST_PRICE || s.stock > shop.MOST_QUANTITY { fail Unusable { what: "version ${s.id}" } }
     let photo = photos[0]
     for i: u64 in 0..photos.len() { if s.images.contains(goods.photos[i].url) { photo = photos[i]; break } }
-    shop.Spec { id: s.id, name: s.name.clone(), price: s.price, stock: s.stock, photo }
+    let spec = shop.Spec { id: s.id, name: s.name.clone(), price: s.price, stock: s.stock, photo }
+    if !spec.is_sound() { fail Unusable { what: "version ${s.id}" } }
+    spec
 }
 
 /// The product as the shop knows it.

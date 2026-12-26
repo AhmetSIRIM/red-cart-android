@@ -27,6 +27,24 @@ priv fn stub_product(index: u64) -> Product {
     }
 }
 
+/// So many of the version at [place] of the product at [index].
+priv fn stub_line(index: u64, place: u64, quantity: u64) -> CartLine {
+    let product = stub_product(index)
+    CartLine { product: product.id, name: product.name.clone(), spec: product.specs[place].clone(), quantity }
+}
+
+/// The same as a line of an order, at [price] each.
+priv fn stub_order_line(index: u64, place: u64, quantity: u64, price: u64) -> OrderLine {
+    let CartLine { product, name, spec, .. } = stub_line(index, place, quantity)
+    OrderLine { product, name, spec: Spec { price, ..spec }, quantity }
+}
+
+/// Puts so many of the version at [place] of the product at [index] into the cart.
+priv fn add_stub(mut c: Cart, index: u64, place: u64, quantity: u64) -> u64 {
+    let product = stub_product(index)
+    c.add(product, product.specs[place], quantity)
+}
+
 priv fn stub_comment(index: u64) -> Comment {
     Comment { id: index + 1u64, author: "Buyer ${index}", stars: index + 1u64, text: if index == 1u64 { "" } else { "Fine" }, written: "2026-01-0${index + 1u64} 10:00", photo_count: index }
 }

@@ -3,7 +3,7 @@ namespace shop
 /// A shop whose cart holds one large mug of the first [count] products, with the cart in front.
 priv fn shop_with_cart(count: u64) -> Shop {
     let app = opened_shop(0u64)
-    for product in 0u64..count { let _ = app.cart.add(product, LARGE, 1u64, 8u64) }
+    for product in 0u64..count { let _ = add_stub(mut app.cart, product, LARGE, 1u64) }
     let cmds = ui.Cmds.new<Msg>()
     app.on(Msg.Cart { msg: .Open }, mut cmds)
     app
@@ -16,7 +16,7 @@ test "the sheet adds the chosen version and quantity, and says when the stock is
     app.on(Msg.Picker { msg: .More }, mut cmds)
     app.on(Msg.Picker { msg: .AddToCart }, mut cmds)
     assert app.open_picker() is .None
-    assert app.cart.lines == [CartLine { product: 0u64, spec: SMALL, quantity: 2u64 }]
+    assert app.cart.lines == [stub_line(0u64, SMALL, 2u64)]
     assert app.toast.text == "Added to cart successfully"
     app.on(Msg.Picker { msg: .AddToCart }, mut cmds)
     assert app.toast.text == "Only 1 more in stock, now in your cart"
@@ -53,7 +53,7 @@ test "a long cart draws only what is near the screen, and scrolling brings the r
     let labels = screen_labels(app)
     assert labels.contains("Mug 0, Large") && !labels.contains("Mug 150, Large")
     assert !app.cart_scrolled(1.0)
-    let cards = lay_out_cart(app.cart, app.feed.catalog.products.view_of(), 400.0, app.text_sizes, app.glyphs)
+    let cards = lay_out_cart(app.cart, 400.0, app.text_sizes, app.glyphs)
     assert app.cart_scrolled(cards[150].top)
     let later = screen_labels(app)
     assert later.contains("Mug 150, Large") && !later.contains("Mug 0, Large")
@@ -63,8 +63,8 @@ test "a long cart draws only what is near the screen, and scrolling brings the r
 test "the name of a product leads to its screen, and Back leaves the cart first" {
     let app = shop_with_cart(3u64)
     let cmds = ui.Cmds.new<Msg>()
-    app.on(Msg.Cart { msg: .Visit { product: 2u64 } }, mut cmds)
-    assert !app.cart_shown && app.product is .Some(open) && open.index == 2u64
+    app.on(Msg.Cart { msg: .Visit { product: 3u64 } }, mut cmds)
+    assert !app.cart_shown && app.product is .Some(open) && open.product.id == 3u64
     app.on(Msg.Cart { msg: .Open }, mut cmds)
     app.on(Msg.Cart { msg: .Close }, mut cmds)
     assert !app.cart_shown && app.product_shown
@@ -87,12 +87,11 @@ test "the cart screen comes back with its mode and scroll position, and an unkno
 
 test "the price and the buttons of a line go below each other when they do not fit" {
     let glyphs = GlyphWidths.uniform(0.5)
-    let line = CartLine { product: 0u64, spec: LARGE, quantity: 1u64 }
-    let spec = stub_product(0u64).specs[LARGE]
+    let line = stub_line(0u64, LARGE, 1u64)
     let normal = TextSizes {}
     let large = TextSizes { price: normal.price.resized(36.0), title: normal.title.resized(32.0), body: normal.body.resized(24.0), ..normal }
-    let wide = lay_out_line(line, spec, 376.0, normal, glyphs)
-    let narrow = lay_out_line(line, spec, 376.0, large, glyphs)
+    let wide = lay_out_line(line, 376.0, normal, glyphs)
+    let narrow = lay_out_line(line, 376.0, large, glyphs)
     assert wide.one_row && !narrow.one_row
     assert narrow.height > wide.height
 }

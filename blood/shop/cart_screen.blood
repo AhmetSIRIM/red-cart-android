@@ -46,10 +46,10 @@ priv fn price_width(price: u64, sizes: TextSizes, glyphs: GlyphWidths) -> f32 {
 
 priv fn line_texts_width(card: f32) -> f32 { std.num.max(card - MARK_TOUCH_WIDTH - LINE_PHOTO - CART_GAP - CARD_SIDE, 1.0) }
 
-priv fn lay_out_line(line: CartLine, spec: Spec, card: f32, sizes: TextSizes, glyphs: GlyphWidths) -> LineLayout {
+priv fn lay_out_line(line: CartLine, card: f32, sizes: TextSizes, glyphs: GlyphWidths) -> LineLayout {
     let texts = line_texts_width(card)
-    let name = break_lines(spec.name, sizes.body.size, 400u16, std.num.max(texts - 2.0 * SMALL_GAP, 1.0), 2u16, glyphs)
-    let one_row = price_width(spec.price, sizes, glyphs) + stepper_width(line.quantity, sizes, glyphs) - STEP_OVERHANG <= texts
+    let name = break_lines(line.spec.name, sizes.body.size, 400u16, std.num.max(texts - 2.0 * SMALL_GAP, 1.0), 2u16, glyphs)
+    let one_row = price_width(line.spec.price, sizes, glyphs) + stepper_width(line.quantity, sizes, glyphs) - STEP_OVERHANG <= texts
     let facts = if one_row { std.num.max(sizes.price.height, TOUCH_SIZE) } else { sizes.price.height + TOUCH_SIZE }
     let height = std.num.max(name.len().to_f32() * sizes.body.height + 2.0 * SMALL_GAP + facts, LINE_PHOTO)
     LineLayout { name: move name, one_row, height }
@@ -58,7 +58,7 @@ priv fn lay_out_line(line: CartLine, spec: Spec, card: f32, sizes: TextSizes, gl
 priv fn title_height(sizes: TextSizes) -> f32 { std.num.max(sizes.heading.height + 2.0 * CART_GAP, TOUCH_SIZE) }
 
 /// Every card of the cart with its place in the scroll.
-priv fn lay_out_cart(cart: Cart, products: [Product], width: f32, sizes: TextSizes, glyphs: GlyphWidths) -> Vec<CartCard> {
+priv fn lay_out_cart(cart: Cart, width: f32, sizes: TextSizes, glyphs: GlyphWidths) -> Vec<CartCard> {
     let card = std.num.max(width - 2.0 * CART_PAD, 1.0)
     let cards: Vec<CartCard> = []
     let top = CART_PAD
@@ -69,7 +69,7 @@ priv fn lay_out_cart(cart: Cart, products: [Product], width: f32, sizes: TextSiz
         let height = title_height(sizes) + CART_GAP
         let end = first
         while end < cart.lines.len() && cart.lines[end].product == product {
-            let line = lay_out_line(cart.lines[end], products[product].specs[cart.lines[end].spec], card, sizes, glyphs)
+            let line = lay_out_line(cart.lines[end], card, sizes, glyphs)
             height += line.height + CARD_SIDE
             lines.push(move line)
             end += 1u64
@@ -91,15 +91,14 @@ priv fn cards_in_view(cards: [CartCard], offset: f32, height: f32) -> (u64, u64)
 }
 
 /// The photos of the drawn lines, those closest to the middle of the screen first.
-priv fn cart_photos(cart: Cart, products: [Product], cards: [CartCard], offset: f32, height: f32) -> Vec<Photo> {
+priv fn cart_photos(cart: Cart, cards: [CartCard], offset: f32, height: f32) -> Vec<Photo> {
     let (first, end) = cards_in_view(cards, offset, height)
     let near: Vec<(f32, Photo)> = []
     for i in first..end {
         for at in cards[i].first..cards[i].end {
-            let line = cart.lines[at]
             let share = (at - cards[i].first).to_f32() / (cards[i].end - cards[i].first).to_f32()
             let place = cards[i].top + share * cards[i].height
-            near.push((std.f32.abs(place - offset - height / 2.0), products[line.product].specs[line.spec].photo))
+            near.push((std.f32.abs(place - offset - height / 2.0), cart.lines[at].spec.photo))
         }
     }
     near.sort_by_key({ entry => (entry.0 * 16.0).to_u64() })
@@ -129,14 +128,14 @@ priv fn draw_spoken_price<Msg>(price: u64, sizes: TextSizes, mut v: ui.View<Msg>
     }
 }
 
-priv fn draw_line<Msg>(index: u64, line: CartLine, product: Product, layout: LineLayout, card: f32, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, send: |CartMsg| -> Msg, mut v: ui.View<Msg>) {
+priv fn draw_line<Msg>(index: u64, line: CartLine, layout: LineLayout, card: f32, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, send: |CartMsg| -> Msg, mut v: ui.View<Msg>) {
     let sizes = s.sizes
-    let spec = product.specs[line.spec]
+    let spec = line.spec
     let texts = line_texts_width(card)
     let chip = v.style(ui.Style { radius: 4.0, bg: .Some(s.palette.inset), pad: ui.Insets.xy(SMALL_GAP, SMALL_GAP / 2.0) })
     let chip_text = text_style(s.palette.secondary, sizes.body.size, ui.FACE_REGULAR, mut v)
     v.row("line", ui.Box { w: .Fixed(card), h: .Fixed(layout.height + CARD_SIDE) }) { mut v =>
-        draw_mark("${product.name}, ${spec.name}", line.selected, MARK_TOUCH_WIDTH, layout.height, CARD_SIDE, s.palette, send(.Select { index }), mut v)
+        draw_mark("${line.name}, ${spec.name}", line.selected, MARK_TOUCH_WIDTH, layout.height, CARD_SIDE, s.palette, send(.Select { index }), mut v)
         v.col("photo-place", ui.Box { w: .Fixed(LINE_PHOTO + CART_GAP), h: .Fixed(layout.height), justify: .Center }) { mut v =>
             draw_picture("photo", spec.photo, LINE_PHOTO, LINE_PHOTO, ui.CornerRadii.new(8.0, 8.0, 8.0, 8.0), photos.image_of(spec.photo.number), mut v)
         }
@@ -144,7 +143,7 @@ priv fn draw_line<Msg>(index: u64, line: CartLine, product: Product, layout: Lin
             v.col("chip", ui.Box { w: .Hug, style: chip }) { mut v => draw_lines(layout.name, "name", sizes.body.height, .Hug, chip_text, mut v) }
             v.decorative()
             v.rect("space", ui.Box { h: .Fixed(SMALL_GAP) })
-            let of_what = ", ${product.name}, ${spec.name}"
+            let of_what = ", ${line.name}, ${spec.name}"
             if layout.one_row {
                 v.row("buy", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
                     draw_spoken_price(spec.price, sizes, mut v)
@@ -168,7 +167,7 @@ priv fn width_while_leaving<Msg>(leaving: bool, width: f32, mut v: ui.View<Msg>)
     width * (1.0 - std.num.clamp(v.spring("gone", if leaving { 1.0 } else { 0.0 }, ui.motion.SETTLE), 0.0, 1.0))
 }
 
-priv fn draw_cart_card<Msg>(place: CartCard, cart: Cart, product: Product, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, send: |CartMsg| -> Msg, mut v: ui.View<Msg>) {
+priv fn draw_cart_card<Msg>(place: CartCard, cart: Cart, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, send: |CartMsg| -> Msg, mut v: ui.View<Msg>) {
     let sizes = s.sizes
     let palette = s.palette
     let width = std.num.max(s.width - 2.0 * CART_PAD, 1.0)
@@ -177,7 +176,8 @@ priv fn draw_cart_card<Msg>(place: CartCard, cart: Cart, product: Product, photo
     let divider = v.style(ui.Style { bg: .Some(palette.outline) })
     let name_style = text_style(palette.ink, sizes.heading.size, ui.FACE_REGULAR, mut v)
     let touch = touch_style(0.0, palette.ink.with_alpha(0.08), mut v)
-    let name = break_lines(product.name, sizes.heading.size, 400u16, std.num.max(width - 2.0 * CARD_SIDE - 24.0, 1.0), 1u16, glyphs)
+    let title_text = cart.lines[place.first].name.clone()
+    let name = break_lines(title_text, sizes.heading.size, 400u16, std.num.max(width - 2.0 * CARD_SIDE - 24.0, 1.0), 1u16, glyphs)
     let leaving = true
     for i in place.first..place.end { if !cart.lines[i].leaving { leaving = false } }
     let place_width = width_while_leaving(leaving, width, mut v)
@@ -189,17 +189,17 @@ priv fn draw_cart_card<Msg>(place: CartCard, cart: Cart, product: Product, photo
                     draw_icon(.Forward, "arrow", 16.0, palette.ink.with_alpha(0.4), mut v)
                 }
                 v.decorative()
-                v.button_box("open", product.name, .Fill, .Fill, touch, send(.Visit { product: place.product }))
+                v.button_box("open", title_text, .Fill, .Fill, touch, send(.Visit { product: place.product }))
             }
             v.rect("divider", ui.Box { h: .Fixed(0.5), style: divider })
             v.rect("space", ui.Box { h: .Fixed(CART_GAP - 0.5) })
             for i in place.first..place.end {
                 let line = cart.lines[i]
                 let layout = place.lines[i - place.first]
-                v.col("${line.spec}", ui.Box { h: .Fixed(layout.height + CARD_SIDE) }) { mut v =>
+                v.col("${line.spec.id}", ui.Box { h: .Fixed(layout.height + CARD_SIDE) }) { mut v =>
                     let line_width = width_while_leaving(line.leaving && !leaving, width, mut v)
                     v.row("place", ui.Box { w: .Fixed(line_width), h: .Fixed(layout.height + CARD_SIDE), justify: .End }) { mut v =>
-                        draw_line(i, line, product, layout, width, photos, s, glyphs, send, mut v)
+                        draw_line(i, line, layout, width, photos, s, glyphs, send, mut v)
                     }
                 }
             }
@@ -215,12 +215,12 @@ priv fn cart_bottom_height(s: ProductScreen) -> f32 { std.num.max(checkout_heigh
 priv fn cart_room(s: ProductScreen) -> f32 { std.num.max(s.height - page_bar_height(s) - cart_bottom_height(s), 1.0) }
 
 /// The bar with the total, or with the button that deletes.
-priv fn draw_cart_bottom<Msg>(cart: Cart, products: [Product], s: ProductScreen, glyphs: GlyphWidths, send: |CartMsg| -> Msg, mut v: ui.View<Msg>) {
+priv fn draw_cart_bottom<Msg>(cart: Cart, s: ProductScreen, glyphs: GlyphWidths, send: |CartMsg| -> Msg, mut v: ui.View<Msg>) {
     let palette = s.palette
     let count = cart.selected_count()
     let word = if cart.deleting { "Delete" } else { "Checkout" }
     let label = if count == 0u64 { word } else { "${word}(${count})" }
-    let total = "${cart.total(products)}"
+    let total = "${cart.total()}"
     let body = s.sizes.heading
     let height = checkout_height(s)
     let touch_height = std.num.max(height, TOUCH_SIZE)
@@ -288,7 +288,7 @@ priv fn draw_empty_cart<Msg>(s: ProductScreen, mut v: ui.View<Msg>) {
 }
 
 /// Declares the whole screen, of whose lines only those near the scroll position [offset] are drawn.
-pub fn draw_cart_screen<Msg>(cart: Cart, products: [Product], offset: f32, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, send: |CartMsg| -> Msg, mut v: ui.View<Msg>) {
+pub fn draw_cart_screen<Msg>(cart: Cart, offset: f32, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, send: |CartMsg| -> Msg, mut v: ui.View<Msg>) {
     let page = v.style(ui.Style { bg: .Some(s.palette.page) })
     v.col("cart", ui.Box { h: .Fill, style: page }) { mut v =>
         let mode: Option<BarAction<Msg>> = if cart.is_empty() { .None } else {
@@ -297,19 +297,19 @@ pub fn draw_cart_screen<Msg>(cart: Cart, products: [Product], offset: f32, photo
         draw_page_bar("Cart", s, send(.Close), move mode, mut v)
         if cart.is_empty() { draw_empty_cart(s, mut v); return }
         v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
-            let cards = lay_out_cart(cart, products, s.width, s.sizes, glyphs)
+            let cards = lay_out_cart(cart, s.width, s.sizes, glyphs)
             let (first, end) = cards_in_view(cards.view_of(), offset, cart_room(s))
             let above = if first < cards.len() { cards[first].top } else { 0.0 }
             v.rect("above", ui.Box { h: .Fixed(above) })
             for i in first..end {
                 v.row("${cards[i].product}", ui.Box { h: .Fixed(cards[i].height + CART_GAP), pad: ui.Insets.xy(CART_PAD, 0.0) }) { mut v =>
-                    draw_cart_card(cards[i], cart, products[cards[i].product], photos, s, glyphs, send, mut v)
+                    draw_cart_card(cards[i], cart, photos, s, glyphs, send, mut v)
                 }
             }
             let last = cards[cards.len() - 1u64]
             let shown = if end > 0u64 { cards[end - 1u64].top + cards[end - 1u64].height + CART_GAP } else { 0.0 }
             v.rect("below", ui.Box { h: .Fixed(std.num.max(last.top + last.height + CART_GAP - shown, 0.0)) })
         }
-        draw_cart_bottom(cart, products, s, glyphs, send, mut v)
+        draw_cart_bottom(cart, s, glyphs, send, mut v)
     }
 }

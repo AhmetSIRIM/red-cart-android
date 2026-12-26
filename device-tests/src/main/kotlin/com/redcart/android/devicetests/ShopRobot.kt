@@ -15,7 +15,9 @@ import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import java.io.ByteArrayOutputStream
 import kotlin.random.Random
+import org.json.JSONArray
 import org.junit.Assume.assumeTrue
 import org.junit.rules.ExternalResource
 
@@ -523,18 +525,48 @@ fun ShopRobot.openCart() {
 }
 
 /**
- * A cart as `Cart.saved` in `cart.blood` writes it, from the places of products and versions, and quantities.
- * After a name and a version, Blood's `bind.Pack` puts the values one after another, numbers as varints.
+ * A cart as `Cart.saved` in `cart.blood` writes it, from the places of products in the feed, the places of their
+ * versions, and quantities. A product that is not among the recorded answers gets a name and a version that do not exist.
+ *
+ * After a name and a version, Blood's `bind.Pack` puts the values one after another: numbers as varints, texts behind
+ * their length.
  */
 fun savedCart(vararg lines: Triple<Int, Int, Int>): ByteArray {
-    val isSelected = 0
-    val isLeaving = 0
-    val numbers = listOf(lines.size) + lines.flatMap { (product, version, quantity) -> listOf(product, version, quantity, isSelected, isLeaving) }
-    return "cart".toByteArray() + SAVED_VERSION + numbers.flatMap(::varint)
+    val cart = ByteArrayOutputStream()
+    fun put(number: Int) = varint(number).forEach { cart.write(it.toInt()) }
+    fun put(text: String) = text.toByteArray().let { put(it.size); cart.write(it) }
+    cart.write("cart".toByteArray())
+    cart.write(SAVED_VERSION)
+    put(lines.size)
+    for ((place, version, quantity) in lines) {
+        val id = place + 1
+        val product = RecordedAnswers.product(id)
+        val spec = product?.getJSONArray("specs")?.getJSONObject(version)
+        put(id)
+        put(product?.getString("title") ?: "Forgotten Mug")
+        put(spec?.getInt("id") ?: (id * 10))
+        put(spec?.getString("name") ?: "Standard")
+        put(spec?.getInt("price") ?: 100)
+        put(spec?.getInt("stock") ?: 5)
+        val photos = checkNotNull(product ?: RecordedAnswers.product(1)).getJSONArray("photos").objects()
+        val photo = photos.firstOrNull { it.getString("url") == spec?.getJSONArray("images")?.getString(0) } ?: photos.first()
+        put(photo.getString("url").substringAfterLast('/').removeSuffix(".jpg").toInt())
+        put(photo.getInt("width"))
+        put(photo.getInt("height"))
+        put(photo.getInt("color"))
+        put(quantity)
+        val isSelected = 0
+        val isLeaving = 0
+        put(isSelected)
+        put(isLeaving)
+    }
+    return cart.toByteArray()
 }
 
-private const val SAVED_VERSION: Byte = 1
+private fun JSONArray.objects() = List(length(), ::getJSONObject)
+
+private const val SAVED_VERSION = 2
 
 /** Seven bits a byte, the lowest first, and the highest bit says that more follow. */
 private fun varint(number: Int): List<Byte> =
-    if (number < 0x80) listOf(number.toByte()) else listOf((number and 0x7F or 0x80).toByte()) + varint(number shr 7)
+    if (number < 0x80) listOf(number.toByte()) else listOf((number and 0x7F or 0x80).toByte()) + varint(number ushr 7)

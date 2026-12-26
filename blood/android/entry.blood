@@ -140,7 +140,7 @@ priv fn replace_remark(mut session: Session, ev: ui.engine.HostEvent, data: [u8]
 }
 
 /// Reads the file at [path] and remembers it, so that `KeptFile.keep` can write to it later. None when it
-/// holds nothing usable; [held] is what an empty one would hold.
+/// cannot be read; [held] is what an empty one would hold.
 priv fn KeptFile.open(mut k: KeptFile, path: [u8], move held: Vec<u8>) -> Option<Vec<u8>> needs { AndroidLog, std.sys.Fs } {
     k.held = move held
     try {
@@ -158,6 +158,10 @@ priv fn KeptFile.open(mut k: KeptFile, path: [u8], move held: Vec<u8>) -> Option
     .None
 }
 
+/// Leaves a file nobody could use as it is until there is something to keep, which is not what [held] says. So a
+/// mistake of the app costs nobody a cart.
+priv fn KeptFile.refuse(mut k: KeptFile, move held: Vec<u8>) { k.held = move held }
+
 /// Writes [bytes] whenever they have changed. A new file takes the place of the old one in a single
 /// step, so the app can be stopped at any moment and still find a whole file.
 priv fn KeptFile.keep(mut k: KeptFile, move bytes: Vec<u8>) needs { AndroidLog, std.sys.Fs } {
@@ -172,15 +176,21 @@ priv fn KeptFile.keep(mut k: KeptFile, move bytes: Vec<u8>) needs { AndroidLog, 
 priv fn load_cart(mut session: Session, path: [u8]) needs { AndroidLog, std.sys.Fs } {
     let .Some(bytes) = session.cart_file.open(path, session.app.cart.saved()) else { return }
     match session.app.restore_cart(bytes.view_of()) {
-        .Some(dropped) => { if dropped > 0u64 { AndroidLog.warn("${dropped} lines of the cart are no longer sold") } }
-        .None => AndroidLog.warn("the saved cart is not usable, so the cart starts empty")
+        .Some(dropped) => { if dropped > 0u64 { AndroidLog.warn("${dropped} lines of the cart are sold out") } }
+        .None => {
+            AndroidLog.warn("the saved cart is not usable, so the cart starts empty")
+            session.cart_file.refuse(session.app.cart.saved())
+        }
     }
     session.surface.inner.window.invalidate()
 }
 
 priv fn load_wallet(mut session: Session, path: [u8]) needs { AndroidLog, std.sys.Fs } {
     let .Some(bytes) = session.wallet_file.open(path, session.app.wallet.saved()) else { return }
-    if !session.app.restore_wallet(bytes.view_of()) { AndroidLog.warn("the saved coupons are not usable, so there are none") }
+    if !session.app.restore_wallet(bytes.view_of()) {
+        AndroidLog.warn("the saved coupons are not usable, so there are none")
+        session.wallet_file.refuse(session.app.wallet.saved())
+    }
     session.surface.inner.window.invalidate()
 }
 

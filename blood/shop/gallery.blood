@@ -63,8 +63,8 @@ priv fn draw_gallery<Msg>(open: OpenProduct, photos: PhotoStore, width: f32, dra
     let gallery = open.gallery
     let target = gallery.position(width, shown.len())
     // Named after the product, so that the next one does not start where this one was.
-    let place = v.spring("place-${open.index}", target, if gallery.finger.down { ui.motion.INSTANT } else { ui.motion.SETTLE })
-    let current = v.spring("current-${open.index}", target.round(), ui.motion.SETTLE)
+    let place = v.spring("place-${open.product.id}", target, if gallery.finger.down { ui.motion.INSTANT } else { ui.motion.SETTLE })
+    let current = v.spring("current-${open.product.id}", target.round(), ui.motion.SETTLE)
     let first = std.num.clamp(place, 0.0, (shown.len() - 1u64).to_f32()).floor()
     let gone = std.num.clamp(place - first, 0.0, 1.0) * width
     let left = first.to_u64()

@@ -21,13 +21,14 @@ pub enum OrderMsg {
 @derive(Copy, Eq, bind.Pack)
 pub enum OrderSource { Product, Cart }
 
-/// One version of a product, how many of it, and what one cost when the order was made.
-@derive(Copy, Eq, Show, bind.Pack)
+/// One version of a product as it was when the order was made, and how many of it.
+@derive(Eq, bind.Pack)
 pub struct OrderLine {
+    /// The id and the name of the product.
     pub product: u64
-    pub spec: u64
+    pub name: str
+    pub spec: Spec
     pub quantity: u64
-    pub price: u64
 }
 
 /// What the reader writes to the shop. A host that has an editor of its own keeps the two the same.
@@ -56,8 +57,7 @@ pub struct Order {
     pub page: OrderPage = OrderPage.Confirm
     pub lines: Vec<OrderLine>
     pub source: OrderSource = .Product
-    /// A place in `Catalog.coupons`.
-    pub coupon: Option<u64> = .None
+    pub coupon: Option<Coupon> = .None
     pub coupon_sheet: CouponSheet = CouponSheet {}
     pub remark: Remark = Remark {}
     /// A place in `PAY_METHODS`.
@@ -71,18 +71,18 @@ pub const PAY_METHODS: [str; 3] = ["Alipay", "WeChat Pay", "QQ Pay"]
 
 pub fn Order.goods_total(o: Order) -> u64 {
     let total: u64 = 0u64
-    for line in o.lines { total += line.price * line.quantity }
+    for line in o.lines { total += line.spec.price * line.quantity }
     total
 }
 
 /// What the chosen coupon takes off.
-pub fn Order.discount(o: Order, coupons: Vec<Coupon>) -> u64 {
-    let .Some(place) = o.coupon else { return 0u64 }
+pub fn Order.discount(o: Order) -> u64 {
+    let .Some(coupon) = o.coupon else { return 0u64 }
     let total = o.goods_total()
-    if total < coupons[place].least_total { 0u64 } else { std.num.min(coupons[place].amount, total) }
+    if total < coupon.least_total { 0u64 } else { std.num.min(coupon.amount, total) }
 }
 
-pub fn Order.total(o: Order, coupons: Vec<Coupon>) -> u64 { o.goods_total() - o.discount(coupons) }
+pub fn Order.total(o: Order) -> u64 { o.goods_total() - o.discount() }
 
 /// A point in time as a reader sees it.
 pub fn shown_time(seconds: i64, format: str) -> str {
@@ -92,10 +92,8 @@ pub fn shown_time(seconds: i64, format: str) -> str {
 /// Two orders of one reader are never made in the same second.
 pub fn Order.number(o: Order) -> str { shown_time(o.ordered_at, "%Y%m%d%H%M%S") }
 
-/// No order goes beyond these. Damaged bytes and answers may, and then the sums would overflow.
-pub const MOST_QUANTITY: u64 = 100000u64
-pub const HIGHEST_PRICE: u64 = 1000000000u64
-priv const MOST_ORDER_LINES: u64 = 10000u64
+/// A longer order would not fit into what Android keeps of a stopped app.
+priv const MOST_SAVED_LINES: u64 = 1000u64
 /// The end of the year 2099.
 priv const LATEST_TIME: i64 = 4102444799i64
 
@@ -105,7 +103,7 @@ priv struct SavedOrder {
     page: OrderPage
     lines: Vec<OrderLine>
     source: OrderSource
-    coupon: Option<u64>
+    coupon: Option<Coupon>
     remark: str
     text_height: f32
     method: u64
@@ -113,11 +111,13 @@ priv struct SavedOrder {
     paid_at: Option<i64>
 }
 
-priv fn saved_order(o: Order) -> SavedOrder {
-    SavedOrder {
-        page: o.page, lines: o.lines.clone(), source: o.source, coupon: o.coupon, remark: o.remark.text.clone()
+/// None when the order is too long to be kept.
+priv fn saved_order(o: Order) -> Option<SavedOrder> {
+    if o.lines.len() > MOST_SAVED_LINES { return .None }
+    .Some(SavedOrder {
+        page: o.page, lines: o.lines.clone(), source: o.source, coupon: o.coupon.clone(), remark: o.remark.text.clone()
         text_height: o.remark.text_height, method: o.method, ordered_at: o.ordered_at, paid_at: o.paid_at
-    }
+    })
 }
 
 priv fn is_order_time(seconds: i64) -> bool { seconds >= 0i64 && seconds <= LATEST_TIME }
@@ -125,20 +125,18 @@ priv fn is_order_time(seconds: i64) -> bool { seconds >= 0i64 && seconds <= LATE
 /// A distance on the screen that can be scrolled or laid out.
 priv fn is_length(length: f32) -> bool { length >= 0.0 && std.f32.is_finite(length) }
 
-/// None when [saved] is not an order of things that are in [catalog].
-priv fn restored_order(saved: SavedOrder, catalog: Catalog) -> Option<Order> {
-    if saved.coupon is .Some(place) && place >= catalog.coupons.len() { return .None }
+/// None when [saved] is not an order the shop could have made.
+priv fn restored_order(saved: SavedOrder) -> Option<Order> {
     if !is_order_time(saved.ordered_at) || saved.method >= PAY_METHODS.len() { return .None }
     if saved.paid_at is .Some(time) && (!is_order_time(time) || saved.page != .Detail) { return .None }
     if !is_length(saved.text_height) || saved.remark.len() > MOST_REMARK_BYTES { return .None }
-    if saved.lines.is_empty() || saved.lines.len() > MOST_ORDER_LINES { return .None }
+    if saved.lines.is_empty() || saved.lines.len() > MOST_SAVED_LINES { return .None }
     for line in saved.lines {
-        if line.product >= catalog.products.len() || line.spec >= catalog.products[line.product].specs.len() { return .None }
-        if line.quantity == 0u64 || line.quantity > MOST_QUANTITY || line.price > HIGHEST_PRICE { return .None }
+        if !line.spec.is_sound() || line.quantity == 0u64 || line.quantity > MOST_IN_STOCK { return .None }
     }
     let end = saved.remark.len()
     .Some(Order {
-        page: saved.page, lines: saved.lines.clone(), source: saved.source, coupon: saved.coupon
+        page: saved.page, lines: saved.lines.clone(), source: saved.source, coupon: saved.coupon.clone()
         method: saved.method, ordered_at: saved.ordered_at, paid_at: saved.paid_at
         remark: Remark { text: saved.remark.clone(), selection: ui.FieldSelection { anchor: end, caret: end }, text_height: saved.text_height }
     })

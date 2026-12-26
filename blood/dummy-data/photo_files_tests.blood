@@ -4,7 +4,7 @@ test "every photo opens at the size the catalog says" {
     provide { std.sys.Host } {
         try {
             let count = catalog().photo_count
-            let store = shop.PhotoStore.new(count)
+            let store = shop.PhotoStore.new()
             let opened: u64 = 0u64
             for item: u64 in 0..PHOTO_ITEMS.len() {
                 for photo in product_at(item, 1u64, 1u64).photos() {

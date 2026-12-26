@@ -17,37 +17,40 @@ pub struct Coupon {
 /// What the coupon does, in a few words.
 pub fn Coupon.offer(c: Coupon) -> str { "${c.amount} off when you spend ${c.least_total}" }
 
-/// The coupons the reader has received, as places in `Catalog.coupons`.
+/// The coupons the reader has received.
 @derive(bind.Pack)
 pub struct CouponWallet {
-    priv received: Vec<u64> = []
-    /// Those of the received ones that an order has used.
+    priv received: Vec<Coupon> = []
+    /// The ids of those that an order has used.
     priv spent: Vec<u64> = []
 }
 
-/// The coupons an order can still use, as places in `Catalog.coupons`, the first received first.
-pub fn CouponWallet.places(w: CouponWallet) -> Vec<u64> { [place for place in w.received if !w.spent.contains(place)] }
+/// The coupons an order can still use, the first received first.
+pub fn CouponWallet.usable(w: CouponWallet) -> Vec<Coupon> { [coupon.clone() for coupon in w.received if !w.spent.contains(coupon.id)] }
 
-/// Whether the reader has had the coupon at [place], which also holds after an order has used it.
-pub fn CouponWallet.holds(w: CouponWallet, place: u64) -> bool { w.received.contains(place) }
+/// Whether the reader has had the coupon with this [id], which also holds after an order has used it.
+pub fn CouponWallet.holds(w: CouponWallet, id: u64) -> bool {
+    for coupon in w.received { if coupon.id == id { return true } }
+    false
+}
 
-/// Takes in the coupon at [place]. Each one is given out once.
-pub fn CouponWallet.receive(mut w: CouponWallet, place: u64) { if !w.holds(place) { w.received.push(place) } }
+/// Takes in [coupon]. Each one is given out once.
+pub fn CouponWallet.receive(mut w: CouponWallet, coupon: Coupon) { if !w.holds(coupon.id) { w.received.push(coupon.clone()) } }
 
-/// Marks the coupon at [place] as used by an order.
-pub fn CouponWallet.spend(mut w: CouponWallet, place: u64) { if w.holds(place) && !w.spent.contains(place) { w.spent.push(place) } }
+/// Marks the coupon with this [id] as used by an order.
+pub fn CouponWallet.spend(mut w: CouponWallet, id: u64) { if w.holds(id) && !w.spent.contains(id) { w.spent.push(id) } }
 
 priv const SAVED_WALLET: str = "coupons"
 
 /// The wallet as a file, for `CouponWallet.restored`.
 pub fn CouponWallet.saved(w: CouponWallet) -> Vec<u8> { pack_saved(SAVED_WALLET, w) }
 
-/// None when [bytes] are not a saved wallet. Leaves out coupons the shop no longer has.
-pub fn CouponWallet.restored(bytes: [u8], coupon_count: u64) -> Option<CouponWallet> {
+/// None when [bytes] are not a saved wallet.
+pub fn CouponWallet.restored(bytes: [u8]) -> Option<CouponWallet> {
     let saved: Option<CouponWallet> = unpack_saved(SAVED_WALLET, bytes)
     let .Some(all) = saved else { return .None }
     let wallet = CouponWallet {}
-    for place in all.received { if place < coupon_count { wallet.receive(place) } }
-    for place in all.spent { wallet.spend(place) }
+    for coupon in all.received { wallet.receive(coupon) }
+    for id in all.spent { wallet.spend(id) }
     .Some(wallet)
 }

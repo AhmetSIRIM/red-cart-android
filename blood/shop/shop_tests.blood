@@ -100,7 +100,7 @@ priv const PHONE: ui.Size = ui.Size { w: 400.0, h: 800.0 }
 priv fn opened_shop(index: u64) -> Shop {
     let app = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
     let _ = app.show(PHONE, 0.0)
-    app.open_product(index)
+    app.open_product(stub_product(index))
     app
 }
 
@@ -118,7 +118,7 @@ test "a second tap while a product opens changes nothing, and closing brings the
     let cmds = ui.Cmds.new<Msg>()
     app.on(Msg.Open { index: 3u64 }, mut cmds)
     app.on(Msg.Open { index: 4u64 }, mut cmds)
-    assert app.product is .Some(open) && open.index == 3u64
+    assert app.product is .Some(open) && open.product.id == 4u64
     app.on(Msg.Close, mut cmds)
     assert app.product_scroll() is .None
     assert screen_labels(app).contains("All Products")
@@ -128,7 +128,7 @@ test "every visit to a product starts at its top" {
     let app = opened_shop(3u64)
     assert app.take_start_offset() == .Some(0.0)
     let _ = app.product_scrolled(300.0)
-    app.open_product(3u64)
+    app.open_product(stub_product(3u64))
     assert app.take_start_offset() == .Some(0.0)
     assert app.take_start_offset() is .None
 }
@@ -140,7 +140,7 @@ test "the open product and its scroll position are saved, also with the feed at 
     let again = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
     assert again.restore(app.saved_state(0.0).view_of())
     assert again.saved_state(0.0) == app.saved_state(0.0)
-    assert again.product is .Some(open) && open.index == 7u64
+    assert again.product is .Some(open) && open.product.id == 8u64
     assert again.take_start_offset() is .None
     let _ = again.show(PHONE, 0.0)
     assert again.take_start_offset() == .Some(120.0)
@@ -164,7 +164,7 @@ priv fn takes_back(move saved: SavedProduct) -> bool {
 test "a saved product outside the catalog, or scrolled nowhere, is refused" {
     let app = opened_shop(1u64)
     assert takes_back(product_of(app)?)
-    assert !takes_back(SavedProduct { index: 65535u64, ..product_of(app)? })
+    assert !takes_back(SavedProduct { id: 65535u64, ..product_of(app)? })
     assert !takes_back(SavedProduct { offset: std.f32.INFINITY, ..product_of(app)? })
     assert !takes_back(SavedProduct { order_offset: -1.0, ..product_of(app)? })
     assert !takes_back(SavedProduct { over: .Cart { deleting: false, offset: std.f32.NAN }, ..product_of(app)? })

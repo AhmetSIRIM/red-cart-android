@@ -2,7 +2,7 @@ namespace shop
 
 /// Every photo counts as delivered; the content does not matter to the tests that use this.
 priv fn delivered() -> PhotoStore {
-    let store = PhotoStore.new(STUB_PHOTOS)
+    let store = PhotoStore.new()
     for photo: u64 in 0..STUB_PHOTOS { assert store.add_file(photo, []) }
     store
 }
@@ -12,15 +12,15 @@ test "a file that is not a photo does not open" {
     assert store.decode(stub_photo(0u64)) is .None
 }
 
-test "a file for an unknown item and a second file for the same photo are refused" {
-    let store = PhotoStore.new(STUB_PHOTOS)
-    assert !store.add_file(STUB_PHOTOS, [])
+test "a file with a number that is too high and a second file for the same photo are refused" {
+    let store = PhotoStore.new()
+    assert !store.add_file(MOST_PHOTOS, [])
     assert store.add_file(7u64, [])
     assert !store.add_file(7u64, [])
 }
 
 test "photos open in the wanted order, and only once their file is there" {
-    let store = PhotoStore.new(STUB_PHOTOS)
+    let store = PhotoStore.new()
     let wanted: [Photo; 2] = [stub_photo(5u64), stub_photo(3u64)]
     assert store.next_to_open(wanted) is .None
     let _ = store.add_file(3u64, [])

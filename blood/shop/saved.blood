@@ -2,7 +2,7 @@
 namespace shop
 
 /// Changes when anything is saved in another way, so that old bytes are never misread.
-priv const SAVED_VERSION: u8 = 1u8
+priv const SAVED_VERSION: u8 = 2u8
 
 /// [value] as bytes, for `unpack_saved` with the same [name].
 priv fn pack_saved<T: bind.Pack>(name: str, value: T) -> Vec<u8> {

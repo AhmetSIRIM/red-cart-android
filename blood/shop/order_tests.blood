@@ -61,8 +61,8 @@ test "a double tap neither submits an order nor pays it" {
 test "only what was ordered leaves the cart" {
     let app = opened_shop(1u64)
     let cmds = ui.Cmds.new<Msg>()
-    let _ = app.cart.add(1u64, 0u64, 2u64, 3u64)
-    let _ = app.cart.add(1u64, 1u64, 1u64, 8u64)
+    let _ = add_stub(mut app.cart, 1u64, 0u64, 2u64)
+    let _ = add_stub(mut app.cart, 1u64, 1u64, 1u64)
     app.on(Msg.Cart { msg: .Open }, mut cmds)
     app.on(Msg.Cart { msg: .Checkout }, mut cmds)
     assert !app.order_shown
@@ -73,13 +73,13 @@ test "only what was ordered leaves the cart" {
     assert app.cart_shown && app.cart.lines.len() == 2u64
     app.on(Msg.Cart { msg: .Checkout }, mut cmds)
     order_step(mut app, .Submit)
-    assert app.cart.lines.len() == 1u64 && app.cart.lines[0].spec == 1u64
+    assert app.cart.lines.len() == 1u64 && app.cart.lines[0].spec.name == "Large"
 }
 
 test "a coupon counts only for an order that is large enough, and is spent once" {
     let app = opened_shop(1u64)
     let cmds = ui.Cmds.new<Msg>()
-    app.order = .Some(Order { lines: [OrderLine { product: 1u64, spec: 0u64, quantity: 1u64, price: 300u64 }] })
+    app.order = .Some(Order { lines: [stub_order_line(1u64, 0u64, 1u64, 300u64)] })
     app.order_shown = true
     order_step(mut app, .Coupon { msg: .Open })
     assert !app.sheet_shown()
@@ -93,12 +93,12 @@ test "a coupon counts only for an order that is large enough, and is spent once"
     let after = screen_labels(app)
     assert after.contains("Coupon: Summer") && after.contains("Coupon Discount: -¥20.00") && after.contains("Total: ¥280.00")
     order_step(mut app, .Submit)
-    assert app.wallet.places() == [1u64]
+    assert app.wallet.usable() == [stub_coupon(1u64)]
     // The product does not give it out again, also after a restart.
     let again = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
     assert again.restore_wallet(app.wallet.saved().view_of())
-    app.wallet.receive(0u64)
-    assert again.wallet.holds(0u64) && again.wallet.places() == [1u64] && app.wallet.places() == [1u64]
+    app.wallet.receive(stub_coupon(0u64))
+    assert again.wallet.holds(1u64) && again.wallet.usable() == [stub_coupon(1u64)] && app.wallet.usable() == [stub_coupon(1u64)]
 }
 
 test "a tap on the page behind an order that slides in changes nothing" {
@@ -113,8 +113,8 @@ test "a tap on the page behind an order that slides in changes nothing" {
 
 test "a coupon never takes off more than the order costs" {
     let coupon = Coupon { amount: 500u64, least_total: 0u64, ..stub_coupon(0u64) }
-    let order = Order { lines: [OrderLine { product: 0u64, spec: 0u64, quantity: 1u64, price: 300u64 }], coupon: .Some(0u64) }
-    assert order.total([coupon]) == 0u64
+    let order = Order { lines: [stub_order_line(0u64, 0u64, 1u64, 300u64)], coupon: .Some(coupon) }
+    assert order.total() == 0u64
 }
 
 test "an order and its remark come back on the same page" {
@@ -137,33 +137,44 @@ test "an order and its remark come back on the same page" {
     assert screen_labels(later).contains("Pending Shipment")
 }
 
+priv fn kept(order: Order) -> SavedOrder fails { std.NotFound } {
+    let .Some(saved) = saved_order(order) else { fail std.NotFound {} }
+    saved
+}
+
 test "a saved order that makes no sense is refused" {
-    let catalog = stub_catalog()
-    let line = OrderLine { product: 1u64, spec: 1u64, quantity: 2u64, price: 1590u64 }
-    let order = Order { lines: [line] }
-    assert restored_order(saved_order(order), catalog) is .Some(again) && again.lines == order.lines
+    let line = stub_order_line(1u64, 1u64, 2u64, 1590u64)
+    let order = Order { lines: [line.clone()], coupon: .Some(stub_coupon(0u64)) }
+    assert restored_order(kept(order)?) is .Some(again) && again.lines == order.lines && again.coupon == order.coupon
     let too_long = ""
     for _ in 0u64..=MOST_REMARK_BYTES { too_long.push("a") }
     let wrong: Vec<SavedOrder> = [
-        SavedOrder { coupon: .Some(77u64), ..saved_order(order) }
-        SavedOrder { method: 77u64, ..saved_order(order) }
-        SavedOrder { ordered_at: -1i64, ..saved_order(order) }
-        SavedOrder { ordered_at: std.i64.MAX, ..saved_order(order) }
-        SavedOrder { page: .Detail, paid_at: .Some(std.i64.MAX), ..saved_order(order) }
+        SavedOrder { method: 77u64, ..kept(order)? }
+        SavedOrder { ordered_at: -1i64, ..kept(order)? }
+        SavedOrder { ordered_at: std.i64.MAX, ..kept(order)? }
+        SavedOrder { page: .Detail, paid_at: .Some(std.i64.MAX), ..kept(order)? }
         // A paid order is past the page that pays it.
-        SavedOrder { page: .Pay, paid_at: .Some(1i64), ..saved_order(order) }
-        SavedOrder { text_height: std.f32.INFINITY, ..saved_order(order) }
-        SavedOrder { text_height: -1.0, ..saved_order(order) }
-        SavedOrder { remark: too_long, ..saved_order(order) }
-        SavedOrder { lines: [], ..saved_order(order) }
-        SavedOrder { lines: [line for _i: u64 in 0..=MOST_ORDER_LINES], ..saved_order(order) }
-        SavedOrder { lines: [OrderLine { product: 9000u64, ..line }], ..saved_order(order) }
-        SavedOrder { lines: [OrderLine { spec: 77u64, ..line }], ..saved_order(order) }
-        SavedOrder { lines: [OrderLine { quantity: 0u64, ..line }], ..saved_order(order) }
-        SavedOrder { lines: [OrderLine { quantity: std.u64.MAX, ..line }], ..saved_order(order) }
-        SavedOrder { lines: [OrderLine { price: std.u64.MAX, ..line }], ..saved_order(order) }
+        SavedOrder { page: .Pay, paid_at: .Some(1i64), ..kept(order)? }
+        SavedOrder { text_height: std.f32.INFINITY, ..kept(order)? }
+        SavedOrder { text_height: -1.0, ..kept(order)? }
+        SavedOrder { remark: too_long, ..kept(order)? }
+        SavedOrder { lines: [], ..kept(order)? }
+        SavedOrder { lines: [line.clone() for _i: u64 in 0..=MOST_SAVED_LINES], ..kept(order)? }
+        SavedOrder { lines: [OrderLine { spec: Spec { photo: Photo { number: MOST_PHOTOS, ..line.spec.photo }, ..line.spec.clone() }, ..line.clone() }], ..kept(order)? }
+        SavedOrder { lines: [OrderLine { quantity: 0u64, ..line.clone() }], ..kept(order)? }
+        SavedOrder { lines: [OrderLine { quantity: std.u64.MAX, ..line.clone() }], ..kept(order)? }
+        SavedOrder { lines: [stub_order_line(1u64, 1u64, 2u64, std.u64.MAX)], ..kept(order)? }
     ]
-    for each in wrong { assert restored_order(each, catalog) is .None }
+    for each in wrong { assert restored_order(each) is .None }
+}
+
+test "an order too long for Android to keep is left out of what is saved" {
+    let app = opened_shop(1u64)
+    app.order = .Some(Order { lines: [stub_order_line(i, 0u64, 1u64, 1190u64) for i: u64 in 0..=MOST_SAVED_LINES] })
+    app.order_shown = true
+    let again = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
+    assert again.restore(app.saved_state(0.0).view_of())
+    assert again.product_shown && !again.order_shown
 }
 
 test "a remark that is too long ends after a whole character" {
@@ -187,7 +198,7 @@ test "a remark that a service sends as a whole replaces the text and tells the e
 
 test "a long order draws only what is near the screen" {
     let app = opened_shop(1u64)
-    app.order = .Some(Order { lines: [OrderLine { product: i, spec: 0u64, quantity: 1u64, price: 1190u64 } for i: u64 in 0..60] })
+    app.order = .Some(Order { lines: [stub_order_line(i, 0u64, 1u64, 1190u64) for i: u64 in 0..60] })
     app.order_shown = true
     let top = screen_labels(app)
     assert top.contains("Mug 0") && !top.contains("Mug 40")

@@ -30,6 +30,13 @@ pub struct Spec {
     pub photo: Photo
 }
 
+/// No price and no stock goes beyond these. Damaged bytes and answers may, and then the sums would overflow.
+pub const HIGHEST_PRICE: u64 = 1000000000u64
+pub const MOST_IN_STOCK: u64 = 100000u64
+
+/// Whether the shop can count with [s] and draw it. What comes from a file or a server may be anything.
+pub fn Spec.is_sound(s: Spec) -> bool { s.price <= HIGHEST_PRICE && s.stock <= MOST_IN_STOCK && s.photo.is_sound() }
+
 /// All photos of the product, the one on its card first.
 pub fn Product.photos(p: Product) -> Vec<Photo> {
     let photos: Vec<Photo> = [p.photo]
@@ -48,6 +55,13 @@ pub struct Photo {
     pub color: u32
 }
 
+/// Anything longer is not a photo a phone can open.
+priv const LONGEST_SIDE: u64 = 10000u64
+
+pub fn Photo.is_sound(p: Photo) -> bool {
+    p.number < MOST_PHOTOS && p.width > 0u64 && p.width <= LONGEST_SIDE && p.height > 0u64 && p.height <= LONGEST_SIDE
+}
+
 /// Height as a share of the width.
 pub fn Photo.ratio(p: Photo) -> f32 { p.height.to_f32() / p.width.to_f32() }
 
@@ -64,4 +78,10 @@ pub struct Catalog {
     pub coupons: Vec<Coupon> = []
     /// Where the reader gets orders sent to.
     pub address: Address
+}
+
+/// The product with this [id].
+pub fn Catalog.product(c: Catalog, id: u64) -> Option<Product> {
+    for product in c.products { if product.id == id { return .Some(product.clone()) } }
+    .None
 }

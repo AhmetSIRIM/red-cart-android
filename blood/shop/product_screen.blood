@@ -17,7 +17,6 @@ priv const END_SPACE: f32 = 120.0
 
 /// The product the reader opened.
 pub struct OpenProduct {
-    pub index: u64
     pub product: Product
     pub comments: Vec<Comment> = []
     pub coupons: Vec<Coupon> = []

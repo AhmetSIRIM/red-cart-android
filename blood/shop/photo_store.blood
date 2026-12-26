@@ -1,7 +1,7 @@
 /// Keeps the photos near the screen open and lets go of the others.
 namespace shop
 
-/// A photo with a number from here on is not taken in.
+/// The numbers of all photos are below this.
 pub const MOST_PHOTOS: u64 = 1000u64
 
 /// What Blood's Android host allows for all open images together, at four bytes per pixel.
@@ -25,16 +25,15 @@ pub struct PhotoStore {
     pub open_bytes: u64
 }
 
-/// Room for [count] photos, numbered from zero.
-pub fn PhotoStore.new(count: u64) -> PhotoStore {
+pub fn PhotoStore.new() -> PhotoStore {
     PhotoStore {
-        files: [Vec.new<u8>() for _ in 0..count]
-        states: [PhotoState.Missing for _ in 0..count]
+        files: [Vec.new<u8>() for _ in 0..MOST_PHOTOS]
+        states: [PhotoState.Missing for _ in 0..MOST_PHOTOS]
         open_bytes: 0u64
     }
 }
 
-/// Takes in the file of photo [number]. Refuses an unknown number and a second file for a photo.
+/// Takes in the file of photo [number]. Refuses a number that is too high and a second file for a photo.
 pub fn PhotoStore.add_file(mut s: PhotoStore, number: u64, file: [u8]) -> bool {
     if number >= s.files.len() || !(s.states.view_of()[number] is .Missing) { return false }
     s.files[number] = file.to_vec()
