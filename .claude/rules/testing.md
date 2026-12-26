@@ -47,6 +47,11 @@ device before, and get its products from us:
 
   Why: the numbers of one app say little. The goal is to compare.
 
+- Before looking for the cause of a bad number from an emulator in the app, measure it on a real phone.
+
+  Why: on the emulator Red Cart stuttered more than CoolMall and seemed to leak memory. On a real phone it
+  did neither.
+
 - Take limits from official documentation where it has one. Otherwise set our own, and say that it is ours.
 
   Why: a documented limit is easier to trust than one we made up, and readers can tell the two apart.
