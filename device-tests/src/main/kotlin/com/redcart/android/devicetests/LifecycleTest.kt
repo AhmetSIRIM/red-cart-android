@@ -87,6 +87,42 @@ class LifecycleTest {
     }
 
     @Test
+    fun theTypesStayAtTheirGroupAfterAndroidStoppedTheAppInTheBackground() {
+        assumeTrue("the labels are those of our own app", shop.app == TestedApp.RedCart)
+        shop.start()
+        shop.openCategories()
+        shop.tap("Jewelry")
+        shop.waitFor("Rings")
+        shop.waitUntilGone("Teapots")
+        shop.killInBackground()
+        shop.start()
+        shop.waitFor("Rings")
+        shop.waitUntilSelected("Jewelry")
+        shop.waitUntilGone("Teapots")
+    }
+
+    @Test
+    fun theFoundProductsAndTheOpenFilterSurviveARotationAndAStop() {
+        assumeTrue("the labels are those of our own app", shop.app == TestedApp.RedCart)
+        shop.start()
+        shop.openLamps()
+        shop.tap("Filter")
+        shop.write("Lowest price", "4000")
+        shop.turnToLandscape()
+        shop.waitFor("4000")
+        shop.turnToPortrait()
+        shop.waitFor("4000")
+        shop.killInBackground()
+        shop.start()
+        shop.waitFor("4000")
+        shop.waitUntilSelected("Lamps")
+        shop.tap("Confirm")
+        shop.waitUntilGone("Confirm")
+        shop.waitFor(DEAR_LAMP)
+        shop.waitUntilGone(LAMP)
+    }
+
+    @Test
     fun theSheetAndItsChoiceSurviveARotation() {
         shop.start()
         shop.openJug()

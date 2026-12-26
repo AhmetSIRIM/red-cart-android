@@ -1,0 +1,177 @@
+/// Where everything stands on the tab with the types, in the proportions of CoolMall's `CategoryScreen`: see
+/// `licenses/CoolMall.txt`.
+namespace shop
+
+priv const GROUPS_WIDTH: f32 = 100.0
+/// In large text the groups may take this share of the screen.
+priv const MOST_GROUPS_SHARE: f32 = 0.36
+priv const GROUP_HEIGHT: f32 = 50.0
+priv const GROUP_PAD: f32 = 6.0
+/// The marked group is written this much larger.
+priv const MARKED_SCALE: f32 = 1.2
+priv const TYPES_PAD: f32 = 8.0
+priv const TYPES_TOP: f32 = 16.0
+priv const TYPE_PAD: f32 = 8.0
+priv const LEAST_COLUMNS: u64 = 3u64
+/// Large text takes one column away, and gets smaller if its words are still too long.
+priv const LARGE_TEXT_COLUMNS: u64 = 2u64
+/// On a wide screen more columns keep the photos below this.
+priv const MOST_TYPE_WIDTH: f32 = 168.0
+priv const GROUP_SPACING: f32 = 32.0
+/// The upright bar before a title, and where the title begins behind it.
+priv const TITLE_BAR: f32 = 20.0
+priv const TITLE_START: f32 = 12.0
+/// Names of groups and types end in an ellipsis after as many lines.
+priv const NAME_LINES: u16 = 3u16
+
+/// One group, on both sides of the tab.
+pub struct LaidGroup {
+    /// The name on the left.
+    pub mark_lines: Vec<str>
+    pub mark_top: f32
+    pub mark_height: f32
+    /// The name again, over its types.
+    pub title_lines: Vec<str>
+    pub title_height: f32
+    /// Where that title is.
+    pub top: f32
+    pub height: f32
+    /// The name of each type below its photo.
+    pub names: Vec<Vec<str>>
+    pub row_heights: Vec<f32>
+}
+
+pub struct CategoryLayout {
+    pub groups: Vec<LaidGroup> = []
+    pub groups_width: f32 = GROUPS_WIDTH
+    pub mark_size: f32 = 0.0
+    pub columns: u64 = LEAST_COLUMNS
+    pub type_width: f32 = 0.0
+    /// The names of the types.
+    pub name_size: LineSize = LineSize { size: 0.0, height: 0.0 }
+    /// The height of all types together.
+    pub height: f32 = 0.0
+}
+
+/// A place among the types that means the same in every layout.
+@derive(Copy, Eq, bind.Pack)
+pub struct GroupAnchor {
+    group: u64 = 0u64
+    /// How much of the group and the space below it is above the screen.
+    share: f32 = 0.0
+}
+
+pub fn GroupAnchor.is_sound(a: GroupAnchor) -> bool { a.group < MOST_TYPES && a.share >= 0.0 && a.share <= 1.0 }
+
+/// The width of the longest word in [names].
+priv fn longest_word(names: Vec<str>, size: f32, weight: u16, glyphs: GlyphWidths) -> f32 {
+    let widest: f32 = 0.0
+    for name in names { for word in name.split(" ") { widest = std.num.max(widest, line_width(word, size, weight, glyphs)) } }
+    widest
+}
+
+priv fn lay_out_category(groups: Vec<TypeGroup>, s: ProductScreen, glyphs: GlyphWidths) -> CategoryLayout {
+    let body = s.sizes.body
+    let small = s.sizes.small
+    let full_size = body.size * MARKED_SCALE
+    let group_word = longest_word([group.name.clone() for group in groups], full_size, 700u16, glyphs) + 1.0
+    let groups_width = std.num.clamp(group_word + 2.0 * GROUP_PAD, GROUPS_WIDTH, std.num.max(s.width * MOST_GROUPS_SHARE, GROUPS_WIDTH))
+    let mark_room = groups_width - 2.0 * GROUP_PAD
+    // A long word gets smaller rather than breaking in two.
+    let mark_size = full_size * std.num.min(mark_room / group_word, 1.0)
+    let types_width = std.num.max(s.width - groups_width - 2.0 * TYPES_PAD, 1.0)
+    let names: Vec<str> = []
+    for group in groups { for each in group.types { names.push(each.name.clone()) } }
+    let type_word = longest_word(names, small.size, 400u16, glyphs) + 1.0
+    let columns = std.num.max((types_width / MOST_TYPE_WIDTH).to_u64(), LEAST_COLUMNS)
+    while columns > LARGE_TEXT_COLUMNS && types_width / columns.to_f32() - 2.0 * TYPE_PAD < type_word { columns -= 1u64 }
+    let type_width = types_width / columns.to_f32()
+    let photo = std.num.max(type_width - 2.0 * TYPE_PAD, 1.0)
+    let name_size = small.resized(small.size * std.num.min(photo / type_word, 1.0))
+    let laid: Vec<LaidGroup> = []
+    let mark_top: f32 = 0.0
+    let top = TYPES_TOP
+    for group in groups {
+        let mark_lines = break_lines(group.name, mark_size, 700u16, mark_room, NAME_LINES, glyphs)
+        let mark_height = std.num.max(GROUP_HEIGHT, mark_lines.len().to_f32() * mark_line(mark_size, body) + 2.0 * GROUP_PAD)
+        let names: Vec<Vec<str>> = [break_lines(each.name, name_size.size, 400u16, photo, NAME_LINES, glyphs) for each in group.types]
+        let row_heights: Vec<f32> = []
+        for i: u64 in 0..names.len() {
+            let height = 2.0 * TYPE_PAD + photo + 4.0 + names[i].len().to_f32() * name_size.height
+            if i % columns == 0u64 { row_heights.push(height) } else {
+                let row = i / columns
+                row_heights[row] = std.num.max(row_heights[row], height)
+            }
+        }
+        let title_lines = break_lines(group.name, s.sizes.heading.size, 700u16, std.num.max(types_width - TITLE_START, 1.0), NAME_LINES, glyphs)
+        let title_height = std.num.max(title_lines.len().to_f32() * s.sizes.heading.height, TITLE_BAR) + SMALL_GAP
+        let height = title_height
+        for row in row_heights { height += row }
+        laid.push(LaidGroup { mark_lines, mark_top, mark_height, title_lines, title_height, top, height, names, row_heights })
+        mark_top += mark_height
+        top += height + GROUP_SPACING
+    }
+    CategoryLayout { groups: laid, groups_width, mark_size, columns, type_width, name_size, height: top - GROUP_SPACING + SMALL_GAP + TYPES_TOP }
+}
+
+/// The height of a line of a name on the left at its full [size].
+priv fn mark_line(size: f32, body: LineSize) -> f32 { body.resized(size).height }
+
+pub fn CategoryLayout.mark_top(l: CategoryLayout, group: u64) -> f32 { l.groups[group].mark_top }
+
+pub fn CategoryLayout.mark_height(l: CategoryLayout, group: u64) -> f32 { l.groups[group].mark_height }
+
+pub fn CategoryLayout.anchor_at(l: CategoryLayout, offset: f32) -> GroupAnchor {
+    let anchor = GroupAnchor {}
+    for i: u64 in 0..l.groups.len() {
+        let group = l.groups[i]
+        let above = offset - (group.top - TYPES_TOP)
+        if above < 0.0 { break }
+        anchor = GroupAnchor { group: i, share: std.num.min(above / (group.height + GROUP_SPACING), 1.0) }
+    }
+    anchor
+}
+
+/// The offset with [anchor] at the top of the [shown] height, or as close as it gets. The first one when there is no such group any more.
+pub fn CategoryLayout.offset_at(l: CategoryLayout, anchor: GroupAnchor, shown: f32) -> f32 {
+    if anchor.group >= l.groups.len() { return 0.0 }
+    let group = l.groups[anchor.group]
+    std.num.clamp(group.top - TYPES_TOP + anchor.share * (group.height + GROUP_SPACING), 0.0, std.num.max(l.height - shown, 0.0))
+}
+
+/// The group that the reader looks at: the first one with its middle in the upper half of the [shown] height, or the
+/// first one that begins there, or the one that fills it.
+pub fn CategoryLayout.group_in_view(l: CategoryLayout, offset: f32, shown: f32) -> u64 {
+    let begins: Option<u64> = .None
+    let fills: Option<u64> = .None
+    for i: u64 in 0..l.groups.len() {
+        let top = l.groups[i].top - TYPES_TOP - offset
+        let end = top + l.groups[i].height
+        if end <= 0.0 || top >= shown { continue }
+        let middle = (top + end) / 2.0
+        if middle > 0.0 && middle < shown / 2.0 { return i }
+        if top >= 0.0 && begins is .None { begins = .Some(i) }
+        if fills is .None { fills = .Some(i) }
+    }
+    begins ?? fills ?? 0u64
+}
+
+/// Whether any of [group] is on the screen.
+pub fn CategoryLayout.is_in_sight(l: CategoryLayout, group: u64, offset: f32, shown: f32) -> bool {
+    let top = l.groups[group].top - offset
+    top < shown && top + l.groups[group].height > 0.0
+}
+
+/// The photos of the types, those closest to the middle of the [shown] height first.
+pub fn CategoryLayout.photos_near(l: CategoryLayout, groups: Vec<TypeGroup>, offset: f32, shown: f32, limit: u64) -> Vec<Photo> {
+    let middle = offset + shown / 2.0
+    let near: Vec<(f32, Photo)> = []
+    for i: u64 in 0..l.groups.len() {
+        let top = l.groups[i].top + l.groups[i].title_height
+        for place: u64 in 0..groups[i].types.len() {
+            if place > 0u64 && place % l.columns == 0u64 { top += l.groups[i].row_heights[place / l.columns - 1u64] }
+            if groups[i].types[place].photo is .Some(photo) { near.push((std.f32.abs(top + l.type_width / 2.0 - middle), photo)) }
+        }
+    }
+    nearest_photos(near, limit)
+}

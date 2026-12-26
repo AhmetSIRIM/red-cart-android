@@ -32,11 +32,12 @@ priv struct SavedPlace {
     cart_offset: f32 = 0.0
     /// Whether the cart is there to delete from it. Its lines are not part of the place.
     deleting: bool = false
+    category: Stand = Stand {}
 }
 
 /// Whether this is where the shop begins.
 priv fn SavedPlace.is_first(p: SavedPlace) -> bool {
-    p.anchor is .None && p.pages.is_empty() && p.tab == .Home && p.cart_offset == 0.0 && !p.deleting
+    p.anchor is .None && p.pages.is_empty() && p.tab == .Home && p.cart_offset == 0.0 && !p.deleting && p.category == Stand {}
 }
 
 /// None when [page] is too much to keep.
@@ -75,7 +76,7 @@ pub fn Shop.saved_state(s: Shop, offset: f32) -> Vec<u8> {
         let .Some(saved) = saved_page(s, page) else { break }
         pages.push(saved)
     }
-    let place = SavedPlace { anchor, pages, tab: s.tab, cart_offset: s.cart_tab.offset, deleting: s.cart.deleting }
+    let place = SavedPlace { anchor, pages, tab: s.tab, cart_offset: s.cart_tab.offset, deleting: s.cart.deleting, category: s.category.stand }
     if place.is_first() && s.cart.selected_count() == 0u64 { return [] }
     let state = pack_saved(SAVED_PLACE, place)
     if state.len() <= MOST_SAVED_BYTES { return state }
@@ -108,6 +109,7 @@ pub fn Shop.restore(mut s: Shop, state: [u8]) -> bool {
     let .Some(place) = saved else { return false }
     if place.anchor is .Some(a) && !a.is_sound() { return false }
     if !is_length(place.cart_offset) || place.pages.len() > PAGES.len() { return false }
+    if !is_stand_sound(place.category) { return false }
     for page in place.pages {
         if !restore_page(mut s, page) {
             s.pages = PageStack.new()
@@ -120,6 +122,7 @@ pub fn Shop.restore(mut s: Shop, state: [u8]) -> bool {
         }
     }
     s.tab = place.tab
+    restore_category(mut s, place.category)
     s.cart_tab = ScrollPlace.starting(place.cart_offset)
     s.cart.deleting = place.deleting
     if place.anchor is .Some(anchor) { s.feed.await_card(anchor.index) }

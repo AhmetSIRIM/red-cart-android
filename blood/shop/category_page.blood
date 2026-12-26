@@ -1,0 +1,162 @@
+/// The tab with the types of products: their groups on the left, and the types of every group on the right. Both sides
+/// stay in step.
+namespace shop
+
+/// How long the types take to scroll to a group that the reader chooses.
+priv const GLIDE_NS: u64 = 300000000u64
+/// Two scroll positions closer than this are the same one.
+priv const SAME_PLACE: f32 = 1.0
+
+/// The types on their way to a group.
+@derive(Copy, Eq)
+priv struct Glide {
+    from: f32
+    to: f32
+    began_ns: u64
+    /// Whether the types have taken the first step.
+    is_moving: bool = false
+}
+
+pub struct Category {
+    /// The group marked on the left.
+    pub selected: u64 = 0u64
+    pub layout: CategoryLayout = CategoryLayout {}
+    /// How far the types are scrolled.
+    pub place: ScrollPlace = ScrollPlace {}
+    priv glide: Option<Glide> = .None
+    /// Where the shop itself scrolled the types last. The mark stays there, and only a finger moves it on.
+    priv sent: f32 = 0.0
+    /// Whether the marked group may be out of sight on the left.
+    priv is_mark_due: bool = false
+    /// Where the reader was last. A screen too low or too high for it shows what is closest, and forgets nothing.
+    priv stand: Stand = Stand {}
+    /// The height that the types were last laid out for.
+    priv shown_height: f32 = 0.0
+}
+
+/// A place of the reader on this tab that means the same on every screen.
+@derive(Copy, Eq, bind.Pack)
+priv struct Stand {
+    selected: u64 = 0u64
+    anchor: GroupAnchor = GroupAnchor {}
+}
+
+@derive(Copy, Eq)
+pub enum CategoryMsg {
+    /// A tap on the group at this place.
+    Select { index: u64 }
+    /// A tap on the type with this id.
+    Open { id: u64 }
+    Retry
+}
+
+priv fn on_category(mut s: Shop, msg: CategoryMsg) {
+    match msg {
+        .Select { index } => {
+            if index == s.category.selected || index >= s.category.layout.groups.len() { return }
+            s.category.selected = index
+            s.category.is_mark_due = true
+            // A place to start from that nobody has asked for yet is behind the times now.
+            let _ = s.category.place.take_start()
+            s.category.stand = Stand { selected: index, anchor: GroupAnchor { group: index } }
+            s.category.glide = .Some(Glide { from: s.category.place.offset, to: s.category.layout.offset_at(s.category.stand.anchor, types_height(s)), began_ns: s.now_ns })
+        }
+        .Open { id } => open_results(mut s, ProductQuery { types: [id] })
+        .Retry => retry_types(mut s)
+    }
+}
+
+/// The height of the part of the screen that shows the types.
+priv fn types_height(s: Shop) -> f32 {
+    let screen = tab_screen(s, s.feed.width)
+    std.num.max(screen.height - page_bar_height(screen), 1.0)
+}
+
+priv fn has_types(s: Shop) -> bool { !s.category.layout.groups.is_empty() }
+
+/// Whether the types are laid out for the height that they have now. The bars of the system can take their part later.
+priv fn is_category_fitted(s: Shop) -> bool { !has_types(s) || types_height(s) == s.category.shown_height }
+
+/// Lays the types out for the screen as it is now, with the reader at the same place.
+priv fn fit_category(mut s: Shop) {
+    if s.feed.width <= 0.0 || s.types.groups.is_empty() { return }
+    let shown = types_height(s)
+    s.category.shown_height = shown
+    s.category.layout = lay_out_category(s.types.groups, tab_screen(s, s.feed.width), s.glyphs)
+    s.category.glide = .None
+    let offset = s.category.layout.offset_at(s.category.stand.anchor, shown)
+    s.category.place = ScrollPlace.starting(offset)
+    s.category.sent = offset
+    // On another screen the marked group can be further down, and the server may not have it any more.
+    let selected = s.category.stand.selected
+    let is_there = selected < s.types.groups.len() && s.category.layout.is_in_sight(selected, offset, shown)
+    s.category.selected = if is_there { selected } else { s.category.layout.group_in_view(offset, shown) }
+    s.category.is_mark_due = true
+}
+
+/// Where to scroll the types now, once each time they come up and all along the way to a group.
+priv fn next_types_place(mut s: Shop) -> Option<f32> {
+    let .Some(glide) = s.category.glide else { return s.category.place.take_start() }
+    let share = if s.wants_stillness { 1.0 } else { std.num.min(s.now_ns.saturating_sub(glide.began_ns).to_f32() / GLIDE_NS.to_f32(), 1.0) }
+    // Fast at first, and slower towards the end.
+    let left = 1.0 - share
+    let offset = glide.to + (glide.from - glide.to) * left * left * left
+    s.category.glide = if share >= 1.0 { .None } else { .Some(Glide { is_moving: true, ..glide }) }
+    s.category.sent = offset
+    .Some(offset)
+}
+
+/// Ends a glide when the types are not where it has left them, but at [offset]: a finger has taken over, and the next step
+/// would pull them away from it. A host asks before `Shop.take_page_start`. Returns whether that changes the picture.
+pub fn Shop.yield_to_finger(mut s: Shop, offset: f32) -> bool {
+    if s.tab != .Category || s.pages.front() is .Some(_) { return false }
+    let .Some(glide) = s.category.glide else { return false }
+    if !glide.is_moving || std.f32.abs(offset - s.category.sent) <= SAME_PLACE { return false }
+    s.category.glide = .None
+    s.category.selected = s.category.layout.group_in_view(offset, types_height(s))
+    s.category.is_mark_due = true
+    true
+}
+
+/// Takes where the types are scrolled to, and marks the group in view. Returns whether that changes the picture.
+priv fn types_scrolled(mut s: Shop, offset: f32) -> bool {
+    let before = s.category.place.offset
+    if offset == before { return false }
+    s.category.place.offset = offset
+    if std.f32.abs(offset - s.category.sent) <= SAME_PLACE { return false }
+    s.category.sent = -SAME_PLACE - 1.0
+    let shown = types_height(s)
+    let group = s.category.layout.group_in_view(offset, shown)
+    let is_other = group != s.category.layout.group_in_view(before, shown)
+    if is_other {
+        s.category.selected = group
+        s.category.is_mark_due = true
+    }
+    s.category.stand = Stand { selected: s.category.selected, anchor: s.category.layout.anchor_at(offset) }
+    is_other
+}
+
+/// The groups on the left, while they are there to scroll.
+pub fn Shop.groups_scroll(s: Shop) -> Option<ui.Id> {
+    if s.tab != .Category || s.pages.front() is .Some(_) || !has_types(s) { return .None }
+    .Some(groups_scroll_in(tab_root(.Category)))
+}
+
+/// How far to scroll the groups, which are now at [offset], so that the marked one is in sight. None when it is already.
+pub fn Shop.take_groups_place(mut s: Shop, offset: f32) -> Option<f32> {
+    if !s.category.is_mark_due { return .None }
+    s.category.is_mark_due = false
+    let top = s.category.layout.mark_top(s.category.selected)
+    let end = top + s.category.layout.mark_height(s.category.selected) - types_height(s)
+    if offset > top { .Some(top) } else if offset < end { .Some(std.num.min(end, top)) } else { .None }
+}
+
+priv fn category_photos(s: Shop, limit: u64) -> Vec<Photo> { s.category.layout.photos_near(s.types.groups, s.category.place.offset, types_height(s), limit) }
+
+priv fn is_stand_sound(saved: Stand) -> bool { saved.selected < MOST_TYPES && saved.anchor.is_sound() }
+
+/// Goes back to [saved] as soon as the types are here.
+priv fn restore_category(mut s: Shop, saved: Stand) {
+    s.category = Category { stand: saved }
+    if s.tab == .Category { ask_for_types(mut s) }
+}

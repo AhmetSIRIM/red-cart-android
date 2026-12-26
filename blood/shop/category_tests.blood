@@ -1,0 +1,248 @@
+namespace shop
+
+priv fn tap_category(mut app: Shop, msg: CategoryMsg) {
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.Category { msg }, mut cmds)
+}
+
+/// A shop on the tab with the types of a stub server.
+priv fn shop_on_category_tab() -> Shop {
+    let app = started_shop(PHONE)
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.SelectTab { tab: .Category }, mut cmds)
+    serve(mut app)
+    app
+}
+
+/// Does what a host does after each event, with the types at [offset]. Returns where they are then.
+priv fn host_step(mut app: Shop, offset: f32) -> f32 {
+    let _ = app.yield_to_finger(offset)
+    let shown = app.take_page_start() ?? offset
+    let _ = app.page_scrolled(shown)
+    shown
+}
+
+/// Lets the shop scroll the types until they stand still.
+priv fn let_glide(mut app: Shop) {
+    let offset = app.category.place.offset
+    for _ in 0..100 {
+        if app.category.glide is .None { break }
+        offset = host_step(mut app, offset)
+        app.now_ns += 16000000u64
+    }
+    assert app.category.glide is .None && app.category.place.offset == offset
+}
+
+test "the tab between home and the cart asks for the types once and shows them in their groups" {
+    let app = started_shop(PHONE)
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.SelectTab { tab: .Category }, mut cmds)
+    assert screen_labels(app).contains("Loading...") && app.page_scroll() is .None && app.take_requests() == [Request.Types]
+    assert app.take_answer(stub_answer(.Types))
+    let labels = screen_labels(app)
+    for label in ["Category", "Group 1", "Type 21", "Home", "Cart"] { assert labels.contains(label) }
+    assert !labels.contains("All Products") && !labels.contains("Back")
+    app.on(Msg.SelectTab { tab: .Home }, mut cmds)
+    app.on(Msg.SelectTab { tab: .Category }, mut cmds)
+    assert app.take_requests().is_empty() && app.page_scroll() is .Some(_)
+}
+
+test "types that did not come can be asked for again from the tab" {
+    let app = started_shop(PHONE)
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.SelectTab { tab: .Category }, mut cmds)
+    fail_requests(mut app)
+    assert has_failed(app) && screen_labels(app).contains("Home")
+    tap_category(mut app, .Retry)
+    serve(mut app)
+    assert screen_labels(app).contains("Type 21")
+}
+
+test "the notice of the tab has room above the bar with the tabs" {
+    let app = shop_between_bars()
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.SelectTab { tab: .Category }, mut cmds)
+    fail_requests(mut app)
+    assert notice_fits(app, tab_root(.Category))
+}
+
+test "a shop without types says so" {
+    let app = started_shop(PHONE)
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.SelectTab { tab: .Category }, mut cmds)
+    let _ = app.take_requests()
+    assert app.take_answer(Answer { request: .Types, outcome: .Types { groups: [] } })
+    assert screen_labels(app).contains("No Categories") && app.page_scroll() is .None
+    tap_category(mut app, .Retry)
+    assert app.take_requests() == [Request.Types]
+}
+
+test "a tap on a type opens its products, and Back leads to the tab" {
+    let app = shop_on_category_tab()
+    tap_category(mut app, .Open { id: 32u64 })
+    assert app.take_requests() == [Request.ResultPage { query: ResultQuery { wanted: ProductQuery { types: [32u64] } }, page: 1u64 }]
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.Close { page: .Results }, mut cmds)
+    assert app.pages.front() is .None && app.tab == .Category
+}
+
+test "a tap on a group glides to its types, and the mark waits for it there" {
+    let app = shop_on_category_tab()
+    let _ = app.take_page_start()
+    tap_category(mut app, .Select { index: 3u64 })
+    assert app.category.selected == 3u64
+    let first = app.take_page_start() ?? -1.0
+    let _ = app.page_scrolled(first)
+    app.now_ns += GLIDE_NS / 2u64
+    let halfway = app.take_page_start() ?? -1.0
+    let _ = app.page_scrolled(halfway)
+    let end = app.category.layout.offset_at(GroupAnchor { group: 3u64 }, types_height(app))
+    assert first == 0.0 && halfway > 0.0 && halfway < end && app.category.selected == 3u64
+    let_glide(mut app)
+    assert app.category.place.offset == end && app.category.selected == 3u64
+}
+
+test "less motion means no glide" {
+    let app = shop_on_category_tab()
+    app.wants_stillness = true
+    tap_category(mut app, .Select { index: 3u64 })
+    assert app.take_page_start() == .Some(app.category.layout.offset_at(GroupAnchor { group: 3u64 }, types_height(app))) && app.take_page_start() is .None
+}
+
+test "the last group keeps its mark although the types end below it" {
+    let app = shop_on_category_tab()
+    tap_category(mut app, .Select { index: STUB_GROUPS - 1u64 })
+    let_glide(mut app)
+    assert app.category.selected == STUB_GROUPS - 1u64
+    assert app.category.place.offset <= app.category.layout.height - types_height(app)
+}
+
+test "scrolling the types moves the mark to the group in view" {
+    let app = shop_on_category_tab()
+    let _ = app.take_page_start()
+    let seen: Vec<u64> = [app.category.selected]
+    let offset: f32 = 0.0
+    while offset < app.category.layout.height - types_height(app) {
+        offset += 20.0
+        if app.page_scrolled(offset) { seen.push(app.category.selected) }
+    }
+    assert seen.len() >= 4u64
+    for i: u64 in 1..seen.len() { assert seen[i] == seen[i - 1u64] + 1u64 }
+    assert !app.page_scrolled(offset)
+}
+
+test "a finger that stops a glide decides where the mark is" {
+    let app = shop_on_category_tab()
+    tap_category(mut app, .Select { index: STUB_GROUPS - 1u64 })
+    let _ = host_step(mut app, 0.0)
+    app.now_ns += GLIDE_NS / 4u64
+    let halfway = host_step(mut app, 0.0)
+    assert halfway > 100.0 && app.category.selected == STUB_GROUPS - 1u64
+    // Android moves the types with the finger before the shop hears of it.
+    app.now_ns += GLIDE_NS / 4u64
+    assert host_step(mut app, halfway - 20.0) == halfway - 20.0
+    assert app.category.selected == app.category.layout.group_in_view(halfway - 20.0, types_height(app)) && app.category.selected != STUB_GROUPS - 1u64
+    app.now_ns += GLIDE_NS / 4u64
+    assert host_step(mut app, 0.0) == 0.0 && app.category.selected == 0u64
+}
+
+test "the marked group is brought into sight on a low screen, once" {
+    let app = started_shop(ui.Size { w: 800.0, h: 360.0 })
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.SelectTab { tab: .Category }, mut cmds)
+    serve(mut app)
+    assert app.groups_scroll() is .Some(_) && app.take_groups_place(0.0) is .None
+    tap_category(mut app, .Select { index: STUB_GROUPS - 1u64 })
+    let offset = app.take_groups_place(0.0) ?? 0.0
+    let layout = app.category.layout
+    let end = layout.mark_top(STUB_GROUPS - 1u64) + layout.mark_height(STUB_GROUPS - 1u64)
+    assert offset == end - types_height(app) && app.take_groups_place(offset) is .None
+    tap_category(mut app, .Select { index: 0u64 })
+    assert app.take_groups_place(offset) == .Some(0.0)
+}
+
+test "the tab comes back with the same group at the top on a screen of another shape" {
+    let app = shop_on_category_tab()
+    tap_category(mut app, .Select { index: 3u64 })
+    let_glide(mut app)
+    let again = new_shop()
+    assert again.restore(app.saved_state(0.0).view_of()) && again.tab == .Category
+    let _ = again.show(ui.Size { w: 800.0, h: 400.0 }, 0.0)
+    // What was saved before the types are here again is not lost.
+    assert again.saved_state(0.0) == app.saved_state(0.0)
+    serve(mut again)
+    assert again.category.selected == 3u64
+    assert again.take_page_start() == .Some(again.category.layout.offset_at(GroupAnchor { group: 3u64 }, types_height(again)))
+    // A new text size keeps the place as well.
+    again.text_sizes.small = again.text_sizes.small.resized(24.0)
+    let _ = again.show(ui.Size { w: 800.0, h: 400.0 }, 0.0)
+    assert again.take_page_start() == .Some(again.category.layout.offset_at(GroupAnchor { group: 3u64 }, types_height(again))) && again.category.selected == 3u64
+}
+
+test "a screen that is too high for a while loses nothing" {
+    let app = shop_on_category_tab()
+    tap_category(mut app, .Select { index: 4u64 })
+    let_glide(mut app)
+    let offset = app.category.place.offset
+    // The bars of the system are not known yet when Android opens the screen again.
+    app.safe_area = ui.Insets.all(0.0)
+    let _ = app.show(ui.Size { w: PHONE.w, h: PHONE.h + 200.0 }, 0.0)
+    assert app.take_page_start() is .Some(other) && other < offset
+    let _ = app.show(PHONE, 0.0)
+    assert app.take_page_start() == .Some(offset) && app.category.selected == 4u64
+}
+
+test "the mark goes to the group in view when the marked one is out of sight on another screen" {
+    let app = shop_on_category_tab()
+    let offset: f32 = 0.0
+    // A group that begins below the one at the top of the screen.
+    while app.category.selected == app.category.stand.anchor.group && offset < app.category.layout.height {
+        offset += 10.0
+        let _ = app.page_scrolled(offset)
+    }
+    let marked = app.category.selected
+    assert marked > app.category.stand.anchor.group
+    app.text_sizes.small = app.text_sizes.small.resized(24.0)
+    let _ = app.show(ui.Size { w: 400.0, h: 240.0 }, 0.0)
+    let shown = types_height(app)
+    assert !app.category.layout.is_in_sight(marked, app.category.place.offset, shown)
+    assert app.category.layout.is_in_sight(app.category.selected, app.category.place.offset, shown)
+}
+
+test "a saved place among types that are not there any more is still a place" {
+    let app = new_shop()
+    let far = Stand { selected: MOST_TYPES - 1u64, anchor: GroupAnchor { group: MOST_TYPES - 1u64, share: 0.5 } }
+    assert app.restore(pack_saved(SAVED_PLACE, SavedPlace { anchor: .None, tab: .Category, category: far }).view_of())
+    let _ = app.show(PHONE, 0.0)
+    serve(mut app)
+    assert app.category.selected == 0u64 && app.take_page_start() == .Some(0.0)
+    let wrong: Vec<Stand> = [
+        Stand { selected: MOST_TYPES }, Stand { anchor: GroupAnchor { group: MOST_TYPES } }
+        Stand { anchor: GroupAnchor { share: std.f32.NAN } }, Stand { anchor: GroupAnchor { share: 1.5 } }
+    ]
+    for category in wrong {
+        let refused = new_shop()
+        assert !refused.restore(pack_saved(SAVED_PLACE, SavedPlace { anchor: .None, category }).view_of()) && refused.tab == .Home
+    }
+}
+
+test "names keep whole words in every text size, with fewer types side by side when they need it" {
+    let groups: Vec<TypeGroup> = [TypeGroup { id: 1u64, name: "Photography", types: [ProductType { id: 2u64, name: "Desks and Tableware", photo: .None }] }]
+    for scale in [1.0f32, 1.3, 2.0] {
+        for width in [320.0f32, 411.0, 1200.0] {
+            let sizes = TextSizes { small: TextSizes {}.small.resized(12.0 * scale), body: TextSizes {}.body.resized(14.0 * scale) }
+            let screen = ProductScreen { width, height: 700.0, safe_area: ui.Insets.all(0.0), sizes, palette: Palette.light(), entered: 1.0 }
+            let layout = lay_out_category(groups, screen, GlyphWidths.uniform(0.5))
+            assert layout.groups[0].mark_lines == ["Photography"]
+            for line in layout.groups[0].names[0] { assert "Desks and Tableware".split(" ").contains(line.split(" ")[0].clone()) }
+            assert layout.type_width <= MOST_TYPE_WIDTH * 1.5 && layout.groups_width <= width * 0.4
+        }
+    }
+}
+
+test "the photos in sight are wanted first on the tab" {
+    let app = shop_on_category_tab()
+    assert app.wanted_photos(OPEN_PHOTO_BYTES)[0].number < 40u64
+    let _ = app.page_scrolled(app.category.layout.height - types_height(app))
+    assert app.wanted_photos(OPEN_PHOTO_BYTES)[0].number >= 50u64
+}

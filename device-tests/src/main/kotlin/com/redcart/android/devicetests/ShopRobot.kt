@@ -347,6 +347,8 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         val old = waitForWindow(other = null)
         change()
         waitForWindow(other = old)
+        // Until the new screen says something, everything on it would count as gone.
+        check(device.wait({ labels().isNotEmpty() }, TIMEOUT)) { "the new screen stays empty" }
     }
 
     private fun waitForWindow(other: String?): String {
@@ -383,10 +385,16 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         repeat(20) {
             SystemClock.sleep(200)
             val next = screenshot(scale)
-            if (next.sameAs(last)) return next
+            // While Android turns the screen it is black for a moment.
+            if (next.sameAs(last) && !next.isOfOneColor()) return next
             last = next
         }
         error("the screen does not come to rest")
+    }
+
+    private fun Bitmap.isOfOneColor(): Boolean {
+        val pixels = IntArray(width * height).also { getPixels(it, 0, width, 0, 0, width, height) }
+        return pixels.all { it == pixels[0] }
     }
 
     private fun screenshot(scale: Int): Bitmap {

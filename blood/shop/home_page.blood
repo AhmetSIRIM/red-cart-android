@@ -25,9 +25,11 @@ pub fn Shop.show(mut s: Shop, size: ui.Size, offset: f32) -> Shown {
     let height = std.num.max(size.h - s.safe_area.top - tab_bar_height(s.text_sizes, s.safe_area), 1.0)
     // Until the window has a size there is nothing to lay out.
     if width <= 0.0 || size.h <= 0.0 { return Shown { redraw: false, scroll_by: 0.0 } }
+    let has_other_height = !is_category_fitted(s)
+    if has_other_height { fit_category(mut s) }
     let is_fitted = width == s.feed.width && s.text_sizes == s.feed.sizes && !s.glyphs_changed
     let goes_back = s.restored is .Some(_) && !s.feed.is_waiting()
-    if is_fitted && !goes_back { return Shown { redraw: s.feed.show(offset, height), scroll_by: 0.0 } }
+    if is_fitted && !goes_back { return Shown { redraw: s.feed.show(offset, height) || has_other_height, scroll_by: 0.0 } }
     let anchor = if goes_back { s.restored } else { s.feed.anchor_at(offset) }
     if goes_back {
         s.restored = .None
@@ -38,6 +40,7 @@ pub fn Shop.show(mut s: Shop, size: ui.Size, offset: f32) -> Shown {
     let kept = s.feed.offset_of(anchor) ?? offset
     let _ = s.feed.show(kept, height)
     fit_results(mut s)
+    fit_category(mut s)
     Shown { redraw: true, scroll_by: kept - offset }
 }
 

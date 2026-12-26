@@ -18,6 +18,7 @@ pub enum Msg {
     Results { msg: ResultsMsg }
     OpenComments
     OpenCart
+    Category { msg: CategoryMsg }
     Cart { msg: CartMsg }
     Order { msg: OrderMsg }
     /// Asks once more for what did not come.
@@ -52,6 +53,7 @@ pub struct Shop {
     pub comment_list: CommentList
     pub results: Results
     pub types: TypeList
+    pub category: Category
     pub cart: Cart
     /// The ids of the products in the open cart that the server still has to tell the price and the stock of. The first
     /// one has been asked for.
@@ -65,6 +67,8 @@ pub struct Shop {
     pub clock: i64
     /// The time of the event a host is passing on, for the speed of a finger.
     pub now_ns: u64
+    /// The reader has asked Android for less motion.
+    pub wants_stillness: bool
     /// The card to go back to at the first layout.
     priv restored: Option<FeedAnchor>
     /// Whether the reader is back at a saved place.
@@ -77,8 +81,8 @@ pub struct Shop {
 pub fn Shop.new(move address: Address, move glyphs: GlyphWidths) -> Shop {
     Shop {
         safe_area: ui.Insets.all(0.0), text_sizes: TextSizes {}, palette: Palette.light(), glyphs: move glyphs, address: move address, photos: PhotoStore.new()
-        tab: .Home, feed: Feed.new(), cart_tab: ScrollPlace {}, pages: PageStack.new(), search: Search {}, product: .None, arrival: .Here, coupon_sheet: CouponSheet {}, wallet: CouponWallet {}, comment_list: CommentList {}, results: Results.new(ResultQuery {}), types: TypeList {}
-        cart: Cart {}, unchecked: [], order: .None, order_turned_ns: 0u64, toast: Toast {}, height: 0.0, clock: 0i64, now_ns: 0u64
+        tab: .Home, feed: Feed.new(), cart_tab: ScrollPlace {}, pages: PageStack.new(), search: Search {}, product: .None, arrival: .Here, coupon_sheet: CouponSheet {}, wallet: CouponWallet {}, comment_list: CommentList {}, results: Results.new(ResultQuery {}), types: TypeList {}, category: Category {}
+        cart: Cart {}, unchecked: [], order: .None, order_turned_ns: 0u64, toast: Toast {}, height: 0.0, clock: 0i64, now_ns: 0u64, wants_stillness: false
         restored: .None, is_resumed: false, glyphs_changed: false, outbox: []
     }
 }
@@ -95,6 +99,7 @@ pub fn Shop.shows(s: Shop, page: Page) -> bool { s.pages.holds(page) }
 /// The scroll view of the page in front, while it has something to scroll. The feed is asked for with `feed_scroll`.
 pub fn Shop.page_scroll(s: Shop) -> Option<ui.Id> {
     let .Some(page) = s.pages.front() else {
+        if s.tab == .Category && has_types(s) { return .Some(types_scroll_in(tab_root(.Category))) }
         return if s.tab == .Cart && !s.cart.is_empty() { .Some(cart_scroll_in(tab_root(.Cart))) } else { .None }
     }
     if page == .Results && s.results.filter.shown { return if s.types.state == .Complete { .Some(filter_scroll_in(ui.key("window"))) } else { .None } }
@@ -114,7 +119,7 @@ pub fn Shop.take_page_start(mut s: Shop) -> Option<f32> {
     match s.pages.front() {
         .Some(.Results) => if s.results.filter.shown { s.results.filter.place.take_start() } else { s.pages.take_start(.Results) }
         .Some(page) => s.pages.take_start(page)
-        .None => if s.tab == .Cart { s.cart_tab.take_start() } else { .None }
+        .None => match s.tab { .Home => .None, .Cart => s.cart_tab.take_start(), .Category => next_types_place(mut s) }
     }
 }
 
@@ -133,6 +138,7 @@ pub fn Shop.page_scrolled(mut s: Shop, offset: f32) -> bool {
         s.results.filter.place.offset = offset
         return false
     }
+    if front is .None && s.tab == .Category { return types_scrolled(mut s, offset) }
     let before = match front { .Some(page) => s.pages.offset_of(page), .None => s.cart_tab.offset }
     // This is asked after every event, and most of them do not scroll.
     if s.feed.width <= 0.0 || offset == before { return false }
@@ -226,6 +232,9 @@ priv fn draw_tabs(s: Shop, width: f32, mut v: ui.View<Msg>) {
     v.col("main-page", ui.Box { w: .Fixed(width), h: .Fill }) { mut v =>
         match s.tab {
             .Home => draw_home_page(s, width, mut v)
+            .Category => v.col("category", ui.Box { h: .Fill }) { mut v =>
+                draw_category_screen(s.category, s.types, s.photos, tab_screen(s, width), s.glyphs, { msg => Msg.Category { msg } }, mut v)
+            }
             .Cart => v.col("cart", ui.Box { h: .Fill }) { mut v =>
                 draw_cart_screen(s.cart, s.cart_tab.offset, s.photos, tab_screen(s, width), s.glyphs, .None, { msg => Msg.Cart { msg } }, mut v)
             }
@@ -257,7 +266,7 @@ priv fn draw_page(s: Shop, page: Page, width: f32, slid: f32, mut v: ui.View<Msg
 /// such a late tap must change nothing.
 priv fn comes_from_front(s: Shop, msg: Msg) -> bool {
     let from: Option<Page> = match msg {
-        .SelectTab | .Open | .RetryFeed => .None
+        .SelectTab | .Open | .RetryFeed | .Category => .None
         .Close { page } => .Some(page)
         // A finger that is already down goes on moving what it holds.
         .DragPhotos | .Picker { msg: .Sheet } | .Coupon { msg: .Sheet } | .Order { msg: .Coupon { msg: .Sheet } } => return true
@@ -324,6 +333,7 @@ impl ui.App<Msg> for Shop {
             .Picker { msg } => on_picker(mut s, msg, mut cmds)
             .Coupon { msg } => on_coupon(mut s, msg, mut cmds)
             .Results { msg } => on_results(mut s, msg, mut cmds)
+            .Category { msg } => on_category(mut s, msg)
             .OpenComments => open_comments(mut s)
             .OpenCart => open_cart(mut s)
             .Cart { msg } => on_cart(mut s, msg, mut cmds)

@@ -15,12 +15,13 @@ priv fn ask_for_types(mut s: Shop) {
 }
 
 priv fn retry_types(mut s: Shop) {
-    if s.types.state == .Failed { s.types.state = .Idle }
+    if s.types.state == .Failed || s.types.groups.is_empty() { s.types.state = .Idle }
     ask_for_types(mut s)
 }
 
 priv fn take_types(mut s: Shop, move outcome: Outcome) -> bool {
     if s.types.state != .Loading { return false }
     s.types = if move outcome is .Types { groups } { TypeList { groups, state: .Complete } } else { TypeList { state: .Failed } }
+    fit_category(mut s)
     true
 }

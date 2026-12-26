@@ -1,11 +1,11 @@
 /// The bar with the tabs of the main screen, laid out as CoolMall's `BottomNavigationBar`: see `licenses/CoolMall.txt`.
 namespace shop
 
-/// The pages that the bar leads to, from left to right.
+/// The pages that the bar leads to. A saved place counts them, so a new one comes last, and `TABS` has the order on the bar.
 @derive(Copy, Eq, Show, bind.Pack)
-pub enum Tab { Home, Cart }
+pub enum Tab { Home, Cart, Category }
 
-priv const TABS: [Tab; 2] = [.Home, .Cart]
+priv const TABS: [Tab; 3] = [.Home, .Category, .Cart]
 priv const TAB_ICON: f32 = 30.0
 priv const TAB_PAD: f32 = 4.0
 /// How thick the lines of an icon are on its grid.
@@ -14,9 +14,9 @@ priv const TAB_STROKE: f32 = 1.2
 priv const CORNER_STEPS: u64 = 6u64
 
 /// The name of a tab among the items on the screen.
-priv fn tab_key(tab: Tab) -> str { match tab { .Home => "home", .Cart => "cart" } }
+priv fn tab_key(tab: Tab) -> str { match tab { .Home => "home", .Cart => "cart", .Category => "category" } }
 
-priv fn tab_label(tab: Tab) -> str { match tab { .Home => "Home", .Cart => "Cart" } }
+priv fn tab_label(tab: Tab) -> str { match tab { .Home => "Home", .Cart => "Cart", .Category => "Category" } }
 
 /// The item that holds everything a tab draws.
 priv fn tab_root(tab: Tab) -> ui.Id { ui.key("window").child("screen").child("main-slot").child("main-page").child(tab_key(tab)) }
@@ -34,6 +34,7 @@ priv fn select_tab(mut s: Shop, tab: Tab) {
     if tab == s.tab { return }
     s.tab = tab
     if tab == .Cart { check_cart(mut s) }
+    if tab == .Category { ask_for_types(mut s) }
 }
 
 /// The photos the tab in front needs.
@@ -41,6 +42,7 @@ priv fn tab_photos(s: Shop, limit: u64) -> Vec<Photo> {
     match s.tab {
         .Home => s.feed.wanted_photos(limit)
         .Cart => photos_near_lines(s, tab_screen(s, s.feed.width), s.cart_tab.offset, limit)
+        .Category => category_photos(s, limit)
     }
 }
 
@@ -49,6 +51,7 @@ priv fn icon_corners(tab: Tab) -> Vec<ui.canvas.Pt> {
     match tab {
         .Home => [ui.canvas.Pt.new(12.0, 3.6), ui.canvas.Pt.new(20.0, 9.2), ui.canvas.Pt.new(19.2, 20.0), ui.canvas.Pt.new(4.8, 20.0), ui.canvas.Pt.new(4.0, 9.2)]
         .Cart => [ui.canvas.Pt.new(6.6, 5.6), ui.canvas.Pt.new(17.4, 5.6), ui.canvas.Pt.new(19.8, 19.0), ui.canvas.Pt.new(4.2, 19.0)]
+        .Category => [ui.canvas.Pt.new(4.2, 4.2), ui.canvas.Pt.new(19.8, 4.2), ui.canvas.Pt.new(19.8, 19.8), ui.canvas.Pt.new(4.2, 19.8)]
     }
 }
 
@@ -57,6 +60,7 @@ priv fn icon_line(tab: Tab) -> [ui.canvas.Pt; 3] {
     match tab {
         .Home => [ui.canvas.Pt.new(9.6, 16.4), ui.canvas.Pt.new(12.0, 16.4), ui.canvas.Pt.new(14.4, 16.4)]
         .Cart => [ui.canvas.Pt.new(9.6, 9.0), ui.canvas.Pt.new(12.0, 12.6), ui.canvas.Pt.new(14.4, 9.0)]
+        .Category => [ui.canvas.Pt.new(9.6, 8.0), ui.canvas.Pt.new(9.6, 12.0), ui.canvas.Pt.new(9.6, 16.0)]
     }
 }
 

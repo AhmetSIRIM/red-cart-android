@@ -10,6 +10,7 @@ pre-alpha, and the tests show us where it still breaks.
 | Lint              | Known Android mistakes                                                 | Every pull request |          | `./gradlew :app:lintDebug`                                                       |
 | Lifecycle         | Nothing is lost on a kill, rotation or theme change                    | Every night        | Yes      | `./gradlew :device-tests:connectedDeviceTestAndroidTest -Ptest=Lifecycle`        |
 | Gesture           | Scrolling, pulling, Back                                               | Every night        | Yes      | `./gradlew :device-tests:connectedDeviceTestAndroidTest -Ptest=Gesture`          |
+| Category          | From the types to the products of one type                             | Every night        |          | `./gradlew :device-tests:connectedDeviceTestAndroidTest -Ptest=Category`         |
 | Data robustness   | Damaged, outdated and very long data                                   | Every night        |          | `./gradlew :device-tests:connectedDeviceTestAndroidTest -Ptest=DataRobustness`   |
 | Loading           | A slow, silent or broken server                                        | Every night        |          | `./gradlew :device-tests:connectedDeviceTestAndroidTest -Ptest=Loading`          |
 | Accessibility     | Labels, touch areas, screen reader actions                             | Every night        | Yes      | `./gradlew :device-tests:connectedDeviceTestAndroidTest -Ptest=Accessibility`    |

@@ -197,6 +197,7 @@ pub fn draw_title<Msg>(title: str, height: f32, sizes: TextSizes, palette: Palet
     v.row("heading", ui.Box { h: .Fixed(height), gap: 8.0, align: .Center }) { mut v =>
         v.rect("bar", ui.Box { w: .Fixed(4.0), h: .Fixed(20.0), style: bar })
         v.text("text", title, text)
+        v.describe_heading()
     }
 }
 
