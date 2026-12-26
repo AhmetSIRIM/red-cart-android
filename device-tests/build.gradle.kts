@@ -26,6 +26,28 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
     }
+
+    // Gradle creates these emulators, starts them for the tests and shuts them down.
+    // The emulators of Android 9 lack the Vulkan functions Blood draws with, so the app stays empty there.
+    testOptions.managedDevices {
+        localDevices {
+            create("android11SmallPhone") {
+                device = "Small Phone"
+                apiLevel = 30
+                systemImageSource = "google"
+            }
+            create("android13Tablet") {
+                device = "Nexus 7"
+                apiLevel = 33
+                systemImageSource = "google"
+            }
+        }
+        groups {
+            create("compatibility") {
+                targetDevices.addAll(localDevices)
+            }
+        }
+    }
 }
 
 androidComponents {
