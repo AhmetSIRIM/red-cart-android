@@ -84,6 +84,37 @@ class LifecycleTest {
     }
 
     @Test
+    fun anOrderAndItsRemarkSurviveWhenAndroidStopsTheAppInTheBackground() {
+        shop.start()
+        shop.openJug()
+        shop.startOrder()
+        shop.write("Order Remark", "Ring twice")
+        shop.killInBackground()
+        shop.start()
+        shop.waitFor("Ring twice")
+        shop.tap("Submit Order")
+        shop.waitFor("Pay ¥200")
+        shop.killInBackground()
+        shop.start()
+        shop.tap("Pay ¥200")
+        shop.waitFor("Pending Shipment")
+        shop.scrollTo("Order Remark: Ring twice")
+    }
+
+    @Test
+    fun aRemarkSurvivesARotation() {
+        shop.start()
+        shop.openJug()
+        shop.startOrder()
+        shop.write("Order Remark", "Ring twice")
+        shop.turnToLandscape()
+        shop.scrollTo("Ring twice")
+        shop.turnToPortrait()
+        shop.waitFor("Ring twice")
+        shop.waitFor("Submit Order")
+    }
+
+    @Test
     fun theCartKeepsItsModeAndSelectionThroughAThemeChange() {
         shop.start()
         shop.openJug()

@@ -1,6 +1,7 @@
 package com.redcart.android.devicetests
 
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -32,6 +33,38 @@ class GestureTest {
         // The feed is still scrolled to the product, so its title may be out of sight.
         shop.waitFor(shop.app.jug)
         shop.waitUntilGone("Add to Cart")
+    }
+
+    @Test
+    fun backLeavesAnOrderForWhereItBegan() {
+        shop.start()
+        shop.openJug()
+        shop.startOrder()
+        shop.back()
+        shop.waitFor("Add to Cart")
+        // The sheet still has the choice.
+        shop.tap("Buy Now")
+        shop.waitFor(shop.app.smallJugChosen)
+        shop.tap("Buy Now")
+        shop.tap("Submit Order")
+        shop.waitFor("Checkout")
+        shop.back()
+        shop.waitFor("Pending Payment")
+        shop.back()
+        shop.waitFor("Add to Cart")
+    }
+
+    /** The keyboard takes most of a low screen. */
+    @Test
+    fun aRemarkCanBeSeenWhileItIsWrittenInLandscape() {
+        shop.start()
+        shop.openJug()
+        shop.startOrder()
+        shop.turnToLandscape()
+        shop.write("Order Remark", "Ring twice") {
+            assertTrue("the remark lies behind something", shop.showsALine("Ring twice"))
+        }
+        shop.waitFor("Ring twice")
     }
 
     @Test
