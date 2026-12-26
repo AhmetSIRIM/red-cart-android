@@ -35,6 +35,9 @@ jobs:
         run: blood pkg fetch
       - name: Check
         run: blood check
+      # Fails on warnings. Advice is printed and does not fail.
+      - name: Lint
+        run: blood lint
       - name: Test
         run: blood test shop/ dummy-data/ product-server/
 
