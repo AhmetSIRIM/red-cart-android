@@ -1,0 +1,129 @@
+namespace shop
+
+/// A shop on the tab with the cart, which holds one large mug of the first [count] products.
+priv fn shop_on_cart_tab(count: u64) -> Shop {
+    let app = started_shop(PHONE)
+    for product in 0u64..count { let _ = add_stub(mut app.cart, product, LARGE, 1u64) }
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.SelectTab { tab: .Cart }, mut cmds)
+    app
+}
+
+test "the bar leads to the cart and back, and the cart has no arrow there" {
+    let app = started_shop(PHONE)
+    let cmds = ui.Cmds.new<Msg>()
+    let home = screen_labels(app)
+    assert home.contains("All Products") && home.contains("Home") && home.contains("Cart")
+    app.on(Msg.SelectTab { tab: .Cart }, mut cmds)
+    let cart = screen_labels(app)
+    assert cart.contains("Cart is Empty") && cart.contains("Home")
+    assert !cart.contains("All Products") && !cart.contains("Back")
+    app.on(Msg.SelectTab { tab: .Home }, mut cmds)
+    assert screen_labels(app).contains("All Products")
+}
+
+test "a page lies over the bar as well, and closing it leads back to the tab it was opened from" {
+    let app = shop_on_cart_tab(3u64)
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.Cart { msg: .Visit { product: 2u64 } }, mut cmds)
+    serve(mut app)
+    let labels = screen_labels(app)
+    assert labels.contains("Mug 1") && !labels.contains("Home")
+    // A tap that still reaches the bar while the product slides in.
+    app.on(Msg.SelectTab { tab: .Home }, mut cmds)
+    app.on(Msg.Close { page: .Product }, mut cmds)
+    assert app.pages.front() is .None && app.tab == .Cart && screen_labels(app).contains("Mug 1, Large")
+}
+
+test "an order from the tab with the cart leads back to it" {
+    let app = shop_on_cart_tab(2u64)
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.Cart { msg: .Select { index: 0u64 } }, mut cmds)
+    app.on(Msg.Cart { msg: .Checkout }, mut cmds)
+    assert app.pages.shown() == [Page.Order] && screen_labels(app).contains("Confirm Order")
+    order_step(mut app, .Submit)
+    order_step(mut app, .Back)
+    order_step(mut app, .Back)
+    assert app.pages.front() is .None && app.tab == .Cart && app.cart.lines.len() == 1u64
+}
+
+test "each tab keeps its place, also after Android recreates the activity" {
+    let app = shop_on_cart_tab(30u64)
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.Cart { msg: .SwitchMode }, mut cmds)
+    let _ = app.page_scrolled(700.0)
+    app.on(Msg.SelectTab { tab: .Home }, mut cmds)
+    let state = app.saved_state(600.0)
+    let again = new_shop()
+    assert again.restore(state.view_of())
+    assert again.restore_cart(app.cart.saved().view_of()) == .Some(0u64)
+    let _ = again.show(PHONE, 0.0)
+    serve(mut again)
+    assert again.tab == .Home && again.show(PHONE, 0.0).scroll_by == 600.0
+    assert again.page_scroll() is .None && again.take_page_start() is .None
+    again.on(Msg.SelectTab { tab: .Cart }, mut cmds)
+    assert again.page_scroll() is .Some(_) && again.take_page_start() == .Some(700.0) && again.take_page_start() is .None
+    assert again.cart.deleting && !screen_labels(again).contains("Mug 0, Large")
+    let on_cart_tab = new_shop()
+    assert on_cart_tab.restore(again.saved_state(600.0).view_of()) && on_cart_tab.tab == .Cart
+}
+
+test "the tab with the cart and the cart over a product are scrolled apart from each other" {
+    let app = shop_on_cart_tab(30u64)
+    let cmds = ui.Cmds.new<Msg>()
+    let _ = app.page_scrolled(700.0)
+    app.on(Msg.Cart { msg: .Visit { product: 5u64 } }, mut cmds)
+    serve(mut app)
+    app.on(Msg.OpenCart, mut cmds)
+    assert app.take_page_start() == .Some(0.0)
+    let labels = screen_labels(app)
+    assert labels.contains("Mug 0, Large") && labels.contains("Back")
+    let _ = app.page_scrolled(300.0)
+    app.on(Msg.Close { page: .Cart }, mut cmds)
+    app.on(Msg.Close { page: .Product }, mut cmds)
+    assert !screen_labels(app).contains("Mug 0, Large")
+}
+
+test "a tab scrolled nowhere is refused" {
+    for cart_offset in [std.f32.NAN, -1.0, std.f32.INFINITY] {
+        let app = new_shop()
+        assert !app.restore(pack_saved(SAVED_PLACE, SavedPlace { anchor: .None, tab: .Cart, cart_offset }).view_of())
+        assert app.tab == .Home
+    }
+}
+
+test "the tab with the cart brings its lines up to date, but only while it is open" {
+    let app = shop_on_cart_tab(2u64)
+    let cmds = ui.Cmds.new<Msg>()
+    assert app.take_requests() == [Request.CartProduct { id: 1u64 }]
+    app.on(Msg.SelectTab { tab: .Cart }, mut cmds)
+    assert app.take_requests().is_empty()
+    app.on(Msg.SelectTab { tab: .Home }, mut cmds)
+    assert !app.take_answer(Answer { request: .CartProduct { id: 1u64 }, outcome: .Gone })
+    app.on(Msg.SelectTab { tab: .Cart }, mut cmds)
+    assert app.take_answer(Answer { request: .CartProduct { id: 1u64 }, outcome: .Gone })
+    assert app.cart.lines.len() == 1u64
+}
+
+test "a cart that slides away over the feed takes no taps" {
+    let app = shop_with_cart(2u64)
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.Cart { msg: .Select { index: 0u64 } }, mut cmds)
+    app.on(Msg.Close { page: .Cart }, mut cmds)
+    app.on(Msg.Close { page: .Product }, mut cmds)
+    app.on(Msg.Cart { msg: .Checkout }, mut cmds)
+    app.on(Msg.Cart { msg: .Visit { product: 2u64 } }, mut cmds)
+    assert app.pages.front() is .None
+}
+
+test "the photos of the tab in front are wanted, also behind a product" {
+    let app = shop_on_cart_tab(0u64)
+    assert app.wanted_photos(OPEN_PHOTO_BYTES).is_empty()
+    let _ = add_stub(mut app.cart, 7u64, LARGE, 1u64)
+    let photo = app.cart.lines[0].spec.photo
+    assert app.wanted_photos(OPEN_PHOTO_BYTES) == [photo]
+    app.open_product(5u64)
+    serve(mut app)
+    let wanted = app.wanted_photos(OPEN_PHOTO_BYTES)
+    assert wanted[0] == stub_product(4u64).photo && wanted[1] == photo && wanted.len() == 2u64
+}

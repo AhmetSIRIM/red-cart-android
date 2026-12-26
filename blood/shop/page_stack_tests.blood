@@ -1,6 +1,6 @@
 namespace shop
 
-test "Back leads from page to page, and at last to the feed" {
+test "Back leads from page to page, and at last to the tabs" {
     let pages = PageStack.new()
     assert pages.front() is .None
     pages.open(.Cart)

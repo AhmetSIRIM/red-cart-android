@@ -1,7 +1,7 @@
-/// Which pages lie over the feed, and where each of them is scrolled to.
+/// Which pages lie over the tabs, and where each of them is scrolled to.
 namespace shop
 
-/// Every page that can lie over the feed. Each is there at most once.
+/// Every page that can lie over the tabs. Each is there at most once.
 @derive(Copy, Eq, Show)
 pub enum Page { Product, Comments, Cart, Order }
 
@@ -27,6 +27,9 @@ pub struct ScrollPlace {
 /// The place [offset], for something that comes up now.
 pub fn ScrollPlace.starting(offset: f32) -> ScrollPlace { ScrollPlace { offset, start: .Some(offset) } }
 
+/// Where to scroll it, once each time it comes up.
+pub fn ScrollPlace.take_start(mut p: ScrollPlace) -> Option<f32> { std.mem.replace(mut p.start, .None) }
+
 @derive(Copy, Eq)
 priv struct Layer {
     page: Page
@@ -41,7 +44,7 @@ pub struct PageStack {
 
 pub fn PageStack.new() -> PageStack { PageStack { layers: [Layer { page } for page in PAGES] } }
 
-/// The page that nothing lies over, or none when that is the feed.
+/// The page that nothing lies over, or none when that is a tab.
 pub fn PageStack.front(p: PageStack) -> Option<Page> {
     let front: Option<Page> = .None
     for page in p.shown() { front = .Some(page) }
@@ -87,7 +90,7 @@ pub fn PageStack.scroll(mut p: PageStack, page: Page, offset: f32) {
 /// Where to scroll [page], once each time it comes up.
 pub fn PageStack.take_start(mut p: PageStack, page: Page) -> Option<f32> {
     let start: Option<f32> = .None
-    for layer in mut p.layers { if layer.page == page { start = std.mem.replace(mut layer.place.start, .None) } }
+    for layer in mut p.layers { if layer.page == page { start = layer.place.take_start() } }
     start
 }
 

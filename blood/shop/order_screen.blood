@@ -410,7 +410,7 @@ pub fn draw_order_screen<Msg>(order: Order, address: Address, offset: f32, photo
         if is_crowded {
             v.rect("status-bar", ui.Box { h: .Fixed(s.safe_area.top), style: status_bar })
         } else {
-            draw_page_bar(title, s, send(.Back), .None, mut v)
+            draw_page_bar(title, s, .Some(send(.Back)), .None, mut v)
         }
         v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
             v.col("cards", ui.Box { gap: SCREEN_PAD, pad: ui.Insets { left: SCREEN_PAD, top: SCREEN_PAD, right: SCREEN_PAD, bottom: SCREEN_PAD + if has_bar { 0.0 } else { s.safe_area.bottom } } }) { mut v =>

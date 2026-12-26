@@ -1,4 +1,4 @@
-/// The page of the cart, and how its lines stay up to date.
+/// The cart, as a tab and as a page over a product, and how its lines stay up to date.
 namespace shop
 
 priv fn open_cart(mut s: Shop) {
@@ -6,6 +6,9 @@ priv fn open_cart(mut s: Shop) {
     s.pages.open(.Cart)
     check_cart(mut s)
 }
+
+/// Whether the reader has the cart open, though pages may lie over it.
+priv fn is_cart_open(s: Shop) -> bool { s.tab == .Cart || s.shows(.Cart) }
 
 /// Asks what the products in the cart cost now, one after another, and leaves out what is no longer sold.
 priv fn check_cart(mut s: Shop) {
@@ -16,7 +19,7 @@ priv fn check_cart(mut s: Shop) {
 priv fn ask_for_next_line(mut s: Shop) { if !s.unchecked.is_empty() { s.outbox.push(.CartProduct { id: s.unchecked[0] }) } }
 
 priv fn take_cart_product(mut s: Shop, id: u64, move outcome: Outcome) -> bool {
-    if !s.shows(.Cart) || s.unchecked.is_empty() || s.unchecked[0] != id { return false }
+    if !is_cart_open(s) || s.unchecked.is_empty() || s.unchecked[0] != id { return false }
     let changed = match move outcome {
         .CartProduct { product } => s.cart.renew(id, .Some(product))
         .Gone => s.cart.renew(id, .None)
@@ -46,17 +49,16 @@ priv fn check_out(mut s: Shop) {
     start_order(mut s, [OrderLine { product: line.product, name: line.name.clone(), spec: line.spec.clone(), quantity: line.quantity } for line in s.cart.lines if line.selected && !line.leaving], .Cart)
 }
 
-/// Whether other lines are near the screen after a scroll.
-priv fn brings_other_lines(s: Shop, from: f32, to: f32) -> bool {
-    let screen = product_screen(s, s.feed.width, 1.0)
+/// Whether other lines are near the [screen] after a scroll.
+priv fn brings_other_lines(s: Shop, screen: ProductScreen, from: f32, to: f32) -> bool {
     let cards = lay_out_cart(s.cart, screen.width, s.text_sizes, s.glyphs)
     cards_in_view(cards.view_of(), to, cart_room(screen)) != cards_in_view(cards.view_of(), from, cart_room(screen))
 }
 
-priv fn cart_page_photos(s: Shop, limit: u64) -> Vec<Photo> {
-    let screen = product_screen(s, s.feed.width, 1.0)
+/// The photos of the lines near a [screen] that is scrolled to [offset].
+priv fn photos_near_lines(s: Shop, screen: ProductScreen, offset: f32, limit: u64) -> Vec<Photo> {
     let cards = lay_out_cart(s.cart, screen.width, s.text_sizes, s.glyphs)
-    first_photos(cart_photos(s.cart, cards.view_of(), s.pages.offset_of(.Cart), cart_room(screen)), limit)
+    first_photos(cart_photos(s.cart, cards.view_of(), offset, cart_room(screen)), limit)
 }
 
 /// Takes the cart a host has kept from an earlier run. Returns how many lines are sold out and left
@@ -64,6 +66,6 @@ priv fn cart_page_photos(s: Shop, limit: u64) -> Vec<Photo> {
 pub fn Shop.restore_cart(mut s: Shop, bytes: [u8]) -> Option<u64> {
     let .Some(restored) = Cart.restored(bytes) else { return .None }
     s.cart = Cart { deleting: s.cart.deleting, ..move restored.cart }
-    if s.shows(.Cart) { check_cart(mut s) }
+    if is_cart_open(s) { check_cart(mut s) }
     .Some(restored.dropped)
 }

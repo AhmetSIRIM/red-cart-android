@@ -48,6 +48,11 @@ class ScreenshotTest {
             if (turned) shop.turnToPortrait()
         }
         compare("feed")
+        shop.tap("Cart")
+        shop.waitFor("Select All")
+        shop.waitForPhotos()
+        compare("cart-tab")
+        shop.tap("Home")
         shop.openJug()
         compare("product")
         shop.tap(shop.app.coupons)

@@ -133,7 +133,7 @@ pub fn Shop.restore_wallet(mut s: Shop, bytes: [u8]) -> bool {
 
 /// The photos of the open product, the shown one first, and then those that are wanted behind it.
 priv fn product_photos(s: Shop, limit: u64) -> Vec<Photo> {
-    let .Some(open) = s.product else { return s.feed.wanted_photos(limit) }
+    let .Some(open) = s.product else { return tab_photos(s, limit) }
     let shown = open.product.photos()
     let wanted: Vec<Photo> = [shown[open.gallery.page]]
     let bytes = wanted[0].bytes()
@@ -143,7 +143,7 @@ priv fn product_photos(s: Shop, limit: u64) -> Vec<Photo> {
             bytes += photo.bytes()
         }
     }
-    for photo in s.feed.wanted_photos(limit - bytes) { if !holds(wanted.view_of(), photo.number) { wanted.push(photo) } }
+    for photo in tab_photos(s, limit - bytes) { if !holds(wanted.view_of(), photo.number) { wanted.push(photo) } }
     wanted
 }
 

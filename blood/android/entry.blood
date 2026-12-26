@@ -137,13 +137,14 @@ priv fn send_requests(mut session: Session) needs { ServerBridge } {
 /// What a touch meets.
 @derive(Copy, Eq)
 priv struct Front {
+    tab: shop.Tab
     page: Option<shop.Page>
     /// Tells apart the pages of an order as well.
     scroll: Option<ui.Id>
     sheet: bool
 }
 
-priv fn front(app: shop.Shop) -> Front { Front { page: app.pages.front(), scroll: app.page_scroll(), sheet: app.sheet_shown() } }
+priv fn front(app: shop.Shop) -> Front { Front { tab: app.tab, page: app.pages.front(), scroll: app.page_scroll(), sheet: app.sheet_shown() } }
 
 /// Whether the pressed button lies on something that scrolls.
 priv fn presses_scrolled(session: Session) -> bool {

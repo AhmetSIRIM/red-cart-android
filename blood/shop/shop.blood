@@ -3,6 +3,7 @@ namespace shop
 
 @derive(Copy, Eq)
 pub enum Msg {
+    SelectTab { tab: Tab }
     /// A tap on the card at this place in the feed.
     Open { index: u64 }
     /// Leaves this page: its arrow or Android's Back.
@@ -34,8 +35,11 @@ pub struct Shop {
     /// Where every order goes.
     pub address: Address
     pub photos: PhotoStore
+    pub tab: Tab
     pub feed: Feed
-    /// What lies over the feed. What a page shows stays after it is closed, because it is still seen sliding away.
+    /// How far the tab with the cart is scrolled.
+    priv cart_tab: ScrollPlace
+    /// What lies over the tabs. What a page shows stays after it is closed, because it is still seen sliding away.
     pub pages: PageStack
     /// The product opened last, none before it has arrived.
     pub product: Option<OpenProduct>
@@ -66,7 +70,7 @@ pub struct Shop {
 pub fn Shop.new(move address: Address, move glyphs: GlyphWidths) -> Shop {
     Shop {
         safe_area: ui.Insets.all(0.0), text_sizes: TextSizes {}, palette: Palette.light(), glyphs: move glyphs, address: move address, photos: PhotoStore.new()
-        feed: Feed.new(), pages: PageStack.new(), product: .None, arrival: .Here, coupon_sheet: CouponSheet {}, wallet: CouponWallet {}, comment_list: CommentList {}
+        tab: .Home, feed: Feed.new(), cart_tab: ScrollPlace {}, pages: PageStack.new(), product: .None, arrival: .Here, coupon_sheet: CouponSheet {}, wallet: CouponWallet {}, comment_list: CommentList {}
         cart: Cart {}, unchecked: [], order: .None, order_turned_ns: 0u64, toast: Toast {}, height: 0.0, clock: 0i64, now_ns: 0u64
         restored: .None, glyphs_changed: false, outbox: []
     }
@@ -83,7 +87,9 @@ pub fn Shop.shows(s: Shop, page: Page) -> bool { s.pages.holds(page) }
 
 /// The scroll view of the page in front, while it has something to scroll. The feed is asked for with `feed_scroll`.
 pub fn Shop.page_scroll(s: Shop) -> Option<ui.Id> {
-    let page = s.pages.front()?
+    let .Some(page) = s.pages.front() else {
+        return if s.tab == .Cart && !s.cart.is_empty() { .Some(cart_scroll_in(tab_root(.Cart))) } else { .None }
+    }
     let root = page_root(page)
     match page {
         .Product => if s.product is .None { .None } else { .Some(product_scroll_in(root)) }
@@ -96,20 +102,27 @@ pub fn Shop.page_scroll(s: Shop) -> Option<ui.Id> {
 /// Where to scroll the page in front, once each time it comes up and not before the window has a size.
 pub fn Shop.take_page_start(mut s: Shop) -> Option<f32> {
     if s.feed.width <= 0.0 { return .None }
-    s.pages.take_start(s.pages.front()?)
+    match s.pages.front() {
+        .Some(page) => s.pages.take_start(page)
+        .None => if s.tab == .Cart { s.cart_tab.take_start() } else { .None }
+    }
 }
 
 /// Takes the scroll position of the page in front. Returns whether that changes the picture.
 pub fn Shop.page_scrolled(mut s: Shop, offset: f32) -> bool {
-    let .Some(page) = s.pages.front() else { return false }
-    let before = s.pages.offset_of(page)
+    let front = s.pages.front()
+    let before = match front { .Some(page) => s.pages.offset_of(page), .None => s.cart_tab.offset }
     // This is asked after every event, and most of them do not scroll.
     if s.feed.width <= 0.0 || offset == before { return false }
+    let .Some(page) = front else {
+        s.cart_tab.offset = offset
+        return brings_other_lines(s, tab_screen(s, s.feed.width), before, offset)
+    }
     s.pages.scrolled(page, offset)
     match page {
         .Product => bar_opacity(before) != bar_opacity(offset)
         .Comments => false
-        .Cart => brings_other_lines(s, before, offset)
+        .Cart => brings_other_lines(s, product_screen(s, s.feed.width, 1.0), before, offset)
         .Order => order_changes(s, before, offset)
     }
 }
@@ -167,9 +180,9 @@ pub fn Shop.sheet_pulled(s: Shop) -> bool {
 /// The photos to open, the most wanted first, as many as fit in [limit] bytes.
 pub fn Shop.wanted_photos(s: Shop, limit: u64) -> Vec<Photo> {
     match s.pages.front() {
-        .None => s.feed.wanted_photos(limit)
+        .None => tab_photos(s, limit)
         .Some(.Product) | .Some(.Comments) => product_photos(s, limit)
-        .Some(.Cart) => cart_page_photos(s, limit)
+        .Some(.Cart) => photos_near_lines(s, product_screen(s, s.feed.width, 1.0), s.pages.offset_of(.Cart), limit)
         .Some(.Order) => order_page_photos(s, limit)
     }
 }
@@ -177,6 +190,19 @@ pub fn Shop.wanted_photos(s: Shop, limit: u64) -> Vec<Photo> {
 priv fn product_screen(s: Shop, width: f32, entered: f32) -> ProductScreen {
     ProductScreen {
         width, height: s.height, safe_area: s.safe_area, sizes: s.text_sizes, palette: s.palette, entered
+    }
+}
+
+/// Draws the tab in front, with the bar below it.
+priv fn draw_tabs(s: Shop, width: f32, mut v: ui.View<Msg>) {
+    v.col("main-page", ui.Box { w: .Fixed(width), h: .Fill }) { mut v =>
+        match s.tab {
+            .Home => draw_home_page(s, width, mut v)
+            .Cart => v.col("cart", ui.Box { h: .Fill }) { mut v =>
+                draw_cart_screen(s.cart, s.cart_tab.offset, s.photos, tab_screen(s, width), s.glyphs, .None, { msg => Msg.Cart { msg } }, mut v)
+            }
+        }
+        draw_tab_bar(s.tab, product_screen(s, width, 1.0), { tab => Msg.SelectTab { tab } }, mut v)
     }
 }
 
@@ -190,7 +216,7 @@ priv fn draw_page(s: Shop, page: Page, width: f32, slid: f32, mut v: ui.View<Msg
             let .Some(open) = s.product else { return }
             draw_comment_screen(open.product, s.comment_list, s.photos, screen, s.glyphs, Msg.Close { page }, Msg.RetryComments, mut v)
         }
-        .Cart => draw_cart_screen(s.cart, offset, s.photos, screen, s.glyphs, Msg.Close { page }, { msg => Msg.Cart { msg } }, mut v)
+        .Cart => draw_cart_screen(s.cart, offset, s.photos, screen, s.glyphs, .Some(Msg.Close { page }), { msg => Msg.Cart { msg } }, mut v)
         .Order => {
             let .Some(order) = s.order else { return }
             draw_order_screen(order, s.address, offset, s.photos, screen, s.glyphs, { msg => Msg.Order { msg } }, mut v)
@@ -202,7 +228,7 @@ priv fn draw_page(s: Shop, page: Page, width: f32, slid: f32, mut v: ui.View<Msg
 /// such a late tap must change nothing.
 priv fn comes_from_front(s: Shop, msg: Msg) -> bool {
     let from: Option<Page> = match msg {
-        .Open | .RetryFeed => .None
+        .SelectTab | .Open | .RetryFeed => .None
         .Close { page } => .Some(page)
         // A finger that is already down goes on moving what it holds.
         .DragPhotos | .Picker { msg: .Sheet } | .Coupon { msg: .Sheet } | .Order { msg: .Coupon { msg: .Sheet } } => return true
@@ -210,7 +236,8 @@ priv fn comes_from_front(s: Shop, msg: Msg) -> bool {
         .Cart { msg: .Deleted } | .HideToast => return true
         .Picker | .Coupon | .OpenComments | .OpenCart | .RetryProduct => .Some(.Product)
         .RetryComments => .Some(.Comments)
-        .Cart => .Some(.Cart)
+        // A cart that slides away over the feed is not in front either.
+        .Cart => if s.shows(.Cart) || s.tab != .Cart { .Some(.Cart) } else { .None }
         .Order => .Some(.Order)
     }
     from == s.pages.front()
@@ -233,7 +260,7 @@ impl ui.App<Msg> for Shop {
             v.stack("screen", ui.Box { h: .Fill, style: screen }) { mut v =>
                 let covered = most(slid.view_of())
                 if covered < 1.0 {
-                    v.row("feed-slot", ui.Box { w: .Fixed(width * (1.0 - covered)), h: .Fill, justify: .End }) { mut v => draw_home_page(s, width, mut v) }
+                    v.row("main-slot", ui.Box { w: .Fixed(width * (1.0 - covered)), h: .Fill, justify: .End }) { mut v => draw_tabs(s, width, mut v) }
                 }
                 for i in 0u64..slid.len() {
                     let layer = s.pages.layers[i]
@@ -259,6 +286,7 @@ impl ui.App<Msg> for Shop {
     fn on(mut s: Shop, msg: Msg, mut cmds: ui.Cmds<Msg>) {
         if !comes_from_front(s, msg) { return }
         match msg {
+            .SelectTab { tab } => select_tab(mut s, tab)
             .Open { index } => s.open_product(s.feed.cards.view_of()[index].product.id)
             .Close { page } => { if page == .Order { on_order(mut s, .Back, mut cmds) } else { s.pages.close_front() } }
             .DragPhotos { event } => drag_photos(mut s, event)

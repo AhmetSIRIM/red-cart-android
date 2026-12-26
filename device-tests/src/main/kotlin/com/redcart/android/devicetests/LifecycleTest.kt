@@ -58,6 +58,35 @@ class LifecycleTest {
     }
 
     @Test
+    fun eachTabKeepsItsPlaceAfterAndroidStoppedTheAppInTheBackground() {
+        val lines = List(10) { lineInCart(place = it) }
+        shop.replaceSavedCart(savedCart(*Array(lines.size) { Triple(it, 0, 1) }))
+        shop.start()
+        shop.waitFor("All Products")
+        val product = shop.middleOneAfterAScroll { it.endsWith(" Sold") }
+        shop.waitUntilGone("All Products")
+        shop.tap("Cart")
+        shop.waitFor("Select All")
+        val firstLine = shop.labels().first { it in lines }
+        val line = shop.middleOneAfterAScroll { it in lines }
+        shop.waitUntilGone(firstLine)
+        shop.killInBackground()
+        shop.start()
+        shop.waitFor(line)
+        shop.waitUntilGone(firstLine)
+        shop.tap("Home")
+        shop.waitFor(product)
+        shop.waitUntilGone("All Products")
+        shop.killInBackground()
+        shop.start()
+        shop.waitFor(product)
+        shop.waitUntilGone("All Products")
+        shop.tap("Cart")
+        shop.waitFor(line)
+        shop.waitUntilGone(firstLine)
+    }
+
+    @Test
     fun theSheetAndItsChoiceSurviveARotation() {
         shop.start()
         shop.openJug()
@@ -128,5 +157,19 @@ class LifecycleTest {
         shop.waitFor("Delete(1)")
         shop.useDarkMode()
         shop.waitFor("Delete(1)")
+    }
+
+    /** Scrolls down, and returns the label in the middle of those that [fit]. */
+    private fun ShopRobot.middleOneAfterAScroll(fit: (String) -> Boolean): String {
+        scrollDown()
+        waitForPhotos()
+        val fitting = labels().filter(fit)
+        return fitting[fitting.size / 2]
+    }
+
+    /** What the cart calls the first version of the product at [place] in the feed. */
+    private fun lineInCart(place: Int): String {
+        val product = checkNotNull(RecordedAnswers.product(place + 1))
+        return "${product.getString("title")}, ${product.getJSONArray("specs").getJSONObject(0).getString("name")}"
     }
 }

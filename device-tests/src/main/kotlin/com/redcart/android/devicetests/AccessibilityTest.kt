@@ -18,6 +18,31 @@ class AccessibilityTest {
     }
 
     @Test
+    fun theTabWithTheCartPassesGooglesChecks() {
+        shop.replaceSavedCart(savedCart(Triple(2, 0, 1)))
+        shop.start()
+        shop.waitFor("All Products")
+        shop.tap("Cart")
+        shop.waitFor("Select All")
+        shop.waitForPhotos()
+        assertNoProblems()
+    }
+
+    /** CoolMall does not tell. */
+    @Test
+    fun aScreenReaderHearsWhichTabIsSelected() {
+        assumeTrue("CoolMall only shows it by color", shop.app == TestedApp.RedCart)
+        shop.start()
+        shop.waitFor("All Products")
+        shop.waitUntilSelected("Home")
+        shop.waitUntilSelected("Cart", selected = false)
+        shop.press("Cart")
+        shop.waitFor("Cart is Empty")
+        shop.waitUntilSelected("Cart")
+        shop.waitUntilSelected("Home", selected = false)
+    }
+
+    @Test
     fun aFailedFeedPassesGooglesChecks() {
         assumeTrue("CoolMall asks a server that we cannot change", shop.app == TestedApp.RedCart)
         shop.server.behave(StubServer.Behavior.FAILS)
