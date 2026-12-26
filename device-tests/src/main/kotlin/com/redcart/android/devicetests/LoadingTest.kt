@@ -1,6 +1,7 @@
 package com.redcart.android.devicetests
 
 import com.redcart.android.devicetests.StubServer.Behavior
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -35,18 +36,20 @@ class LoadingTest {
 
     @Test
     fun aLaterPageComesWithARetryAfterItFailed() {
+        val laterProducts = RecordedAnswers.productsOnPage(2)
+        fun hasArrived() = shop.labels().any { label -> laterProducts.any { label.startsWith("$it, ") } }
+        shop.server.behave(Behavior.FAILS, "\"page\":2")
         shop.start()
         shop.waitFor("All Products")
-        shop.server.behave(Behavior.FAILS)
         repeat(10) { if (!shop.shows(RETRY)) shop.scrollDown() }
         shop.waitFor(RETRY)
-        val lastProducts = shop.products()
+        assertFalse("a product of the failed page is there", hasArrived())
         shop.server.behave(Behavior.ANSWERS)
         shop.tap(RETRY)
         shop.waitUntilGone(RETRY)
         // The page may still be on its way when the first scroll ends.
-        repeat(10) { if ((shop.products() - lastProducts).isEmpty()) shop.scrollDown() }
-        assertTrue("no new product after $lastProducts", (shop.products() - lastProducts).isNotEmpty())
+        repeat(10) { if (!hasArrived()) shop.scrollDown() }
+        assertTrue("none of $laterProducts is there", hasArrived())
     }
 
     @Test
@@ -93,7 +96,8 @@ class LoadingTest {
         shop.server.behave(Behavior.ANSWERS)
         shop.waitFor("All Products")
         shop.scrollTo(shop.app.jug)
-        shop.server.behave(Behavior.STALLS)
+        // Only the product, because the feed below it may say that it is loading as well.
+        shop.server.behave(Behavior.STALLS, "goodsDetail")
         shop.tap(shop.app.jug)
         shop.waitFor("Loading...")
         shop.turnToPortrait()
@@ -101,9 +105,6 @@ class LoadingTest {
         shop.server.behave(Behavior.ANSWERS)
         shop.waitFor("Add to Cart")
     }
-
-    /** What a screen reader says for each product in view. */
-    private fun ShopRobot.products() = labels().filter { it.endsWith(" Sold") }.toSet()
 
     private companion object {
         const val FIRST_REVIEW = "Mila, 5 of 5 stars, Exactly as in the photos. It feels solid, and it was well packed., 2026-12-18 19:42"
