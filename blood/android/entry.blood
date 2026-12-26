@@ -185,14 +185,18 @@ priv fn fit_feed(mut session: Session, now_ns: u64) {
     if shown.redraw { session.surface.inner.window.invalidate() }
 }
 
+priv fn Session.scroll_to(mut session: Session, scroll: ui.Id, offset: f32, now_ns: u64) {
+    // The next layout moves it back if the content ends earlier.
+    let _ = session.surface.inner.window.eph.scroll_by(scroll, offset - session.surface.inner.window.scroll_of(scroll), offset, now_ns)
+    session.surface.inner.window.invalidate()
+}
+
 /// Tells the product screen where it is scrolled to, and first scrolls a newly opened one to its start
 /// or a restored one to its old place.
 priv fn fit_product(mut session: Session, now_ns: u64) {
     let .Some(scroll) = session.app.product_scroll() else { return }
     if session.app.take_start_offset() is .Some(start) {
-        // The next layout moves it back if the content ends earlier.
-        let _ = session.surface.inner.window.eph.scroll_by(scroll, start - session.surface.inner.window.scroll_of(scroll), start, now_ns)
-        session.surface.inner.window.invalidate()
+        session.scroll_to(scroll, start, now_ns)
     }
     if session.app.product_scrolled(session.surface.inner.window.scroll_of(scroll)) {
         session.surface.inner.window.invalidate()
@@ -203,9 +207,7 @@ priv fn fit_product(mut session: Session, now_ns: u64) {
 priv fn fit_cart(mut session: Session, now_ns: u64) {
     let .Some(scroll) = session.app.cart_scroll() else { return }
     if session.app.take_cart_start() is .Some(start) {
-        // The next layout moves it back if the content ends earlier.
-        let _ = session.surface.inner.window.eph.scroll_by(scroll, start - session.surface.inner.window.scroll_of(scroll), start, now_ns)
-        session.surface.inner.window.invalidate()
+        session.scroll_to(scroll, start, now_ns)
     }
     if session.app.cart_scrolled(session.surface.inner.window.scroll_of(scroll)) {
         session.surface.inner.window.invalidate()
@@ -216,9 +218,7 @@ priv fn fit_cart(mut session: Session, now_ns: u64) {
 priv fn fit_comments(mut session: Session, now_ns: u64) {
     let .Some(scroll) = session.app.comments_scroll() else { return }
     if session.app.take_comments_start() is .Some(start) {
-        // The next layout moves it back if the content ends earlier.
-        let _ = session.surface.inner.window.eph.scroll_by(scroll, start - session.surface.inner.window.scroll_of(scroll), start, now_ns)
-        session.surface.inner.window.invalidate()
+        session.scroll_to(scroll, start, now_ns)
     }
     session.app.comments_scrolled(session.surface.inner.window.scroll_of(scroll))
 }
