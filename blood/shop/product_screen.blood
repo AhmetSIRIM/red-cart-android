@@ -19,6 +19,7 @@ priv const END_SPACE: f32 = 120.0
 pub struct OpenProduct {
     pub index: u64
     pub product: Product
+    pub comments: Vec<Comment> = []
     pub offset: f32
     pub gallery: Gallery = Gallery {}
     pub picker: SpecPicker = SpecPicker {}
@@ -243,8 +244,9 @@ priv fn draw_action_bar<Msg>(s: ProductScreen, glyphs: GlyphWidths, pick: || -> 
 }
 
 /// Declares the whole screen. A tap on the arrow sends [back], a finger on the photos sends
-/// [drag], whatever opens the choice of versions sends [pick], and the cart button [open_cart].
-pub fn draw_product_screen<Msg>(open: OpenProduct, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, move back: Msg, drag: |ui.DragEvent| -> Msg, pick: || -> Msg, move open_cart: Msg, mut v: ui.View<Msg>) {
+/// [drag], whatever opens the choice of versions sends [pick], the comments send [read], and the cart button
+/// [open_cart].
+pub fn draw_product_screen<Msg>(open: OpenProduct, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, move back: Msg, drag: |ui.DragEvent| -> Msg, pick: || -> Msg, read: || -> Msg, move open_cart: Msg, mut v: ui.View<Msg>) {
     let product = open.product
     let ratio = product.photo.ratio()
     let wide = std.num.max(s.width - 2.0 * SCREEN_PAD, 1.0)
@@ -258,6 +260,7 @@ pub fn draw_product_screen<Msg>(open: OpenProduct, photos: PhotoStore, s: Produc
             v.col("cards", ui.Box { gap: SCREEN_PAD, pad: ui.Insets.all(SCREEN_PAD) }) { mut v =>
                 draw_info(product, open.picker.chosen, s, glyphs, pick(), mut v)
                 draw_delivery(s, glyphs, mut v)
+                if !open.comments.is_empty() { draw_first_comments(product, open.comments, photos, s, glyphs, read, mut v) }
                 v.col("details", ui.Box {}) { mut v =>
                     v.col("title", ui.Box { style: title }) { mut v => draw_title("Product Details", s.sizes.heading.height, s.sizes, s.palette, mut v) }
                     draw_picture("picture", product.photo, wide, wide * ratio, ui.CornerRadii.new(0.0, 0.0, 12.0, 12.0), photos.image_of(product.photo.number), mut v)

@@ -1,0 +1,71 @@
+namespace shop
+
+test "a comment shows no more photos than the product has, and never more than nine" {
+    let product = stub_product(3u64)
+    assert stub_comment(2u64).photos(product) == [product.photo, product.other_photos[0]]
+    assert Comment { photo_count: 20u64, ..stub_comment(0u64) }.photos(product).len() == 3
+    assert stub_comment(0u64).photos(product).is_empty()
+}
+
+test "the first comments stand on the product's screen, and one without text is read without it" {
+    let labels = screen_labels(opened_shop(1u64))
+    assert labels.contains("Reviews, View All")
+    assert labels.contains("Buyer 0, 1 of 5 stars, Fine")
+    assert labels.contains("Buyer 1, 2 of 5 stars")
+    assert labels.contains("Buyer 2, 3 of 5 stars, Fine")
+    assert !labels.contains("Buyer 3, 4 of 5 stars, Fine")
+}
+
+test "a product without comments has no place for them" {
+    assert !screen_labels(opened_shop(4u64)).contains("Reviews, View All")
+}
+
+test "the comments open over the product, and closing them leads back to it" {
+    let app = opened_shop(1u64)
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.OpenComments, mut cmds)
+    assert app.comments_scroll() is .Some(_)
+    assert app.product_scroll() is .None
+    let labels = screen_labels(app)
+    assert labels.contains("Product Reviews")
+    assert labels.contains("Buyer 3, 4 of 5 stars, Fine, 2026-01-04 10:00")
+    app.on(Msg.CloseComments, mut cmds)
+    assert app.product_scroll() is .Some(_)
+    assert app.product_shown
+}
+
+test "the cart and the comments never lie over the product together" {
+    let cmds = ui.Cmds.new<Msg>()
+    let reading = opened_shop(1u64)
+    reading.on(Msg.OpenComments, mut cmds)
+    reading.on(Msg.Cart { msg: .Open }, mut cmds)
+    assert reading.comments_shown && !reading.cart_shown
+    let buying = opened_shop(1u64)
+    buying.on(Msg.Cart { msg: .Open }, mut cmds)
+    buying.on(Msg.OpenComments, mut cmds)
+    assert buying.cart_shown && !buying.comments_shown
+}
+
+test "the reader comes back to the same place in the comments" {
+    let app = opened_shop(1u64)
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.OpenComments, mut cmds)
+    let _ = app.take_comments_start()
+    app.comments_scrolled(70.0)
+    let state = app.saved_state(0.0)
+    let again = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
+    assert again.restore(state.view_of())
+    assert again.comments_shown
+    let _ = again.show(ui.Size { w: 400.0, h: 800.0 }, 0.0)
+    assert again.take_comments_start() == .Some(70.0)
+}
+
+test "a saved place in the comments of a product without any is refused" {
+    let app = opened_shop(1u64)
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.OpenComments, mut cmds)
+    let state = app.saved_state(0.0)
+    state[8] = 4u8
+    let again = Shop.new(stub_catalog(), GlyphWidths.uniform(0.5))
+    assert !again.restore(state.view_of())
+}

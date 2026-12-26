@@ -53,6 +53,19 @@ class LifecycleTest {
     }
 
     @Test
+    fun theReviewsAreStillOpenAfterAndroidStoppedTheAppInTheBackground() {
+        shop.start()
+        shop.openJug()
+        shop.openReviews()
+        shop.killInBackground()
+        shop.start()
+        shop.waitFor("Product Reviews")
+        shop.back()
+        shop.waitUntilGone("Product Reviews")
+        shop.waitFor("Add to Cart")
+    }
+
+    @Test
     fun theCartKeepsItsModeAndSelectionThroughAThemeChange() {
         shop.start()
         shop.openJug()

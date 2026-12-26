@@ -4,7 +4,6 @@ namespace shop
 priv const CART_PAD: f32 = 12.0
 priv const CART_GAP: f32 = 12.0
 priv const CARD_SIDE: f32 = 16.0
-priv const CART_BAR_HEIGHT: f32 = 64.0
 priv const MARK_SIZE: f32 = 24.0
 /// The part of a line that a tap selects: the mark with the space around it.
 priv const MARK_TOUCH_WIDTH: f32 = CARD_SIDE + MARK_SIZE + CART_GAP
@@ -208,40 +207,12 @@ priv fn draw_cart_card<Msg>(place: CartCard, cart: Cart, product: Product, photo
     }
 }
 
-priv fn draw_cart_top<Msg>(cart: Cart, s: ProductScreen, send: |CartMsg| -> Msg, mut v: ui.View<Msg>) {
-    let palette = s.palette
-    let bar = v.style(ui.Style { bg: .Some(palette.card), pad: ui.Insets { left: 4.0, top: s.safe_area.top, right: 4.0 } })
-    let title = v.style(ui.Style { color: .Some(palette.ink), font: ui.Font.aligned(s.sizes.title.size, ui.FACE_BOLD, .Center) })
-    let action = text_style(palette.ink, s.sizes.heading.size, ui.FACE_REGULAR, mut v)
-    let touch = touch_style(24.0, palette.ink.with_alpha(0.08), mut v)
-    v.stack("top", ui.Box { h: .Fixed(cart_top_height(s)), style: bar }) { mut v =>
-        v.col("title-place", ui.Box { h: .Fill, justify: .Center }) { mut v => v.text_box("title", "Cart", .Fill, .Fixed(s.sizes.title.height), title) }
-        v.row("buttons", ui.Box { h: .Fill, align: .Center, justify: .SpaceBetween }) { mut v =>
-            v.stack("back", ui.Box { w: .Fixed(48.0), h: .Fixed(48.0) }) { mut v =>
-                v.row("picture", ui.Box { h: .Fixed(48.0), align: .Center, justify: .Center }) { mut v => draw_icon(.Back, "icon", 24.0, palette.ink, mut v) }
-                v.decorative()
-                v.button_box("button", "Back", .Fill, .Fill, touch, send(.Close))
-            }
-            if !cart.is_empty() {
-                let label = if cart.deleting { "Done" } else { "Edit" }
-                v.stack("mode", ui.Box { w: .Hug, h: .Fixed(48.0) }) { mut v =>
-                    v.row("face", ui.Box { w: .Hug, h: .Fixed(48.0), align: .Center, pad: ui.Insets.xy(12.0, 0.0) }) { mut v => v.text("text", label, action) }
-                    v.decorative()
-                    v.button_box("button", label, .Fill, .Fill, touch, send(.SwitchMode))
-                }
-            }
-        }
-    }
-}
-
-priv fn cart_top_height(s: ProductScreen) -> f32 { s.safe_area.top + std.num.max(CART_BAR_HEIGHT, s.sizes.title.height + 16.0) }
-
 priv fn checkout_height(s: ProductScreen) -> f32 { std.num.max(CHECKOUT_HEIGHT, s.sizes.heading.height + 8.0) }
 
 priv fn cart_bottom_height(s: ProductScreen) -> f32 { std.num.max(checkout_height(s), TOUCH_SIZE) + 2.0 * SMALL_GAP + s.safe_area.bottom }
 
 /// How much of the cart's lines can be seen at once.
-priv fn cart_room(s: ProductScreen) -> f32 { std.num.max(s.height - cart_top_height(s) - cart_bottom_height(s), 1.0) }
+priv fn cart_room(s: ProductScreen) -> f32 { std.num.max(s.height - page_bar_height(s) - cart_bottom_height(s), 1.0) }
 
 /// The bar with the total, or with the button that deletes.
 priv fn draw_cart_bottom<Msg>(cart: Cart, products: [Product], s: ProductScreen, glyphs: GlyphWidths, send: |CartMsg| -> Msg, mut v: ui.View<Msg>) {
@@ -320,7 +291,10 @@ priv fn draw_empty_cart<Msg>(s: ProductScreen, mut v: ui.View<Msg>) {
 pub fn draw_cart_screen<Msg>(cart: Cart, products: [Product], offset: f32, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, send: |CartMsg| -> Msg, mut v: ui.View<Msg>) {
     let page = v.style(ui.Style { bg: .Some(s.palette.page) })
     v.col("cart", ui.Box { h: .Fill, style: page }) { mut v =>
-        draw_cart_top(cart, s, send, mut v)
+        let mode: Option<BarAction<Msg>> = if cart.is_empty() { .None } else {
+            .Some(BarAction { label: if cart.deleting { "Done" } else { "Edit" }, pressed: send(.SwitchMode) })
+        }
+        draw_page_bar("Cart", s, send(.Close), move mode, mut v)
         if cart.is_empty() { draw_empty_cart(s, mut v); return }
         v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
             let cards = lay_out_cart(cart, products, s.width, s.sizes, glyphs)

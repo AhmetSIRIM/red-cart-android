@@ -1,0 +1,192 @@
+/// The comments on a product: the first few on its own screen, and all of them on a screen over it.
+/// Laid out as CoolMall's `CommentItem` and `CommentCard`: see `licenses/CoolMall.txt`.
+namespace shop
+
+priv const COMMENT_PAD: f32 = 12.0
+priv const COMMENT_GAP: f32 = 8.0
+priv const MOST_STARS: u64 = 5u64
+/// The photo beside a comment on the product's screen.
+priv const PREVIEW_PHOTO: f32 = 60.0
+priv const PHOTOS_IN_ROW: u64 = 3u64
+priv const ITEM_AVATAR: f32 = 32.0
+priv const CARD_AVATAR: f32 = 40.0
+
+/// The corners of a star in a square with sides of 1, every second one an inner corner.
+priv fn star_corner(place: u64) -> ui.canvas.Pt {
+    let turn = place.to_f32() / 10.0 * ui.motion.TAU - 0.25 * ui.motion.TAU
+    let reach = if place % 2u64 == 0u64 { 0.46 } else { 0.22 }
+    ui.canvas.Pt.new(0.5 + reach * std.f32.cos(turn), 0.53 + reach * std.f32.sin(turn))
+}
+
+/// Hidden from a screen reader: whatever holds the stars has to say how many there are.
+priv fn draw_stars<Msg>(stars: u64, size: f32, mut v: ui.View<Msg>) {
+    let bright = ui.Color.from_rgb(0xFF6700u32, 1.0)
+    let dull = ui.Color.from_rgb(0xC0C0C0u32, 1.0)
+    v.canvas("stars", ui.Size { w: size * MOST_STARS.to_f32(), h: size }) { mut c, _time =>
+        for star: u64 in 0..MOST_STARS {
+            let left = star.to_f32() * size
+            let ink = if star < stars { bright } else { dull }
+            let middle = ui.canvas.Pt.new(left + 0.5 * size, 0.53 * size)
+            for place: u64 in 0..10 {
+                let from = star_corner(place)
+                let to = star_corner((place + 1u64) % 10u64)
+                c.tri_solid(middle, ui.canvas.Pt.new(left + from.x * size, from.y * size), ui.canvas.Pt.new(left + to.x * size, to.y * size), ink, 0u32)
+            }
+        }
+    }
+    v.decorative()
+}
+
+/// Stands in for a picture of the buyer.
+priv fn draw_avatar<Msg>(size: f32, palette: Palette, mut v: ui.View<Msg>) {
+    let ink = palette.ink.with_alpha(0.4)
+    let disc = v.style(ui.Style { corners: .Circle, clip_children: true, bg: .Some(palette.ink.with_alpha(0.08)) })
+    let head = v.style(ui.Style { corners: .Circle, bg: .Some(ink) })
+    let body = v.style(ui.Style { radii: .Some(ui.CornerRadii.new(size * 0.25, size * 0.25, 0.0, 0.0)), bg: .Some(ink) })
+    v.col("avatar", ui.Box { w: .Fixed(size), h: .Fixed(size), gap: size * 0.05, align: .Center, justify: .Center, style: disc }) { mut v =>
+        v.rect("head", ui.Box { w: .Fixed(size * 0.26), h: .Fixed(size * 0.26), style: head })
+        v.rect("body", ui.Box { w: .Fixed(size * 0.5), h: .Fixed(size * 0.22), style: body })
+    }
+    v.decorative()
+}
+
+/// What a screen reader says for a whole comment.
+priv fn spoken_comment(comment: Comment) -> str {
+    let text = if comment.text.is_empty() { "" } else { ", ${comment.text}" }
+    "${comment.author}, ${comment.spoken_stars()}${text}"
+}
+
+/// The first photo of a comment, with the number of the others on it.
+priv fn draw_preview<Msg>(shown: Vec<Photo>, photos: PhotoStore, s: ProductScreen, mut v: ui.View<Msg>) {
+    let tag = v.style(ui.Style { radius: 8.0, bg: .Some(ui.Color.from_rgb(0u32, 0.4)), pad: ui.Insets.xy(6.0, 2.0) })
+    let text = text_style(ui.Color.from_rgb(0xFFFFFFu32, 1.0), s.sizes.small.size, ui.FACE_REGULAR, mut v)
+    v.stack("preview", ui.Box { w: .Fixed(PREVIEW_PHOTO), h: .Fixed(PREVIEW_PHOTO) }) { mut v =>
+        draw_picture("photo", shown[0], PREVIEW_PHOTO, PREVIEW_PHOTO, ui.CornerRadii.new(8.0, 8.0, 8.0, 8.0), photos.image_of(shown[0].number), mut v)
+        if shown.len() > 1u64 {
+            v.col("corner", ui.Box { w: .Fixed(PREVIEW_PHOTO), h: .Fixed(PREVIEW_PHOTO), align: .End, justify: .End, pad: ui.Insets.all(4.0) }) { mut v =>
+                v.row("tag", ui.Box { w: .Hug, style: tag }) { mut v => v.text("count", "+${shown.len() - 1u64}", text) }
+            }
+        }
+    }
+}
+
+priv fn draw_comment_item<Msg>(key: str, comment: Comment, product: Product, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, move open: Msg, mut v: ui.View<Msg>) {
+    let sizes = s.sizes
+    let shown = comment.photos(product)
+    let beside = if shown.is_empty() { 0.0 } else { PREVIEW_PHOTO + COMMENT_PAD }
+    let width = std.num.max(s.width - 2.0 * SCREEN_PAD - 3.0 * COMMENT_PAD - ITEM_AVATAR - beside, 1.0)
+    let author = break_lines(comment.author, sizes.body.size, 400u16, width, 1u16, glyphs)
+    let lines = break_lines(comment.text, sizes.body.size, 400u16, width, 0u16, glyphs)
+    let ink = text_style(s.palette.ink, sizes.body.size, ui.FACE_REGULAR, mut v)
+    let touch = touch_style(0.0, s.palette.ink.with_alpha(0.08), mut v)
+    v.stack(key, ui.Box {}) { mut v =>
+        v.row("face", ui.Box { gap: COMMENT_PAD, pad: ui.Insets.all(COMMENT_PAD) }) { mut v =>
+            draw_avatar(ITEM_AVATAR, s.palette, mut v)
+            v.col("texts", ui.Box { w: .Fixed(width), gap: 4.0 }) { mut v =>
+                draw_lines(author, "author", sizes.body.height, .Fill, ink, mut v)
+                draw_stars(comment.stars, 14.0, mut v)
+                if !comment.text.is_empty() { draw_lines(lines, "text", sizes.body.height, .Fill, ink, mut v) }
+            }
+            if !shown.is_empty() { draw_preview(shown, photos, s, mut v) }
+        }
+        v.decorative()
+        v.button_box("open", spoken_comment(comment), .Fill, .Fill, touch, move open)
+    }
+}
+
+/// The first comments, below a row that leads to all of them.
+pub fn draw_first_comments<Msg>(product: Product, comments: Vec<Comment>, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, open: || -> Msg, mut v: ui.View<Msg>) {
+    let sizes = s.sizes
+    let card = v.style(ui.Style { radius: 12.0, clip_children: true, bg: .Some(s.palette.card) })
+    let line = v.style(ui.Style { bg: .Some(s.palette.outline) })
+    let all = text_style(s.palette.secondary, sizes.body.size, ui.FACE_REGULAR, mut v)
+    let touch = touch_style(0.0, s.palette.ink.with_alpha(0.08), mut v)
+    v.col("comments", ui.Box { style: card }) { mut v =>
+        v.stack("title", ui.Box {}) { mut v =>
+            v.row("face", ui.Box { min_h: TOUCH_SIZE, align: .Center, justify: .SpaceBetween, pad: ui.Insets.xy(COMMENT_PAD, 0.0) }) { mut v =>
+                v.row("name", ui.Box { w: .Hug }) { mut v => draw_title("Reviews", sizes.heading.height, sizes, s.palette, mut v) }
+                v.row("all", ui.Box { w: .Hug, gap: 4.0, align: .Center }) { mut v =>
+                    v.text("text", "View All", all)
+                    draw_icon(.Forward, "arrow", 16.0, s.palette.ink.with_alpha(0.4), mut v)
+                }
+            }
+            v.decorative()
+            v.button_box("open", "Reviews, View All", .Fill, .Fill, touch, open())
+        }
+        for i: u64 in 0..std.num.min(comments.len(), FIRST_COMMENTS) {
+            v.rect("line-$i", ui.Box { h: .Fixed(0.5), style: line })
+            draw_comment_item("$i", comments[i], product, photos, s, glyphs, open(), mut v)
+        }
+    }
+}
+
+priv fn draw_photo_grid<Msg>(shown: Vec<Photo>, photos: PhotoStore, width: f32, mut v: ui.View<Msg>) {
+    let side = std.num.max((width - (PHOTOS_IN_ROW - 1u64).to_f32() * COMMENT_GAP) / PHOTOS_IN_ROW.to_f32(), 1.0)
+    v.col("photos", ui.Box { gap: COMMENT_GAP }) { mut v =>
+        for row: u64 in 0..(shown.len() + PHOTOS_IN_ROW - 1u64) / PHOTOS_IN_ROW {
+            v.row("$row", ui.Box { gap: COMMENT_GAP }) { mut v =>
+                for i in row * PHOTOS_IN_ROW..std.num.min((row + 1u64) * PHOTOS_IN_ROW, shown.len()) {
+                    draw_picture("$i", shown[i], side, side, ui.CornerRadii.new(8.0, 8.0, 8.0, 8.0), photos.image_of(shown[i].number), mut v)
+                }
+            }
+        }
+    }
+}
+
+priv fn draw_comment_card<Msg>(key: str, comment: Comment, product: Product, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, mut v: ui.View<Msg>) {
+    let sizes = s.sizes
+    let shown = comment.photos(product)
+    let width = std.num.max(s.width - 2.0 * SCREEN_PAD - 3.0 * COMMENT_PAD - CARD_AVATAR, 1.0)
+    let written_width = line_width(comment.written, sizes.small.size, 400u16, glyphs)
+    // Large text leaves no room for the time beside the name, so it goes below.
+    let one_row = line_width(comment.author, sizes.heading.size, 400u16, glyphs) + written_width + COMMENT_GAP <= width
+    let author = break_lines(comment.author, sizes.heading.size, 400u16, width, 1u16, glyphs)
+    let lines = break_lines(comment.text, sizes.heading.size, 400u16, width, 0u16, glyphs)
+    let card = v.style(ui.Style { radius: 12.0, bg: .Some(s.palette.card), pad: ui.Insets.all(COMMENT_PAD) })
+    let ink = text_style(s.palette.ink, sizes.heading.size, ui.FACE_REGULAR, mut v)
+    let faint = text_style(s.palette.ink.with_alpha(0.6), sizes.small.size, ui.FACE_REGULAR, mut v)
+    let spoken = spoken_style(mut v)
+    v.stack(key, ui.Box {}) { mut v =>
+        v.row("face", ui.Box { gap: COMMENT_PAD, style: card }) { mut v =>
+            draw_avatar(CARD_AVATAR, s.palette, mut v)
+            v.col("texts", ui.Box { w: .Fixed(width) }) { mut v =>
+                if one_row {
+                    v.row("head", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
+                        draw_lines(author, "author", sizes.heading.height, .Hug, ink, mut v)
+                        v.text("written", comment.written, faint)
+                    }
+                } else {
+                    v.col("head", ui.Box {}) { mut v =>
+                        draw_lines(author, "author", sizes.heading.height, .Fill, ink, mut v)
+                        v.text("written", comment.written, faint)
+                    }
+                }
+                v.rect("space-1", ui.Box { h: .Fixed(4.0) })
+                draw_stars(comment.stars, 16.0, mut v)
+                if !comment.text.is_empty() {
+                    v.rect("space-2", ui.Box { h: .Fixed(COMMENT_PAD) })
+                    draw_lines(lines, "text", sizes.heading.height, .Fill, ink, mut v)
+                }
+                if !shown.is_empty() {
+                    v.rect("space-3", ui.Box { h: .Fixed(COMMENT_PAD) })
+                    draw_photo_grid(shown, photos, width, mut v)
+                }
+            }
+        }
+        v.decorative()
+        v.text_box("spoken", "${spoken_comment(comment)}, ${comment.written}", .Fill, .Fill, spoken)
+    }
+}
+
+/// Declares the whole screen. The arrow sends [back].
+pub fn draw_comment_screen<Msg>(product: Product, comments: Vec<Comment>, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, move back: Msg, mut v: ui.View<Msg>) {
+    let page = v.style(ui.Style { bg: .Some(s.palette.page) })
+    v.col("comment-screen", ui.Box { h: .Fill, style: page }) { mut v =>
+        draw_page_bar("Product Reviews", s, move back, .None, mut v)
+        v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
+            v.col("cards", ui.Box { gap: SCREEN_PAD, pad: ui.Insets { left: SCREEN_PAD, top: SCREEN_PAD, right: SCREEN_PAD, bottom: SCREEN_PAD + s.safe_area.bottom } }) { mut v =>
+                for i: u64 in 0..comments.len() { draw_comment_card("$i", comments[i], product, photos, s, glyphs, mut v) }
+            }
+        }
+    }
+}
