@@ -59,8 +59,32 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
     /** Stops the app and forgets its screens, as a user can do in the settings. */
     fun kill() = device.shell("am force-stop ${app.id}")
 
+    /** Leaves the app and ends its process, as Android does when it needs the memory. The next start brings the screens back. */
+    fun killInBackground() {
+        device.pressHome()
+        check(device.wait(Until.gone(By.pkg(app.id)), TIMEOUT)) { "${app.id} is still in front" }
+        repeat(20) {
+            device.shell("am kill ${app.id}")
+            if (process().isEmpty()) return
+            // Android first has to notice that the app is out of use.
+            SystemClock.sleep(250)
+        }
+        error("${app.id} still runs")
+    }
+
+    /** The id of the app's process, which changes when the app crashes, or nothing while it does not run. */
+    fun process(): String = device.shell("pidof ${app.id}")
+
     fun waitFor(label: String): UiObject2 =
         checkNotNull(find(label, TIMEOUT)) { "\"$label\" is not on the screen, which has: ${labels()}" }
+
+    fun waitUntilGone(label: String) {
+        val gone = device.wait(Until.gone(described(label)), TIMEOUT) && device.wait(Until.gone(written(label)), TIMEOUT)
+        check(gone) { "\"$label\" is still on the screen" }
+    }
+
+    /** Whether [label] turns up although it should not, given the time that a screen needs to slide in. */
+    fun turnsUp(label: String): Boolean = find(label, 1_500) != null
 
     fun tap(label: String) {
         waitFor(label)
@@ -86,6 +110,24 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         error("\"$label\" does not come to rest")
     }
 
+    fun turnToLandscape() = device.setOrientationLandscape()
+
+    fun turnToPortrait() = device.setOrientationPortrait()
+
+    fun useDarkMode() { device.shell("cmd uimode night yes") }
+
+    fun scrollDown() {
+        val x = device.displayWidth / 2
+        device.swipe(x, device.displayHeight * 7 / 10, x, device.displayHeight * 3 / 10, 30)
+        device.waitForIdle()
+    }
+
+    /** Scrolls down until [label] is on the screen, which it may already be on a large one. */
+    fun scrollTo(label: String) {
+        repeat(MAX_SCROLLS) { if (!turnsUp(label)) scrollDown() }
+        waitFor(label)
+    }
+
     // Only within the app, since the system's bars have a "Back" as well.
     private fun described(label: String) = By.pkg(app.id).desc(label)
 
@@ -108,5 +150,21 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         const val TIMEOUT = 5_000L
         const val POLL = 50L
         const val STILL = 100L
+        const val MAX_SCROLLS = 3
     }
+}
+
+/** Opens the third product of the feed. */
+fun ShopRobot.openJug() {
+    // CoolMall has a banner above its products.
+    scrollTo(app.jug)
+    tap(app.jug)
+    waitFor("Select Spec")
+}
+
+/** The cart is reached from a product. */
+fun ShopRobot.openCart() {
+    openJug()
+    tap("Cart")
+    waitUntilGone("Select Spec")
 }
