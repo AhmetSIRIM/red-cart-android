@@ -1,7 +1,7 @@
-/// What the reader can search for.
+/// What the reader searches for, and what the shop suggests.
 namespace shop
 
-/// Longer than any name of a product.
+/// Longer than any name of a product, and short enough for the history to stay a small file.
 pub const MOST_KEYWORD_BYTES: u64 = 200u64
 /// The shop shows no more suggestions than these, however many the server sends.
 pub const MOST_KEYWORDS: u64 = 30u64
@@ -9,8 +9,56 @@ pub const MOST_KEYWORDS: u64 = 30u64
 /// Whether somebody can search for [text].
 pub fn is_keyword(text: str) -> bool { text.len() <= MOST_KEYWORD_BYTES && !text.trim().is_empty() }
 
+/// The page as long as it is open.
 pub struct Search {
+    /// The field at the top.
+    pub writing: Writing = Writing {}
     /// The suggestions of the shop, which come all at once.
     pub keywords: Vec<str> = []
     pub pages: Pages = Pages {}
+}
+
+/// Whether there is nothing to show yet.
+pub fn Search.is_waiting(s: Search) -> bool { s.pages.loaded == 0u64 }
+
+@derive(Copy, Eq)
+pub enum SearchMsg {
+    /// The button beside the field, or the search key of the keyboard.
+    Submit
+    /// The place of a suggestion.
+    Suggested { index: u64 }
+    /// The place of an earlier search.
+    Again { index: u64 }
+    ClearHistory
+    Retry
+}
+
+/// As many earlier searches as CoolMall shows.
+pub const MOST_SEARCHES: u64 = 10u64
+
+/// What the reader has searched for, the latest first and each keyword once.
+@derive(Eq)
+pub struct SearchHistory { pub keywords: Vec<str> = [] }
+
+/// Puts [keyword] first.
+pub fn SearchHistory.add(mut h: SearchHistory, keyword: str) {
+    let latest: str = keyword.trim().clone()
+    let keywords: Vec<str> = [latest.clone()]
+    for earlier in h.keywords { if earlier != latest { keywords.push(earlier.clone()) } }
+    keywords.truncate(MOST_SEARCHES)
+    h.keywords = move keywords
+}
+
+priv const SAVED_SEARCHES: str = "searches"
+
+/// The history as a file, for `SearchHistory.restored`.
+pub fn SearchHistory.saved(h: SearchHistory) -> Vec<u8> { pack_saved(SAVED_SEARCHES, h.keywords) }
+
+/// None when [bytes] are not a history the shop could have kept.
+pub fn SearchHistory.restored(bytes: [u8]) -> Option<SearchHistory> {
+    let saved: Option<Vec<str>> = unpack_saved(SAVED_SEARCHES, bytes)
+    let .Some(keywords) = saved else { return .None }
+    if keywords.len() > MOST_SEARCHES { return .None }
+    for keyword in keywords { if !is_keyword(keyword) { return .None } }
+    .Some(SearchHistory { keywords })
 }

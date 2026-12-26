@@ -71,6 +71,8 @@ pub enum Field {
     /// The two in the dialog that narrows the products down.
     LeastPrice
     MostPrice
+    /// The one in the bar of the page to search on.
+    Search
 }
 
 /// The fields that the reader can write in now.
@@ -79,6 +81,7 @@ pub fn Shop.fields(s: Shop) -> Vec<Field> {
         .Some(.Order) => if can_write_remark(s) { [Field.Remark] } else { [] }
         // The bar is out of reach behind the dialog.
         .Some(.Results) => if s.results.filter.shown { [Field.LeastPrice, Field.MostPrice] } else { [Field.Results] }
+        .Some(.Search) => [Field.Search]
         .Some(_) | .None => []
     }
 }
@@ -89,6 +92,7 @@ pub fn Field.id(field: Field) -> ui.Id {
         .Results => search_field_in(results_bars_in(page_root(.Results)))
         .LeastPrice => least_price_field_in(ui.key("window"))
         .MostPrice => most_price_field_in(ui.key("window"))
+        .Search => search_field_in(search_screen_in(page_root(.Search)))
     }
 }
 
@@ -97,6 +101,7 @@ pub fn Field.submit_button(field: Field) -> Option<ui.Id> {
     match field {
         .Remark | .LeastPrice | .MostPrice => .None
         .Results => .Some(search_button_in(results_bars_in(page_root(.Results))))
+        .Search => .Some(search_button_in(search_screen_in(page_root(.Search))))
     }
 }
 
@@ -104,7 +109,7 @@ pub fn Field.submit_button(field: Field) -> Option<ui.Id> {
 priv fn Field.fitting(field: Field, text: str) -> str {
     match field {
         .Remark => fitting_text(text, MOST_REMARK_BYTES)
-        .Results => fitting_line(text, MOST_KEYWORD_BYTES)
+        .Results | .Search => fitting_line(text, MOST_KEYWORD_BYTES)
         .LeastPrice | .MostPrice => fitting_digits(text, PRICE_DIGITS)
     }
 }
@@ -116,6 +121,7 @@ pub fn Shop.writing(s: Shop, field: Field) -> Option<Writing> {
         .Results => .Some(s.results.writing.clone())
         .LeastPrice => .Some(s.results.filter.least.clone())
         .MostPrice => .Some(s.results.filter.most.clone())
+        .Search => .Some(s.search.writing.clone())
     }
 }
 
@@ -131,6 +137,7 @@ priv fn change_writing(mut s: Shop, field: Field, change: |mut Writing| -> ()) {
         .Results => change(mut s.results.writing)
         .LeastPrice => change(mut s.results.filter.least)
         .MostPrice => change(mut s.results.filter.most)
+        .Search => change(mut s.search.writing)
     }
 }
 
@@ -154,8 +161,8 @@ pub fn Shop.field_scroll(s: Shop, field: Field) -> Option<(ui.Id, f32)> {
     match field {
         // It is the last thing on its page.
         .Remark => .Some((s.page_scroll()?, PAST_THE_END))
-        // It is at the top of its page.
-        .Results => .None
+        // They are at the top of their pages.
+        .Results | .Search => .None
         .LeastPrice | .MostPrice => .Some((filter_scroll_in(ui.key("window")), price_fields_offset(product_screen(s, s.feed.width, 1.0))))
     }
 }

@@ -1,0 +1,99 @@
+/// Where a search begins, laid out as CoolMall's `GoodsSearchScreen`: see `licenses/CoolMall.txt`.
+namespace shop
+
+/// Around the text of a keyword.
+priv const TAG_PAD: f32 = 16.0
+priv const TAG_EDGE: f32 = 8.0
+/// Keeps a text on its line, as adding up characters is not exact.
+priv const TAG_MARGIN: f32 = 2.0
+priv const CLEAR_ICON: f32 = 18.0
+
+/// A keyword as it is drawn.
+priv struct Tag {
+    /// Its place among the keywords.
+    index: u64
+    /// The part of it that fits on a line.
+    text: str
+    width: f32
+}
+
+/// The keywords in rows no wider than [width], as many in each as fit.
+priv fn lay_out_tags(keywords: Vec<str>, width: f32, sizes: TextSizes, glyphs: GlyphWidths) -> Vec<Vec<Tag>> {
+    let size = sizes.heading.size
+    let around = 2.0 * TAG_PAD + TAG_MARGIN
+    let texts: Vec<str> = [break_lines(keyword, size, 400u16, std.num.max(width - around, 1.0), 1u16, glyphs)[0].clone() for keyword in keywords]
+    let widths: Vec<f32> = [std.num.min(std.num.max(line_width(text, size, 400u16, glyphs) + around, TOUCH_SIZE), width) for text in texts]
+    [[Tag { index, text: texts[index].clone(), width: widths[index] } for index in row] for row in flow_rows(widths, width)]
+}
+
+/// Declares the keywords. A tap on one sends what [pick] makes of its place.
+priv fn draw_tags<Msg>(key: str, keywords: Vec<str>, s: ProductScreen, glyphs: GlyphWidths, pick: |u64| -> Msg, mut v: ui.View<Msg>) {
+    let line = s.sizes.heading
+    let height = line.height + 2.0 * TAG_EDGE
+    // The gap between two rows belongs to the touch areas.
+    let touch_height = std.num.max(height + SMALL_GAP, TOUCH_SIZE)
+    let face = v.style(ui.Style { corners: .Capsule, bg: .Some(s.palette.card) })
+    let text = v.style(ui.Style { color: .Some(s.palette.ink), font: ui.Font.aligned(line.size, ui.FACE_REGULAR, .Center) })
+    let touch = touch_style(touch_height / 2.0, s.palette.ink.with_alpha(0.08), mut v)
+    let rows = lay_out_tags(keywords, std.num.max(s.width - 2.0 * SCREEN_PAD, 1.0), s.sizes, glyphs)
+    v.col(key, ui.Box {}) { mut v =>
+        for r: u64 in 0..rows.len() {
+            v.row("$r", ui.Box { gap: SMALL_GAP }) { mut v =>
+                for tag in rows[r] {
+                    v.stack("${tag.index}", ui.Box { w: .Fixed(tag.width), h: .Fixed(touch_height) }) { mut v =>
+                        v.row("picture", ui.Box { h: .Fill, align: .Center }) { mut v =>
+                            v.col("face", ui.Box { h: .Fixed(height), justify: .Center, style: face }) { mut v => v.text_box("text", tag.text, .Fill, .Fixed(line.height), text) }
+                        }
+                        v.decorative()
+                        v.button_box("button", keywords[tag.index], .Fill, .Fill, touch, pick(tag.index))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The name of a group of keywords. The bin at its end sends [clear], and its touch area reaches to the edge of the screen.
+priv fn draw_keywords_title<Msg>(key: str, title: str, s: ProductScreen, move clear: Option<Msg>, mut v: ui.View<Msg>) {
+    let line = s.sizes.title
+    let text = text_style(s.palette.ink, line.size, ui.FACE_BOLD, mut v)
+    let touch = touch_style(TOUCH_SIZE / 2.0, s.palette.ink.with_alpha(0.08), mut v)
+    v.row(key, ui.Box { h: .Fixed(std.num.max(line.height, TOUCH_SIZE)), align: .Center }) { mut v =>
+        v.text_box("title", title, .Fill, .Fixed(line.height), text)
+        v.describe_heading()
+        if move clear is .Some(cleared) {
+            v.stack("clear", ui.Box { w: .Fixed(TOUCH_SIZE), h: .Fixed(TOUCH_SIZE) }) { mut v =>
+                v.row("picture", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v => draw_icon(.Bin, "icon", CLEAR_ICON, s.palette.secondary, mut v) }
+                v.decorative()
+                v.button_box("button", "Clear Search History", .Fill, .Fill, touch, move cleared)
+            }
+        }
+    }
+}
+
+/// The item below [root] that holds the bar with the search field.
+priv fn search_screen_in(root: ui.Id) -> ui.Id { root.child("search-screen") }
+
+pub fn search_scroll_in(root: ui.Id) -> ui.Id { search_screen_in(root).child("scroll") }
+
+/// Declares the whole screen. The arrow sends [back], and everything else what [send] makes of it.
+pub fn draw_search_screen<Msg>(search: Search, history: SearchHistory, s: ProductScreen, glyphs: GlyphWidths, move back: Msg, send: |SearchMsg| -> Msg, mut v: ui.View<Msg>) {
+    let page = v.style(ui.Style { bg: .Some(s.palette.page) })
+    v.col("search-screen", ui.Box { h: .Fill, style: page }) { mut v =>
+        draw_search_bar(search.writing, s, move back, send(.Submit), .None, mut v)
+        if search.is_waiting() {
+            draw_waiting(search.pages.state, s.height - page_bar_height(s), s, glyphs, send(.Retry), mut v)
+        } else {
+            v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
+                v.col("groups", ui.Box { pad: ui.Insets { left: SCREEN_PAD, bottom: s.safe_area.bottom + SCREEN_PAD } }) { mut v =>
+                    if !history.keywords.is_empty() {
+                        draw_keywords_title("history-title", "Search History", s, .Some(send(.ClearHistory)), mut v)
+                        draw_tags("history", history.keywords, s, glyphs, { index => send(.Again { index }) }, mut v)
+                    }
+                    draw_keywords_title("suggested-title", "Recommended", s, .None, mut v)
+                    draw_tags("suggested", search.keywords, s, glyphs, { index => send(.Suggested { index }) }, mut v)
+                }
+            }
+        }
+    }
+}

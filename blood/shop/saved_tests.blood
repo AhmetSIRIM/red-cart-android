@@ -34,3 +34,24 @@ test "a saved order with a damaged byte is refused or can be drawn" {
         }
     }
 }
+
+test "a saved search with its results and the open dialog is refused or can be drawn when a byte is damaged" {
+    let app = searching_shop()
+    serve(mut app)
+    type_text(mut app, "mug 😀")
+    search_step(mut app, .Submit)
+    serve(mut app)
+    tap_filter(mut app, .Open)
+    write_prices(mut app, "5", "80")
+    let state = app.saved_state(0.0)
+    for at: u64 in 0..state.len() {
+        for value in [0u8, 1u8, 127u8, 128u8, 255u8] {
+            let damaged = state.clone()
+            damaged[at] = value
+            let again = new_shop()
+            if !again.restore(damaged.view_of()) { assert again.pages.front() is .None }
+            let _ = again.show(PHONE, 0.0)
+            assert !screen_labels(again).is_empty()
+        }
+    }
+}

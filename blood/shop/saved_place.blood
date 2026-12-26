@@ -13,6 +13,8 @@ priv enum SavedContent {
     Cart
     Order { order: SavedOrder }
     Results { results: SavedResults }
+    /// What the reader has written into the field.
+    Search { text: str }
 }
 
 @derive(bind.Pack)
@@ -43,6 +45,7 @@ priv fn SavedPlace.is_first(p: SavedPlace) -> bool {
 /// None when [page] is too much to keep.
 priv fn saved_page(s: Shop, page: Page) -> Option<SavedPage> {
     let content = match page {
+        .Search => SavedContent.Search { text: s.search.writing.text.clone() }
         .Product => match s.arrival {
             .Loading { id } | .Failed { id } => SavedContent.Awaited { id }
             .Here => SavedContent.Product { product: saved_product(s)? }
@@ -82,7 +85,7 @@ pub fn Shop.saved_state(s: Shop, offset: f32) -> Vec<u8> {
     if state.len() <= MOST_SAVED_BYTES { return state }
     // Too much to keep, so the product is asked for again. What the reader looks for below it takes little room.
     let again: Vec<SavedPage> = []
-    for page in s.pages.shown() { if page == .Results && saved_page(s, page) is .Some(saved) { again.push(saved) } }
+    for page in s.pages.shown() { if (page == .Search || page == .Results) && saved_page(s, page) is .Some(saved) { again.push(saved) } }
     if s.shows(.Product) && s.product is .Some(open) { again.push(SavedPage { content: .Awaited { id: open.product.id }, offset: 0.0 }) }
     pack_saved(SAVED_PLACE, SavedPlace { pages: again, ..place })
 }
@@ -91,6 +94,7 @@ pub fn Shop.saved_state(s: Shop, offset: f32) -> Vec<u8> {
 priv fn restore_page(mut s: Shop, saved: SavedPage) -> bool {
     if !is_length(saved.offset) { return false }
     let is_back = match saved.content {
+        .Search { text } => restore_search(mut s, text)
         .Product { product } => restore_product(mut s, product)
         .Awaited { id } => { s.open_product(id); true }
         .Comments { list } => restore_comments(mut s, list)

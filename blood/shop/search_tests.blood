@@ -1,0 +1,228 @@
+namespace shop
+
+/// A shop with the page to search on open, and what [app] has asked for not yet answered.
+priv fn searching_shop() -> Shop {
+    let app = started_shop(PHONE)
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.OpenSearch, mut cmds)
+    app
+}
+
+priv fn search_step(mut app: Shop, msg: SearchMsg) {
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.Search { msg }, mut cmds)
+}
+
+/// Writes [text] into the field, with the caret behind it.
+priv fn type_text(mut app: Shop, text: str) { app.write(.Search, text, ui.FieldSelection { anchor: text.len(), caret: text.len() }, 0.0) }
+
+/// How often [label] is on the screen.
+priv fn times_shown(app: Shop, label: str) -> u64 {
+    let count: u64 = 0u64
+    for shown in screen_labels(app) { if shown == label { count += 1u64 } }
+    count
+}
+
+test "the suggestions come after a wait or a retry, and the field stays" {
+    let app = searching_shop()
+    assert screen_labels(app).contains("Loading...") && screen_labels(app).contains("Search Products")
+    fail_requests(mut app)
+    assert has_failed(app) && screen_labels(app).contains("Search Products")
+    search_step(mut app, .Retry)
+    serve(mut app)
+    let labels = screen_labels(app)
+    assert labels.contains("Recommended") && labels.contains("Mug") && !labels.contains("Search History")
+}
+
+test "a search leads to its results and into the history" {
+    let app = searching_shop()
+    serve(mut app)
+    type_text(mut app, " Copper Jug ")
+    search_step(mut app, .Submit)
+    assert app.pages.shown() == [Page.Search, Page.Results]
+    // A second tap on the button comes while the results slide in.
+    search_step(mut app, .Suggested { index: 0u64 })
+    assert app.history.keywords == ["Copper Jug"]
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.Close { page: .Results }, mut cmds)
+    let labels = screen_labels(app)
+    assert labels.contains("Search History") && labels.contains("Copper Jug")
+    assert app.search.writing.text == " Copper Jug "
+}
+
+test "a tap on a suggestion or on an earlier search looks for it" {
+    let app = searching_shop()
+    serve(mut app)
+    let cmds = ui.Cmds.new<Msg>()
+    search_step(mut app, .Suggested { index: 2u64 })
+    app.on(Msg.Close { page: .Results }, mut cmds)
+    search_step(mut app, .Suggested { index: 0u64 })
+    app.on(Msg.Close { page: .Results }, mut cmds)
+    assert app.history.keywords == ["Mug", "Lamp"]
+    search_step(mut app, .Again { index: 1u64 })
+    assert app.pages.front() == .Some(.Results) && app.history.keywords == ["Lamp", "Mug"]
+    app.on(Msg.Close { page: .Results }, mut cmds)
+    // A keyword that is suggested can be in the history as well.
+    assert times_shown(app, "Lamp") == 2u64
+    search_step(mut app, .ClearHistory)
+    assert times_shown(app, "Lamp") == 1u64 && !screen_labels(app).contains("Search History")
+    // The bin and the keywords are gone, and a late tap on one finds nothing.
+    search_step(mut app, .Again { index: 1u64 })
+    assert app.pages.front() == .Some(.Search)
+}
+
+test "nobody searches for nothing" {
+    assert query_for(" Copper Jug ") == .Some(ProductQuery { keyword: "Copper Jug" }) && query_for(" ") is .None
+    let app = searching_shop()
+    for blank in ["", "   "] {
+        type_text(mut app, blank)
+        search_step(mut app, .Submit)
+        assert app.pages.front() == .Some(.Search) && app.history.keywords.is_empty()
+    }
+}
+
+test "the history holds the latest searches, each once" {
+    let history = SearchHistory {}
+    for i: u64 in 0..12 { history.add("Mug $i") }
+    assert history.keywords.len() == MOST_SEARCHES && history.keywords[0] == "Mug 11" && history.keywords[9] == "Mug 2"
+    history.add(" Mug 5 ")
+    assert history.keywords.len() == MOST_SEARCHES && history.keywords[0] == "Mug 5" && history.keywords[1] == "Mug 11"
+    history.add("mug 5")
+    assert history.keywords[0] == "mug 5" && history.keywords[1] == "Mug 5"
+}
+
+test "the history survives a restart, and what is not one is refused" {
+    let history = SearchHistory { keywords: ["Lamp", "Кружка 😀"] }
+    let bytes = history.saved()
+    assert SearchHistory.restored(bytes.view_of()) == .Some(history)
+    let crowd: Vec<str> = ["Mug $i" for i: u64 in 0..=MOST_SEARCHES]
+    for wrong in [SearchHistory { keywords: crowd }, SearchHistory { keywords: ["x".repeat(MOST_KEYWORD_BYTES + 1u64)] }, SearchHistory { keywords: [" "] }] {
+        assert SearchHistory.restored(wrong.saved().view_of()) is .None
+    }
+    let app = searching_shop()
+    app.history = SearchHistory { keywords: ["Lamp"] }
+    for garbage in ["", "garbage"] { assert !app.restore_history(garbage) && app.history.keywords == ["Lamp"] }
+    for at: u64 in 0..bytes.len() {
+        for value in [0u8, 1u8, 127u8, 128u8, 255u8] {
+            let damaged = bytes.clone()
+            damaged[at] = value
+            if app.restore_history(damaged.view_of()) { assert !screen_labels(app).is_empty() }
+        }
+    }
+}
+
+test "what the reader has typed comes back with the page" {
+    let app = searching_shop()
+    serve(mut app)
+    type_text(mut app, "Привет 😀")
+    let state = app.saved_state(0.0)
+    let again = new_shop()
+    assert again.restore(state.view_of())
+    let _ = again.show(PHONE, 0.0)
+    assert again.saved_state(0.0) == state
+    serve(mut again)
+    assert again.search.writing.selection.caret == again.search.writing.text.len()
+    assert again.search.writing.text == "Привет 😀" && screen_labels(again).contains("Recommended")
+    for wrong in ["x".repeat(MOST_KEYWORD_BYTES + 1u64), "a\nb"] { assert !restore_search(mut again, wrong) }
+    // The next search begins with an empty field, as in CoolMall.
+    let cmds = ui.Cmds.new<Msg>()
+    again.on(Msg.Close { page: .Search }, mut cmds)
+    again.on(Msg.OpenSearch, mut cmds)
+    assert again.search.writing.text.is_empty()
+}
+
+test "a text that is too long for a search is cut" {
+    let app = searching_shop()
+    type_text(mut app, "é".repeat(MOST_KEYWORD_BYTES))
+    assert app.search.writing.text.len() == MOST_KEYWORD_BYTES && app.search.writing.revision == 1u64
+    assert app.fields() == [Field.Search] && Field.Search.submit_button() is .Some(_)
+}
+
+test "keywords fill each row as far as they fit, and none is wider than the screen" {
+    let glyphs = GlyphWidths.uniform(0.5)
+    let long = "Every word of a very long keyword that nobody would type into a phone"
+    let rows = lay_out_tags(["Jug", "Lamp", long.clone(), "Mug", "Teapot"], 300.0, TextSizes {}, glyphs)
+    assert [row.len() for row in rows] == [2u64, 1u64, 2u64]
+    assert rows[1][0].width <= 300.0 && rows[1][0].text != long && rows[1][0].text.ends_with("…")
+    assert rows[2][1].index == 4u64
+    for row in rows { for tag in row { assert tag.width >= TOUCH_SIZE } }
+    assert lay_out_tags([], 300.0, TextSizes {}, glyphs).is_empty()
+    // No room at all, as while a window is being built.
+    assert lay_out_tags(["Jug"], 1.0, TextSizes {}, glyphs).len() == 1u64
+}
+
+test "the retry is not behind the keyboard" {
+    let app = searching_shop()
+    fail_requests(mut app)
+    assert notice_fits(app, search_screen_in(page_root(.Search)))
+    app.safe_area = ui.Insets { bottom: 320.0, ..ui.Insets.all(0.0) }
+    let scene = ui.Scene.open<Msg>(512u64, PHONE.w, PHONE.h)
+    let window = ui.Window.headless(ui.tokens.Theme.Light)
+    let _ = scene.step(app, mut window, ui.OutlineText {})
+    let .Some(retry) = scene.rect_of(search_screen_in(page_root(.Search)).child("notice").child("scroll").child("content").child("retry")) else { assert false; return }
+    assert retry.y + retry.h <= PHONE.h - 320.0
+}
+
+test "Back leads from the results of a search to the search, also after Android recreates the activity" {
+    let app = searching_shop()
+    serve(mut app)
+    type_text(mut app, "mug")
+    search_step(mut app, .Submit)
+    serve(mut app)
+    app.open_product(5u64)
+    serve(mut app)
+    let again = new_shop()
+    assert again.restore(app.saved_state(0.0).view_of()) && again.pages.shown() == [Page.Search, Page.Results, Page.Product]
+    let _ = again.show(PHONE, 0.0)
+    serve(mut again)
+    let cmds = ui.Cmds.new<Msg>()
+    again.on(Msg.Close { page: .Product }, mut cmds)
+    assert again.pages.front() == .Some(.Results) && again.results.query.wanted.keyword == "mug" && again.page_scroll() is .Some(_)
+    again.on(Msg.Close { page: .Results }, mut cmds)
+    assert again.pages.front() == .Some(.Search) && again.search.writing.text == "mug" && screen_labels(again).contains("Recommended")
+    again.on(Msg.Close { page: .Search }, mut cmds)
+    assert again.pages.front() is .None
+}
+
+test "the search and its results are kept below a product with too much text" {
+    let app = searching_shop()
+    serve(mut app)
+    type_text(mut app, "mug")
+    search_step(mut app, .Submit)
+    app.open_product(1u64)
+    let long = Comment { text: "Fine. ".repeat(100000u64), ..stub_comment(0u64) }
+    assert app.take_answer(Answer { request: .ProductPage { id: 1u64 }, outcome: .ProductPage { product: stub_product(0u64), coupons: [], first_comments: [long] } })
+    let state = app.saved_state(0.0)
+    let again = new_shop()
+    assert state.len() < 10000u64 && again.restore(state.view_of())
+    assert again.pages.shown() == [Page.Search, Page.Results, Page.Product] && again.search.writing.text == "mug"
+}
+
+test "a search among the results changes neither the history nor the field of the page below" {
+    let app = searching_shop()
+    serve(mut app)
+    type_text(mut app, "mug")
+    search_step(mut app, .Submit)
+    serve(mut app)
+    assert app.fields() == [Field.Results] && app.results.writing.text == "mug"
+    app.write(.Results, "lamp", ui.FieldSelection {}, 0.0)
+    app.write(.Search, "jug", ui.FieldSelection {}, 0.0)
+    assert app.search.writing.text == "mug"
+    assert asked_after(mut app, .Search).wanted.keyword == "lamp"
+    assert app.pages.shown() == [Page.Search, Page.Results] && app.history.keywords == ["mug"]
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.Close { page: .Results }, mut cmds)
+    assert app.fields() == [Field.Search] && app.search.writing.text == "mug"
+}
+
+test "types lead to their products without the page to search on" {
+    let app = searching_shop()
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.Close { page: .Search }, mut cmds)
+    app.on(Msg.SelectTab { tab: .Category }, mut cmds)
+    serve(mut app)
+    app.on(Msg.Category { msg: .Open { id: 21u64 } }, mut cmds)
+    assert app.pages.shown() == [Page.Results] && app.results.writing.text.is_empty()
+    app.on(Msg.Close { page: .Results }, mut cmds)
+    assert app.pages.front() is .None && app.tab == .Category
+}

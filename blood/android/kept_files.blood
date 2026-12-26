@@ -1,4 +1,4 @@
-/// The files that keep the cart and the coupons while the app is closed.
+/// The files that keep the cart, the coupons and the search history while the app is closed.
 namespace shop.android
 
 /// A file that keeps something while the app is closed.
@@ -62,6 +62,15 @@ priv fn load_wallet(mut session: Session, path: [u8]) needs { AndroidLog, std.sy
     if !session.app.restore_wallet(bytes.view_of()) {
         AndroidLog.warn("the saved coupons are not usable, so there are none")
         session.wallet_file.refuse(session.app.wallet.saved())
+    }
+    session.surface.inner.window.invalidate()
+}
+
+priv fn load_history(mut session: Session, path: [u8]) needs { AndroidLog, std.sys.Fs } {
+    let .Some(bytes) = session.history_file.open(path, session.app.history.saved()) else { return }
+    if !session.app.restore_history(bytes.view_of()) {
+        AndroidLog.warn("the saved search history is not usable, so it starts empty")
+        session.history_file.refuse(session.app.history.saved())
     }
     session.surface.inner.window.invalidate()
 }
