@@ -30,9 +30,8 @@ priv struct Unusable { what: str }
 priv fn photo_number(url: str) -> u64 fails { Unusable } {
     let start: u64 = 0u64
     for at: u64 in 0..url.len() { if url.byte(at) == '/' { start = at + 1u64 } }
-    let end = std.num.max(url.len(), 4u64) - 4u64
-    if start < end {
-        let number = try { std.num.parse_u64(url[start..end])? } catch {
+    if url.ends_with(".jpg") {
+        let number = try { std.num.parse_u64(url[start..url.len() - 4u64])? } catch {
             std.Malformed { .. } => fail Unusable { what: "the photo $url" }
             std.Overflow { .. } => fail Unusable { what: "the photo $url" }
         }

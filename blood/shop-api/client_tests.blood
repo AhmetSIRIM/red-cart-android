@@ -79,6 +79,9 @@ test "a product the shop could not draw or count is refused" {
         Goods { photos: [GoodsPhoto { url: "http://shop/photo/3.jpg", ..photo.clone() }], ..good.clone() }
         Goods { photos: [GoodsPhoto { url: "http://shop/photo/1000.jpg", ..photo.clone() }], ..good.clone() }
         Goods { photos: [GoodsPhoto { url: "jpg", ..photo.clone() }], ..good.clone() }
+        Goods { photos: [GoodsPhoto { url: "http://shop/photo/.jpg", ..photo.clone() }], ..good.clone() }
+        Goods { photos: [GoodsPhoto { url: "http://shop/photo/mağaza", ..photo.clone() }], ..good.clone() }
+        Goods { photos: [GoodsPhoto { width: 3000u64, height: 2000u64, ..photo.clone() }], ..good.clone() }
         Goods { price: std.u64.MAX, ..good.clone() }
         Goods { specs: [GoodsSpec { id: 1u64, goodsId: 7u64, name: "Small", price: 1u64, stock: std.u64.MAX, images: [] }], ..good.clone() }
     ]

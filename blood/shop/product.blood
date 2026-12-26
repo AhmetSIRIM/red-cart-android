@@ -63,7 +63,7 @@ pub struct Photo {
 priv const LONGEST_SIDE: u64 = 10000u64
 
 pub fn Photo.is_sound(p: Photo) -> bool {
-    p.number < MOST_PHOTOS && p.width > 0u64 && p.width <= LONGEST_SIDE && p.height > 0u64 && p.height <= LONGEST_SIDE
+    p.number < MOST_PHOTOS && p.width > 0u64 && p.width <= LONGEST_SIDE && p.height > 0u64 && p.height <= LONGEST_SIDE && p.bytes() <= OPEN_PHOTO_BYTES
 }
 
 /// Height as a share of the width.
