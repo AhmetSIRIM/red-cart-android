@@ -96,6 +96,31 @@ pub fn Cart.remove_ordered(mut c: Cart, ordered: Vec<OrderLine>) {
     c.lines = move kept
 }
 
+/// The ids of the products in the cart, each once.
+pub fn Cart.products(c: Cart) -> Vec<u64> {
+    let ids: Vec<u64> = []
+    for line in c.lines { if !line.leaving && !ids.contains(line.product) { ids.push(line.product) } }
+    ids
+}
+
+/// Brings the lines with the product [id] up to date with what the shop sells [now], if it still sells it. Versions that
+/// are gone or sold out leave the cart, and no line keeps more than there is in stock. Returns whether anything changed.
+pub fn Cart.renew(mut c: Cart, id: u64, now: Option<Product>) -> bool {
+    let lines: Vec<CartLine> = []
+    for line in c.lines {
+        if line.product != id || line.leaving { lines.push(line.clone()); continue }
+        let .Some(product) = now else { continue }
+        for spec in product.specs {
+            if spec.id != line.spec.id || spec.stock == 0u64 { continue }
+            lines.push(CartLine { name: product.name.clone(), spec: spec.clone(), quantity: std.num.min(line.quantity, spec.stock), ..line.clone() })
+            break
+        }
+    }
+    let changed = lines != c.lines
+    c.lines = move lines
+    changed
+}
+
 priv fn Cart.select_every(mut c: Cart, selected: bool) {
     for line in mut c.lines { line.selected = selected }
 }

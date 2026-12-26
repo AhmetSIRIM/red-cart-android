@@ -158,3 +158,56 @@ test "the retry page fits a low screen and the largest text" {
     fail_requests(mut app)
     assert has_failed(app)
 }
+
+/// Opens the cart of [app].
+priv fn open_cart_of(mut app: Shop) {
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.Cart { msg: .Open }, mut cmds)
+}
+
+test "an open cart learns new prices and leaves out what is gone" {
+    let app = opened_shop(1u64)
+    let _ = add_stub(mut app.cart, 1u64, 1u64, 5u64)
+    let _ = add_stub(mut app.cart, 1u64, 0u64, 2u64)
+    let _ = add_stub(mut app.cart, 2u64, 1u64, 1u64)
+    let _ = add_stub(mut app.cart, 3u64, 1u64, 1u64)
+    open_cart_of(mut app)
+    assert app.take_requests() == [Request.CartProduct { id: 2u64 }]
+    let now = Product { name: "New Mug", specs: [stub_spec(21u64, "Large", 900u64, 4u64), stub_spec(20u64, "Small", 1u64, 0u64)], ..stub_product(1u64) }
+    assert app.take_answer(Answer { request: .CartProduct { id: 2u64 }, outcome: .CartProduct { product: now } })
+    assert app.take_requests() == [Request.CartProduct { id: 3u64 }]
+    assert app.take_answer(Answer { request: .CartProduct { id: 3u64 }, outcome: .Gone })
+    assert app.take_requests() == [Request.CartProduct { id: 4u64 }]
+    assert !app.take_answer(stub_answer(.CartProduct { id: 4u64 }))
+    assert app.take_requests().is_empty() && app.cart.lines.len() == 2u64
+    let line = app.cart.lines[0]
+    assert line.name == "New Mug" && line.spec.price == 900u64 && line.quantity == 4u64
+}
+
+test "without a server the cart stays as it is, and the next opening asks again" {
+    let app = opened_shop(1u64)
+    let _ = add_stub(mut app.cart, 1u64, 1u64, 5u64)
+    let _ = add_stub(mut app.cart, 2u64, 1u64, 1u64)
+    let before = app.cart.saved()
+    open_cart_of(mut app)
+    fail_requests(mut app)
+    assert app.cart.saved() == before && app.take_requests().is_empty()
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.Cart { msg: .Close }, mut cmds)
+    assert !app.take_answer(Answer { request: .CartProduct { id: 2u64 }, outcome: .Gone })
+    open_cart_of(mut app)
+    app.on(Msg.Cart { msg: .Close }, mut cmds)
+    assert !app.take_answer(Answer { request: .CartProduct { id: 2u64 }, outcome: .Gone })
+    assert app.cart.saved() == before
+}
+
+test "a cart that is open when Android recreates the activity is checked once its file is read" {
+    let app = opened_shop(1u64)
+    let _ = add_stub(mut app.cart, 1u64, 1u64, 5u64)
+    open_cart_of(mut app)
+    let again = new_shop()
+    assert again.restore(app.saved_state(0.0).view_of())
+    assert !again.take_requests().contains(.CartProduct { id: 2u64 })
+    assert again.restore_cart(app.cart.saved().view_of()) is .Some(_)
+    assert again.take_requests().contains(.CartProduct { id: 2u64 })
+}

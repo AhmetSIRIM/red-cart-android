@@ -53,6 +53,9 @@ pub struct Shop {
     /// The cart lies over the product it was opened from.
     pub cart_shown: bool
     priv cart_offset: f32
+    /// The ids of the products in the open cart that the server still has to tell the price and the stock of. The first
+    /// one has been asked for.
+    priv unchecked: Vec<u64>
     /// Where to scroll the cart before it is first drawn.
     priv cart_start: Option<f32>
     /// The comments lie over the product they are about.
@@ -85,7 +88,7 @@ pub struct Shop {
 }
 
 pub fn Shop.new(move address: Address, move glyphs: GlyphWidths) -> Shop {
-    Shop { safe_area: ui.Insets.all(0.0), text_sizes: TextSizes {}, palette: Palette.light(), glyphs: move glyphs, address: move address, feed: Feed.new(), photos: PhotoStore.new(), product: .None, arrival: .Here, product_shown: false, coupon_sheet: CouponSheet {}, wallet: CouponWallet {}, cart: Cart {}, cart_shown: false, cart_offset: 0.0, cart_start: .None, comments_shown: false, comment_list: CommentList {}, comments_offset: 0.0, comments_start: .None, order: .None, order_shown: false, order_offset: 0.0, order_start: .None, order_turned_ns: 0u64, toast: Toast {}, height: 0.0, clock: 0i64, now_ns: 0u64, start_offset: .None, restored: .None, glyphs_changed: false, outbox: [] }
+    Shop { safe_area: ui.Insets.all(0.0), text_sizes: TextSizes {}, palette: Palette.light(), glyphs: move glyphs, address: move address, feed: Feed.new(), photos: PhotoStore.new(), product: .None, arrival: .Here, product_shown: false, coupon_sheet: CouponSheet {}, wallet: CouponWallet {}, cart: Cart {}, cart_shown: false, cart_offset: 0.0, unchecked: [], cart_start: .None, comments_shown: false, comment_list: CommentList {}, comments_offset: 0.0, comments_start: .None, order: .None, order_shown: false, order_offset: 0.0, order_start: .None, order_turned_ns: 0u64, toast: Toast {}, height: 0.0, clock: 0i64, now_ns: 0u64, start_offset: .None, restored: .None, glyphs_changed: false, outbox: [] }
 }
 
 /// Uses the widths of the font that is really drawn, from the next `Shop.show` on.
@@ -253,7 +256,21 @@ pub fn Shop.take_answer(mut s: Shop, move answer: Answer) -> bool {
                 s.comment_list.pages.end(page, true, false)
             }
         }
-        .CartProduct { .. } => false
+        .CartProduct { id } => {
+            if !s.cart_shown || s.unchecked.is_empty() || s.unchecked[0] != id { return false }
+            let changed = match move outcome {
+                .CartProduct { product } => s.cart.renew(id, .Some(product))
+                .Gone => s.cart.renew(id, .None)
+                // The cart stays as it is, and the next opening asks again.
+                .Failed { .. } | .Feed { .. } | .ProductPage { .. } | .CommentPage { .. } => {
+                    s.unchecked = []
+                    return false
+                }
+            }
+            s.unchecked = s.unchecked[1u64..s.unchecked.len()].to_vec()
+            s.ask_for_next_line()
+            changed
+        }
     }
 }
 
@@ -265,7 +282,16 @@ priv fn Shop.open_cart(mut s: Shop) {
     s.cart_shown = true
     s.cart_offset = 0.0
     s.cart_start = .Some(0.0)
+    s.check_cart()
 }
+
+/// Asks what the products in the cart cost now, one after another, and leaves out what is no longer sold.
+priv fn Shop.check_cart(mut s: Shop) {
+    s.unchecked = s.cart.products()
+    s.ask_for_next_line()
+}
+
+priv fn Shop.ask_for_next_line(mut s: Shop) { if !s.unchecked.is_empty() { s.outbox.push(.CartProduct { id: s.unchecked[0] }) } }
 
 priv fn Shop.open_comments(mut s: Shop) {
     s.comments_shown = true
@@ -620,6 +646,7 @@ pub fn Shop.restore(mut s: Shop, state: [u8]) -> bool {
 pub fn Shop.restore_cart(mut s: Shop, bytes: [u8]) -> Option<u64> {
     let .Some(restored) = Cart.restored(bytes) else { return .None }
     s.cart = Cart { deleting: s.cart.deleting, ..move restored.cart }
+    if s.cart_shown { s.check_cart() }
     .Some(restored.dropped)
 }
 
