@@ -30,11 +30,14 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
     private val frames = FrameTimes(device, app)
     private lateinit var fontScale: String
     private lateinit var nightMode: String
+    private lateinit var turnsByItself: String
 
     override fun before() {
         fontScale = device.shell("settings get system font_scale").takeUnless { it == "null" } ?: "1.0"
         nightMode = device.shell("cmd uimode night").substringAfterLast(' ')
+        turnsByItself = device.shell("settings get system accelerometer_rotation")
         device.wakeUp()
+        device.shell("cmd uimode night no")
         device.setOrientationPortrait()
         device.shell("pm clear ${app.id}")
         if (app == TestedApp.CoolMall) passIntroduction()
@@ -47,6 +50,7 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         // is set to landscape, and the next test would start that way.
         device.setOrientationPortrait()
         device.unfreezeRotation()
+        device.shell("settings put system accelerometer_rotation $turnsByItself")
         device.shell("am force-stop ${app.id}")
     }
 
@@ -139,8 +143,14 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
 
     /** Makes Android close the screen and build it again, [times] times. */
     fun recreate(times: Int) = repeat(times) { turn ->
-        device.shell("cmd uimode night ${if (turn % 2 == 0) "yes" else "no"}")
+        rebuildScreen { device.shell("cmd uimode night ${if (turn % 2 == 0) "yes" else "no"}") }
         SystemClock.sleep(SETTLE)
+    }
+
+    /** Waits until only the open screen is left in memory. A leak keeps more, which [screensInMemory] then tells. */
+    fun waitForClosedScreensToGo() {
+        val deadline = SystemClock.uptimeMillis() + TIMEOUT
+        while (screensInMemory() > 1 && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(STILL)
     }
 
     /** The memory in kilobytes that native code, such as Blood's, holds now. */
@@ -222,18 +232,18 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
     fun tap(label: String) {
         waitFor(label)
         device.waitForIdle()
-        waitUntilStill(label).click()
+        onceStill(label) { it.click() }
     }
 
     /** A page that still moves takes a tap as a wish to stop, and a screen that slides in puts the button elsewhere. */
-    private fun waitUntilStill(label: String): UiObject2 {
+    private fun <T> onceStill(label: String, action: (UiObject2) -> T): T {
         val deadline = SystemClock.uptimeMillis() + TIMEOUT
         var last: Rect? = null
         while (SystemClock.uptimeMillis() < deadline) {
             try {
                 val item = waitFor(label)
                 val place = item.visibleBounds
-                if (place == last) return item
+                if (place == last) return action(item)
                 last = place
             } catch (_: StaleObjectException) {
                 // The item was drawn anew. The next look finds the new one.
@@ -251,7 +261,8 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         checkNotNull(device.findObject(field)) { "no field is called \"$label\" among ${labels()}" }.click()
         waitForKeyboard(shown = true)
         device.shell("input text ${text.replace(" ", "%s")}")
-        waitFor(text)
+        // The page may still move out of the keyboard's way.
+        onceStill(text) {}
         meanwhile()
         device.pressBack()
         waitForKeyboard(shown = false)
@@ -306,11 +317,27 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
 
     fun back() = device.pressBack()
 
-    fun turnToLandscape() = device.setOrientationLandscape()
+    fun turnToLandscape() = rebuildScreen { device.setOrientationLandscape() }
 
-    fun turnToPortrait() = device.setOrientationPortrait()
+    fun turnToPortrait() = rebuildScreen { device.setOrientationPortrait() }
 
-    fun useDarkMode() { device.shell("cmd uimode night yes") }
+    fun useDarkMode() = rebuildScreen { device.shell("cmd uimode night yes") }
+
+    /** Makes a [change] for which Android builds an open screen anew, and waits until the old one is gone. */
+    private fun rebuildScreen(change: () -> Unit) {
+        val old = window()
+        change()
+        if (old == null) return
+        val deadline = SystemClock.uptimeMillis() + TIMEOUT
+        while (window().let { it == null || it == old }) {
+            check(SystemClock.uptimeMillis() < deadline) { "Android did not build the screen anew" }
+            SystemClock.sleep(POLL)
+        }
+    }
+
+    /** The app's window that takes the input, or nothing while it has none. Every new screen gets a window of its own. */
+    private fun window(): String? =
+        Regex("""mCurrentFocus=(Window\{\w+ \w+ ${Regex.escape(app.id)}/\S+)""").find(device.shell("dumpsys window"))?.groupValues?.get(1)
 
     fun useLargestText() { device.shell("settings put system font_scale 2.0") }
 
@@ -395,7 +422,7 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
 
     /** Moves a finger from the middle of [label] down by [share] of the screen. */
     fun pullDown(label: String, share: Double) {
-        val from = waitFor(label).visibleCenter
+        val from = onceStill(label) { it.visibleCenter }
         device.swipe(from.x, from.y, from.x, from.y + (device.displayHeight * share).toInt(), 20)
     }
 
