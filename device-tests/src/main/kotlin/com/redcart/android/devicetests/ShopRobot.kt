@@ -1,6 +1,7 @@
 package com.redcart.android.devicetests
 
 import android.graphics.Bitmap
+import android.graphics.Point
 import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
@@ -514,10 +515,16 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         touch(MotionEvent.ACTION_UP, x, height * 0.3f, start, start + SWIPE_STEPS * SWIPE_STEP_MILLIS)
     }
 
+    /**
+     * Drags the page up, and rests before the finger leaves. A page that was flung goes on ever more slowly, seems to stand
+     * still when the app draws few frames, and then takes the next tap as a wish to stop.
+     */
     fun scrollDown() {
         val x = device.displayWidth / 2
         // From above the bar at the bottom of a page, which takes a third of a low screen.
-        device.swipe(x, device.displayHeight * 6 / 10, x, device.displayHeight * 2 / 10, 30)
+        val from = Point(x, device.displayHeight * 6 / 10)
+        val to = Point(x, device.displayHeight * 2 / 10)
+        device.swipe(arrayOf(from, to, to), 30)
         device.waitForIdle()
     }
 
@@ -605,7 +612,7 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
 
         /** Small enough to compare quickly, and still shows whether anything moves. */
         const val REST_SCALE = 3
-        const val MAX_SCROLLS = 3
+        const val MAX_SCROLLS = 5
         const val REACH = 0.8
         const val LINE_DP = 40
         const val STATUS_BAR_DP = 52
