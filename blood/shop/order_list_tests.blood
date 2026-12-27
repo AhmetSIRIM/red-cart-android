@@ -1,0 +1,83 @@
+namespace shop
+
+priv fn list_step(mut app: Shop, msg: OrderListMsg) {
+    let cmds = ui.Cmds.new<Msg>()
+    app.now_ns += LATER_NS
+    app.on(Msg.Orders { msg }, mut cmds)
+}
+
+/// The list of [count] orders that are not paid, with the latest one made at that second.
+priv fn listing_shop(count: u64) -> Shop {
+    let app = started_shop(PHONE)
+    for i: u64 in 1..=count { app.orders.keep(stub_order(i.to_i64())) }
+    app.open_orders(.All)
+    app
+}
+
+test "an order moves on in the list once it is paid" {
+    let app = listing_shop(2u64)
+    app.on(Msg.Orders { msg: .Pay { ordered_at: 1i64 } }, mut ui.Cmds.new<Msg>())
+    assert app.pages.front() == .Some(.Order) && screen_labels(app).contains("Checkout")
+    order_step(mut app, .Pay)
+    order_step(mut app, .Back)
+    assert app.pages.front() == .Some(.Orders)
+    list_step(mut app, .Show { status: .PendingShipment })
+    let paid = screen_labels(app)
+    assert paid.contains("Order 19700101000001, Pending Shipment, Mug 1, 1 item, ¥300.00") && !paid.contains("Pay Now")
+    list_step(mut app, .Show { status: .PendingPayment })
+    let waiting = screen_labels(app)
+    assert waiting.contains("Order 19700101000002, Pending Payment, Mug 1, 1 item, ¥300.00") && waiting.contains("Pay Now")
+    list_step(mut app, .Show { status: .Completed })
+    assert screen_labels(app).contains("No Orders Here") && app.page_scroll() is .None
+}
+
+test "a tap on an order shows its details, and leaving them leads back to the list" {
+    let app = listing_shop(1u64)
+    list_step(mut app, .Open { ordered_at: 1i64 })
+    assert screen_labels(app).contains("Order Number: 19700101000001")
+    order_step(mut app, .Back)
+    assert app.pages.front() == .Some(.Orders)
+}
+
+test "a finger chooses a tab with a tap, and none when it moves them" {
+    let app = listing_shop(1u64)
+    let length = order_tabs_length(app.text_sizes, app.glyphs)
+    for (kind, way) in [(ui.DragKind.Start, 0.0f32), (.Move, -60.0), (.End, -60.0)] { list_step(mut app, .SlideTabs { status: .PendingShipment, event: finger(kind, way) }) }
+    assert app.order_list.status == .All && app.order_list.tabs.position(length, PHONE.w) == 60.0
+    for kind in [ui.DragKind.Start, .End] { list_step(mut app, .SlideTabs { status: .PendingShipment, event: finger(kind, 0.0) }) }
+    assert app.order_list.status == .PendingShipment
+}
+
+test "the chosen tab is in the middle, also when it comes back" {
+    let app = listing_shop(1u64)
+    app.open_orders(.PendingReceipt)
+    let length = order_tabs_length(app.text_sizes, app.glyphs)
+    let (start, end) = order_tab_place(.PendingReceipt, app.text_sizes, app.glyphs)
+    let middle = (start + end - PHONE.w) / 2.0
+    assert app.order_list.tabs.position(length, PHONE.w) == middle
+    let again = new_shop()
+    assert again.restore(app.saved_state(0.0).view_of())
+    let _ = again.show(PHONE, 0.0)
+    assert again.order_list.tabs.position(length, PHONE.w) == middle
+}
+
+test "only the orders near the screen are drawn, and their height is known before" {
+    let app = listing_shop(60u64)
+    let labels = screen_labels(app)
+    assert labels.contains("Order 19700101000100, Pending Payment, Mug 1, 1 item, ¥300.00")
+    assert [label.clone() for label in labels if label.starts_with("Order 1970")].len() < 20u64
+    let photos = app.wanted_photos(std.u64.MAX)
+    assert !photos.is_empty() && photos.len() < 30u64
+    assert app.page_scrolled(6000.0)
+    assert !screen_labels(app).contains("Order 19700101000100, Pending Payment, Mug 1, 1 item, ¥300.00")
+}
+
+test "the list and an order over it come back" {
+    let app = listing_shop(3u64)
+    list_step(mut app, .Show { status: .PendingPayment })
+    list_step(mut app, .Open { ordered_at: 2i64 })
+    let again = new_shop()
+    assert again.restore_orders(app.orders.saved().view_of()) && again.restore(app.saved_state(0.0).view_of())
+    let _ = again.show(PHONE, 0.0)
+    assert again.pages.shown() == [Page.Orders, Page.Order] && again.order_list.status == .PendingPayment
+}

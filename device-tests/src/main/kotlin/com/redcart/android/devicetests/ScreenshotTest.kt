@@ -103,6 +103,13 @@ class ScreenshotTest {
         shop.back()
         shop.openReviews()
         compare("reviews")
+        shop.back()
+        shop.waitUntilGone("Product Reviews")
+        shop.back()
+        shop.waitFor("All Products")
+        shop.openMe()
+        shop.waitForPhotos()
+        compare("me")
         assertEquals("", changed.joinToString("\n"))
     }
 

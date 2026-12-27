@@ -1,0 +1,74 @@
+namespace shop
+
+priv fn me_step(mut app: Shop, msg: MeMsg) {
+    app.now_ns += LATER_NS
+    app.on(Msg.Me { msg }, mut ui.Cmds.new<Msg>())
+}
+
+/// The tab about a reader who has looked at [seen] products and ordered twice.
+priv fn me_shop(seen: u64) -> Shop {
+    let app = started_shop(PHONE)
+    for i in 0u64..seen { app.footprints.add(stub_product(i)) }
+    app.orders.keep(stub_order(1i64))
+    app.orders.keep(Order { paid_at: .Some(3i64), ..stub_order(2i64) })
+    app.on(Msg.SelectTab { tab: .Me }, mut ui.Cmds.new<Msg>())
+    app
+}
+
+test "the tab names the reader, and its states lead to their orders" {
+    let app = me_shop(0u64)
+    let labels = screen_labels(app)
+    assert labels.contains("Kim, phone 555 0100") && labels.contains("My Orders: View All") && !labels.contains("My Footprint")
+    me_step(mut app, .OpenOrders { status: .PendingShipment })
+    assert app.pages.front() == .Some(.Orders) && app.order_list.status == .PendingShipment
+    let shown = screen_labels(app)
+    assert shown.contains("Order 19700101000002, Pending Shipment, Mug 1, 1 item, ¥300.00")
+    assert !shown.contains("Order 19700101000001, Pending Payment, Mug 1, 1 item, ¥300.00")
+    app.on(Msg.Close { page: .Orders }, mut ui.Cmds.new<Msg>())
+    assert app.pages.front() is .None && app.tab == .Me
+}
+
+test "the latest products lead back to their pages, unless a finger moves them" {
+    let app = me_shop(12u64)
+    assert recent_footprints(app).len() == RECENT_FOOTPRINTS && screen_labels(app).contains("Mug 11")
+    for (kind, way) in [(ui.DragKind.Start, 0.0f32), (.Move, -90.0), (.End, 0.0)] { me_step(mut app, .SlideFootprints { product: .Some(11u64), event: finger(kind, way) }) }
+    assert !app.shows(.Product)
+    for kind in [ui.DragKind.Start, .End] { me_step(mut app, .SlideFootprints { product: .None, event: finger(kind, 0.0) }) }
+    assert !app.shows(.Product)
+    for kind in [ui.DragKind.Start, .End] { me_step(mut app, .SlideFootprints { product: .Some(11u64), event: finger(kind, 0.0) }) }
+    assert app.shows(.Product)
+}
+
+test "a screen reader reaches every one of the latest products" {
+    let app = me_shop(12u64)
+    assert app.footprint_items().len() == RECENT_FOOTPRINTS
+    let (length, room) = footprints_size(app)
+    assert app.footprints_beside(.Previous) is .None
+    let turns: u64 = 0u64
+    while app.footprints_beside(.Next) is .Some(way) {
+        assert way < room && turns < RECENT_FOOTPRINTS
+        app.slide_footprints(way)
+        turns += 1u64
+    }
+    assert app.me.footprints.position(length, room) == length - room && app.footprints_beside(.Previous) is .Some(_)
+    me_step(mut app, .OpenOrders { status: .All })
+    assert app.footprint_items().is_empty()
+    assert me_shop(1u64).footprints_beside(.Next) is .None
+}
+
+test "large text puts fewer states beside each other" {
+    let app = me_shop(0u64)
+    assert statuses_in_row(tab_screen(app, PHONE.w), app.glyphs) == STATUSES_IN_ROW
+    let base = TextSizes {}
+    let large = TextSizes { body: base.body.resized(base.body.size * 2.0) }
+    assert statuses_in_row(ProductScreen { sizes: large, ..tab_screen(app, PHONE.w) }, app.glyphs) < STATUSES_IN_ROW
+}
+
+test "the tab comes back where it was scrolled to" {
+    let app = me_shop(3u64)
+    let _ = app.page_scrolled(40.0)
+    let again = new_shop()
+    assert again.restore(app.saved_state(0.0).view_of())
+    let _ = again.show(PHONE, 0.0)
+    assert again.tab == .Me && again.take_page_start() == .Some(40.0)
+}

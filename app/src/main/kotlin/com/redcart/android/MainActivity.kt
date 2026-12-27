@@ -35,6 +35,8 @@ class MainActivity : Activity() {
                 shop.postEvent(CART_FILE_EVENT, filesDir.resolve("cart").path.toByteArray())
                 shop.postEvent(WALLET_FILE_EVENT, filesDir.resolve("coupons").path.toByteArray())
                 shop.postEvent(HISTORY_FILE_EVENT, filesDir.resolve("searches").path.toByteArray())
+                shop.postEvent(ORDERS_FILE_EVENT, filesDir.resolve("orders").path.toByteArray())
+                shop.postEvent(FOOTPRINTS_FILE_EVENT, filesDir.resolve("footprints").path.toByteArray())
                 connection.attach(shop)
                 shop.postEvent(CONNECTION_EVENT, connection.number.toString().toByteArray())
                 thread(name = "photo-files") { sendPhotos(shop) }
@@ -74,6 +76,8 @@ class MainActivity : Activity() {
         const val WALLET_FILE_EVENT = -3
         const val CONNECTION_EVENT = -4
         const val HISTORY_FILE_EVENT = -6
+        const val ORDERS_FILE_EVENT = -7
+        const val FOOTPRINTS_FILE_EVENT = -8
         const val CONNECTION = "connection"
         const val PHOTOS = "dummy-data/product-photos"
 

@@ -1,0 +1,63 @@
+/// The tab with everything about the reader.
+namespace shop
+
+@derive(Copy, Eq)
+pub enum MeMsg {
+    OpenOrders { status: OrderStatus }
+    /// A tap on a product the reader has looked at.
+    Open { product: u64 }
+    /// A finger on the [product], or between two of them.
+    SlideFootprints { product: Option<u64>, event: ui.DragEvent }
+}
+
+/// How the tab stands.
+@derive(Copy)
+pub struct Me {
+    priv place: ScrollPlace = ScrollPlace {}
+    priv footprints: SideScroll = SideScroll {}
+}
+
+/// As many as CoolMall shows here.
+priv const RECENT_FOOTPRINTS: u64 = 8u64
+
+priv fn recent_footprints(s: Shop) -> Vec<Product> { [s.footprints.products[i].clone() for i: u64 in 0..std.num.min(s.footprints.products.len(), RECENT_FOOTPRINTS)] }
+
+priv fn on_me(mut s: Shop, msg: MeMsg) {
+    match msg {
+        .OpenOrders { status } => s.open_orders(status)
+        .Open { product } => s.open_product(product)
+        .SlideFootprints { product, event } => {
+            let (length, room) = footprints_size(s)
+            if s.me.footprints.drag(event, length, room, s.now_ns) && product is .Some(id) { s.open_product(id) }
+        }
+    }
+}
+
+/// How wide the row with the latest products is, and its place.
+priv fn footprints_size(s: Shop) -> (f32, f32) { (footprints_length(recent_footprints(s).len()), footprints_room(s.feed.width)) }
+
+/// The latest products as a screen reader finds them, while they are in front.
+pub fn Shop.footprint_items(s: Shop) -> Vec<ui.Id> {
+    if s.tab != .Me || s.pages.front() is .Some(_) { return [] }
+    [footprint_in(me_scroll_in(tab_root(.Me).child("me")), product.id) for product in recent_footprints(s)]
+}
+
+/// How far the latest products can be slid in the direction of [turn]: at most so far that one of those in view stays there.
+pub fn Shop.footprints_beside(s: Shop, turn: Turn) -> Option<f32> {
+    let (length, room) = footprints_size(s)
+    let gone = s.me.footprints.position(length, room)
+    let step = std.num.max(room - FOOTPRINT - GAP, FOOTPRINT)
+    match turn {
+        .Next => if gone + room < length { .Some(step) } else { .None }
+        .Previous => if gone > 0.0 { .Some(-step) } else { .None }
+    }
+}
+
+pub fn Shop.slide_footprints(mut s: Shop, way: f32) {
+    let (length, room) = footprints_size(s)
+    s.me.footprints.slide(way, length, room)
+}
+
+priv fn draw_me_page(s: Shop, width: f32, mut v: ui.View<Msg>) {
+    draw_me_screen(s.me, s.address, s.orders, recent_footprints(s), s.photos, tab_screen(s, width), s.glyphs, { msg => Msg.Me { msg } }, mut v)
+}

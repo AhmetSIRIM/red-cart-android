@@ -28,6 +28,7 @@ priv fn retry_product(mut s: Shop) { if s.arrival is .Failed { id } { ask_for_pr
 priv fn take_product(mut s: Shop, id: u64, move outcome: Outcome) -> bool {
     if !s.shows(.Product) || s.arrival != (.Loading { id }) { return false }
     if move outcome is .ProductPage { product, coupons, first_comments } {
+        s.footprints.add(product)
         s.product = .Some(OpenProduct { product, comments: first_comments, coupons })
         s.arrival = .Here
     } else {
@@ -49,12 +50,12 @@ pub fn Shop.gallery_item(s: Shop) -> Option<ui.Id> {
     .Some(product_scroll_in(page_root(.Product)).child("gallery").child(GALLERY_ITEM))
 }
 
-/// Which way to go through the photos of a product.
+/// Which way to go through a row of pictures.
 @derive(Copy, Eq)
-pub enum PhotoTurn { Next, Previous }
+pub enum Turn { Next, Previous }
 
 /// The photo after the shown one, or before it.
-pub fn Shop.photo_beside(s: Shop, turn: PhotoTurn) -> Option<u64> {
+pub fn Shop.photo_beside(s: Shop, turn: Turn) -> Option<u64> {
     let .Some(open) = s.product else { return .None }
     let page = open.gallery.page
     match turn {
@@ -128,6 +129,13 @@ priv fn on_coupon(mut s: Shop, msg: CouponMsg, mut cmds: ui.Cmds<Msg>) {
 pub fn Shop.restore_wallet(mut s: Shop, bytes: [u8]) -> bool {
     let .Some(wallet) = CouponWallet.restored(bytes) else { return false }
     s.wallet = move wallet
+    true
+}
+
+/// Brings back the products in [bytes], which come from `Footprints.saved`. Changes nothing and returns false when they are not usable.
+pub fn Shop.restore_footprints(mut s: Shop, bytes: [u8]) -> bool {
+    let .Some(footprints) = Footprints.restored(bytes) else { return false }
+    s.footprints = move footprints
     true
 }
 

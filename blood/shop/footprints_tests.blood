@@ -1,0 +1,28 @@
+namespace shop
+
+test "a product that is opened again moves to the front" {
+    let app = opened_shop(1u64)
+    app.on(Msg.Close { page: .Product }, mut ui.Cmds.new<Msg>())
+    app.open_product(3u64)
+    serve(mut app)
+    app.on(Msg.Close { page: .Product }, mut ui.Cmds.new<Msg>())
+    app.open_product(2u64)
+    assert [product.id for product in app.footprints.products] == [3u64, 2u64]
+    serve(mut app)
+    assert [product.id for product in app.footprints.products] == [2u64, 3u64]
+}
+
+test "footprints survive a restart, and a file without any is refused" {
+    let seen = Footprints {}
+    for i in 0u64..=MOST_FOOTPRINTS { seen.add(stub_product(i)) }
+    assert seen.products.len() == MOST_FOOTPRINTS
+    let bytes = seen.saved()
+    let app = new_shop()
+    assert app.restore_footprints(bytes.view_of()) && app.footprints == seen
+    let twice = Footprints { products: [stub_product(1u64), stub_product(1u64)] }
+    let dear = Footprints { products: [Product { price: std.u64.MAX, ..stub_product(1u64) }] }
+    for wrong in [twice.saved(), dear.saved(), std.bytes.of_str("garbage"), bytes.view_of()[0u64..bytes.len() - 1u64].to_vec()] {
+        assert !app.restore_footprints(wrong.view_of())
+    }
+    assert app.footprints == seen
+}

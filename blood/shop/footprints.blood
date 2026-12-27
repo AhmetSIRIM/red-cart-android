@@ -1,0 +1,34 @@
+/// The products the reader has looked at. CoolMall calls them footprints.
+namespace shop
+
+/// Older ones are forgotten, so that the file stays small.
+pub const MOST_FOOTPRINTS: u64 = 100u64
+
+/// The latest first and each product once, without its versions and its other photos.
+@derive(Eq)
+pub struct Footprints { pub products: Vec<Product> = [] }
+
+/// Puts [product] first.
+pub fn Footprints.add(mut f: Footprints, product: Product) {
+    let products: Vec<Product> = [Product { other_photos: [], specs: [], ..product.clone() }]
+    for earlier in f.products { if earlier.id != product.id { products.push(earlier.clone()) } }
+    products.truncate(MOST_FOOTPRINTS)
+    f.products = move products
+}
+
+priv const SAVED_FOOTPRINTS: str = "footprints"
+
+/// The products as a file, for `Footprints.restored`.
+pub fn Footprints.saved(f: Footprints) -> Vec<u8> { pack_saved(SAVED_FOOTPRINTS, f.products) }
+
+/// None when [bytes] are not products the shop could have kept.
+pub fn Footprints.restored(bytes: [u8]) -> Option<Footprints> {
+    let saved: Option<Vec<Product>> = unpack_saved(SAVED_FOOTPRINTS, bytes)
+    let .Some(products) = saved else { return .None }
+    if products.len() > MOST_FOOTPRINTS { return .None }
+    for i in 0u64..products.len() {
+        if !products[i].is_sound() { return .None }
+        for earlier in 0u64..i { if products[earlier].id == products[i].id { return .None } }
+    }
+    .Some(Footprints { products })
+}

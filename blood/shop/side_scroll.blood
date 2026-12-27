@@ -1,0 +1,52 @@
+/// A row that is wider than its place. Blood's own scroll views only go up and down.
+namespace shop
+
+/// A finger that has moved less than this, in points, taps.
+priv const TAP_REACH: f32 = 7.0
+/// For how many seconds the row would keep the speed of a finger that leaves it.
+priv const GLIDE_SECONDS: f32 = 0.25
+
+/// How far the row is moved, and the finger that moves it.
+@derive(Copy, Eq)
+pub struct SideScroll {
+    priv offset: f32 = 0.0
+    priv finger: Finger = Finger {}
+    /// Whether the finger has gone too far for a tap, even if it has come back since.
+    priv has_moved: bool = false
+}
+
+/// Where the row stands or is on its way to, for a row [length] wide in a place [room] wide.
+pub fn SideScroll.position(s: SideScroll, length: f32, room: f32) -> f32 { std.num.clamp(s.offset - s.finger.way, 0.0, std.num.max(length - room, 0.0)) }
+
+/// Moves the row with a finger. Returns whether the finger has tapped, which Blood does not report of a button that can be
+/// dragged. A press by a screen reader still comes from the button itself.
+pub fn SideScroll.drag(mut s: SideScroll, ev: ui.DragEvent, length: f32, room: f32, now_ns: u64) -> bool {
+    if ev.kind == .Start {
+        // The row may have become shorter since the last touch.
+        s = SideScroll { offset: s.position(length, room) }
+    }
+    s.finger.follow(ev.kind, ev.dx, now_ns)
+    if std.f32.abs(ev.dx) >= TAP_REACH || std.f32.abs(ev.dy) >= TAP_REACH { s.has_moved = true }
+    if ev.kind != .End { return false }
+    let is_tap = !s.has_moved
+    s.finger.way = if is_tap { 0.0 } else { s.finger.way + s.finger.speed * GLIDE_SECONDS }
+    s = SideScroll { offset: s.position(length, room) }
+    is_tap
+}
+
+/// Brings everything from [start] to [end] to the middle of the place, as far as the row reaches.
+pub fn SideScroll.center(mut s: SideScroll, start: f32, end: f32, length: f32, room: f32) {
+    s = SideScroll { offset: (start + end - room) / 2.0 }
+    s.offset = s.position(length, room)
+}
+
+/// Moves the row by [way] points towards its end, or back when it is negative.
+pub fn SideScroll.slide(mut s: SideScroll, way: f32, length: f32, room: f32) {
+    s = SideScroll { offset: s.position(length, room) + way }
+    s.offset = s.position(length, room)
+}
+
+/// Where to draw the row now. A finger holds it, and otherwise it glides.
+priv fn drawn_offset<Msg>(key: str, s: SideScroll, length: f32, room: f32, mut v: ui.View<Msg>) -> f32 {
+    v.spring(key, s.position(length, room), if s.finger.down { motion.INSTANT } else { motion.SETTLE })
+}

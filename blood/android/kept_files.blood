@@ -1,4 +1,4 @@
-/// The files that keep the cart, the coupons and the search history while the app is closed.
+/// The files that keep the cart, the coupons, the orders, the search history and the footprints while the app is closed.
 namespace shop.android
 
 /// A file that keeps something while the app is closed.
@@ -71,6 +71,24 @@ priv fn load_history(mut session: Session, path: [u8]) needs { AndroidLog, std.s
     if !session.app.restore_history(bytes.view_of()) {
         AndroidLog.warn("the saved search history is not usable, so it starts empty")
         session.history_file.refuse(session.app.history.saved())
+    }
+    session.surface.inner.window.invalidate()
+}
+
+priv fn load_orders(mut session: Session, path: [u8]) needs { AndroidLog, std.sys.Fs } {
+    let .Some(bytes) = session.orders_file.open(path, session.app.orders.saved()) else { return }
+    if !session.app.restore_orders(bytes.view_of()) {
+        AndroidLog.warn("the saved orders are not usable, so there are none")
+        session.orders_file.refuse(session.app.orders.saved())
+    }
+    session.surface.inner.window.invalidate()
+}
+
+priv fn load_footprints(mut session: Session, path: [u8]) needs { AndroidLog, std.sys.Fs } {
+    let .Some(bytes) = session.footprints_file.open(path, session.app.footprints.saved()) else { return }
+    if !session.app.restore_footprints(bytes.view_of()) {
+        AndroidLog.warn("the saved footprints are not usable, so there are none")
+        session.footprints_file.refuse(session.app.footprints.saved())
     }
     session.surface.inner.window.invalidate()
 }
