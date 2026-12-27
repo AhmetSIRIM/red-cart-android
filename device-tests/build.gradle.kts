@@ -35,11 +35,16 @@ android {
                 device = "Small Phone"
                 apiLevel = 30
                 systemImageSource = "google"
+                // The app has only arm64 code, which an emulator on another processor translates.
+                require64Bit = true
+                testedAbi = "arm64-v8a"
             }
             create("android13Tablet") {
                 device = "Nexus 7"
                 apiLevel = 33
                 systemImageSource = "google"
+                require64Bit = true
+                testedAbi = "arm64-v8a"
             }
         }
         groups {
