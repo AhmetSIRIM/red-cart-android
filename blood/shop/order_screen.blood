@@ -175,22 +175,42 @@ priv fn draw_goods_card<Msg>(card: GoodsCard, order: Order, photos: PhotoStore, 
     }
 }
 
-/// A row of a card: an icon, a name and a value, which goes below the name where it does not fit beside it.
-/// A row that sends [pressed] has an arrow.
-priv fn draw_order_row<Msg>(key: str, icon: Option<Icon>, name: str, value: RowValue, move pressed: Option<Msg>, s: ProductScreen, glyphs: GlyphWidths, mut v: ui.View<Msg>) {
+/// How a row fits its width.
+priv struct OrderRowLayout {
+    /// The width for the name and the value.
+    room: f32
+    /// Whether both fit on one line.
+    beside: bool
+    /// The value, when it is a text.
+    lines: Vec<str>
+    height: f32
+}
+
+priv fn said_value(value: RowValue) -> str { match value { .Text { text } => text.clone(), .Money { amount, sign, .. } => "${sign}¥${amount}.00" } }
+
+priv fn lay_out_order_row(name: str, value: RowValue, has_icon: bool, leads: bool, s: ProductScreen, glyphs: GlyphWidths) -> OrderRowLayout {
     let sizes = s.sizes
-    let leads = pressed is .Some(_)
-    let said = match value { .Text { text } => text.clone(), .Money { amount, sign, .. } => "${sign}¥${amount}.00" }
-    let spaces = (if icon is .Some(_) { ROW_ICON + SCREEN_PAD } else { 0.0 }) + (if leads { SMALL_GAP + 16.0 } else { 0.0 })
+    let said = said_value(value)
+    let spaces = (if has_icon { ROW_ICON + SCREEN_PAD } else { 0.0 }) + (if leads { SMALL_GAP + 16.0 } else { 0.0 })
     let room = std.num.max(s.width - 4.0 * SCREEN_PAD - spaces, 1.0)
     let name_width = line_width(name, sizes.heading.size, 400u16, glyphs)
     let value_width = line_width(said, if value is .Money { .. } { sizes.heading.size } else { sizes.body.size }, if value is .Money { .. } { 700u16 } else { 400u16 }, glyphs) + 4.0
     let beside = name_width + SCREEN_PAD + value_width <= room
     let lines = break_lines(said, sizes.body.size, 400u16, if beside { value_width } else { room }, 0u16, glyphs)
+    let height = if beside { TOUCH_SIZE } else { 2.0 * SCREEN_PAD + sizes.heading.height + 4.0 + std.num.max(lines.len().to_f32() * sizes.body.height, sizes.heading.height) }
+    OrderRowLayout { room, beside, lines, height: std.num.max(height, sizes.heading.height + 2.0 * SCREEN_PAD) }
+}
+
+/// A row of a card: an icon, a name and a value, which goes below the name where it does not fit beside it.
+/// A row that sends [pressed] has an arrow.
+priv fn draw_order_row<Msg>(key: str, icon: Option<Icon>, name: str, value: RowValue, move pressed: Option<Msg>, s: ProductScreen, glyphs: GlyphWidths, mut v: ui.View<Msg>) {
+    let sizes = s.sizes
+    let leads = pressed is .Some(_)
+    let said = said_value(value)
+    let OrderRowLayout { room, beside, lines, height } = lay_out_order_row(name, value, icon is .Some(_), leads, s, glyphs)
     let ink = text_style(s.palette.ink, sizes.heading.size, ui.FACE_REGULAR, mut v)
     let second = text_style(s.palette.secondary, sizes.body.size, ui.FACE_REGULAR, mut v)
-    let height = if beside { TOUCH_SIZE } else { 2.0 * SCREEN_PAD + sizes.heading.height + 4.0 + std.num.max(lines.len().to_f32() * sizes.body.height, sizes.heading.height) }
-    v.stack(key, ui.Box { h: .Fixed(std.num.max(height, sizes.heading.height + 2.0 * SCREEN_PAD)) }) { mut v =>
+    v.stack(key, ui.Box { h: .Fixed(height) }) { mut v =>
         v.row("face", ui.Box { h: .Fill, align: .Center, pad: ui.Insets.xy(SCREEN_PAD, 0.0) }) { mut v =>
             if icon is .Some(icon) {
                 draw_icon(icon, "icon", ROW_ICON, s.palette.ink, mut v)
