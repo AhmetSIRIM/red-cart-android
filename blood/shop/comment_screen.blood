@@ -13,7 +13,7 @@ priv const CARD_AVATAR: f32 = 40.0
 
 /// The corners of a star in a square with sides of 1, every second one an inner corner.
 priv fn star_corner(place: u64) -> ui.canvas.Pt {
-    let turn = place.to_f32() / 10.0 * ui.motion.TAU - 0.25 * ui.motion.TAU
+    let turn = place.to_f32() / 10.0 * motion.TAU - 0.25 * motion.TAU
     let reach = if place % 2u64 == 0u64 { 0.46 } else { 0.22 }
     ui.canvas.Pt.new(0.5 + reach * std.f32.cos(turn), 0.53 + reach * std.f32.sin(turn))
 }

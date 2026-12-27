@@ -30,7 +30,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up Blood
-        uses: anomalyco/blood/.github/actions/setup-blood@v0.0.23
+        uses: anomalyco/blood/.github/actions/setup-blood@v0.0.24
         with:
           working-directory: blood
       - name: Set up JDK

@@ -121,7 +121,7 @@ pub fn draw_tab_bar<Msg>(current: Tab, s: ProductScreen, select: |Tab| -> Msg, m
             let text = v.style(ui.Style { color: .Some(color), font: ui.Font.aligned(s.sizes.small.size, ui.FACE_REGULAR, .Center) })
             v.stack(tab_key(tab), ui.Box { h: .Fill }) { mut v =>
                 v.col("face", ui.Box { h: .Fill, align: .Center, pad: ui.Insets.xy(0.0, TAB_PAD) }) { mut v =>
-                    let selected = v.spring("selected", if is_current { 1.0 } else { 0.0 }, ui.motion.SETTLE)
+                    let selected = v.spring("selected", if is_current { 1.0 } else { 0.0 }, motion.SETTLE)
                     draw_tab_icon(tab, if is_current { selected } else { 0.0 }, s.palette.card, mut v)
                     v.text_box("text", tab_label(tab), .Fill, .Fixed(s.sizes.small.height), text)
                 }

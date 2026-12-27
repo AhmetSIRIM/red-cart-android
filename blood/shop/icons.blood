@@ -81,7 +81,7 @@ pub fn draw_icon<Msg>(icon: Icon, key: str, size: f32, color: ui.Color, mut v: u
             c.line(ui.canvas.Pt.new(l[0] * scale, l[1] * scale), ui.canvas.Pt.new(l[2] * scale, l[3] * scale), stroke)
         }
         for a in arcs {
-            c.arc(ui.canvas.Pt.new(a[0] * scale, a[1] * scale), a[2] * scale, a[3] * ui.motion.TAU, a[4] * ui.motion.TAU, stroke)
+            c.arc(ui.canvas.Pt.new(a[0] * scale, a[1] * scale), a[2] * scale, a[3] * motion.TAU, a[4] * motion.TAU, stroke)
         }
     }
     v.decorative()

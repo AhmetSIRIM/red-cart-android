@@ -54,7 +54,7 @@ priv fn draw_group<Msg>(group: TypeGroup, layout: CategoryLayout, index: u64, se
     let laid = layout.groups[index]
     let height = laid.mark_height
     let width = layout.groups_width
-    let marked = v.spring("marked-$index", if is_marked { 1.0 } else { 0.0 }, ui.motion.SETTLE)
+    let marked = v.spring("marked-$index", if is_marked { 1.0 } else { 0.0 }, motion.SETTLE)
     let shown = if is_marked { std.num.clamp(marked, 0.0, 1.0) } else { 0.0 }
     let full = mark_line(layout.mark_size, s.sizes.body)
     let size = layout.mark_size / MARKED_SCALE * (1.0 + (MARKED_SCALE - 1.0) * shown)

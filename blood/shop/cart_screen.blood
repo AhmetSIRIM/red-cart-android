@@ -164,7 +164,7 @@ priv fn draw_line<Msg>(index: u64, line: CartLine, layout: LineLayout, card: f32
 /// The width left for something [width] wide while it slides out to the left. What hangs out of its
 /// narrowing place on that side is cut off.
 priv fn width_while_leaving<Msg>(leaving: bool, width: f32, mut v: ui.View<Msg>) -> f32 {
-    width * (1.0 - std.num.clamp(v.spring("gone", if leaving { 1.0 } else { 0.0 }, ui.motion.SETTLE), 0.0, 1.0))
+    width * (1.0 - std.num.clamp(v.spring("gone", if leaving { 1.0 } else { 0.0 }, motion.SETTLE), 0.0, 1.0))
 }
 
 priv fn draw_cart_card<Msg>(place: CartCard, cart: Cart, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, send: |CartMsg| -> Msg, mut v: ui.View<Msg>) {

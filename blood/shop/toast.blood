@@ -28,7 +28,7 @@ pub fn Toast.hide(mut t: Toast, number: u64) { if number == t.number { t.shown =
 pub fn toast_time() -> std.time.Duration { std.time.seconds(TOAST_SECONDS) }
 
 pub fn draw_toast<Msg>(toast: Toast, s: ProductScreen, glyphs: GlyphWidths, mut v: ui.View<Msg>) {
-    let strength = std.num.clamp(v.spring("toast", if toast.shown { 1.0 } else { 0.0 }, ui.motion.SETTLE), 0.0, 1.0)
+    let strength = std.num.clamp(v.spring("toast", if toast.shown { 1.0 } else { 0.0 }, motion.SETTLE), 0.0, 1.0)
     if strength <= 0.0 { return }
     let white = ui.Color.from_rgb(0xFFFFFFu32, strength)
     let back = if toast.kind is .Success { ui.Color.from_rgb(0x09BE4Fu32, strength) } else { ui.Color.from_rgb(0x333333u32, strength) }

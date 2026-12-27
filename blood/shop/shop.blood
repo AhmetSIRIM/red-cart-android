@@ -300,7 +300,7 @@ impl ui.App<Msg> for Shop {
         })
         // How much of the width each page has taken so far.
         let slid: Vec<f32> = []
-        for layer in s.pages.layers { slid.push(v.spring("${layer.page.key()}-slide", if layer.shown { 1.0 } else { 0.0 }, ui.motion.SETTLE)) }
+        for layer in s.pages.layers { slid.push(v.spring("${layer.page.key()}-slide", if layer.shown { 1.0 } else { 0.0 }, motion.SETTLE)) }
         if s.pages.front() is .Some(page) { v.key(.Escape, ui.Mods {}, Msg.Close { page }) }
         v.stack("window", ui.Box { h: .Fill }) { mut v =>
             v.stack("screen", ui.Box { h: .Fill, style: screen }) { mut v =>

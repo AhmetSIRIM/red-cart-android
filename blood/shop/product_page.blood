@@ -185,7 +185,7 @@ priv fn restore_product(mut s: Shop, saved: SavedProduct) -> bool {
 /// Draws the page, which has [slid] so far from the side.
 priv fn draw_product_page(s: Shop, width: f32, slid: f32, mut v: ui.View<Msg>) {
     // It starts at zero, since the first draw of a visit still has the page off the screen.
-    let entered = v.spring("entered", if slid > 0.0 { 1.0 } else { 0.0 }, ui.motion.DRIFT)
+    let entered = v.spring("entered", if slid > 0.0 { 1.0 } else { 0.0 }, motion.DRIFT)
     match s.product {
         .Some(open) => draw_product_screen(open, s.pages.offset_of(.Product), s.photos, product_screen(s, width, entered), s.glyphs, Msg.Close { page: .Product }, { event => Msg.DragPhotos { event } }, { => Msg.Picker { msg: .Open } }, Msg.Coupon { msg: .Open }, { => Msg.OpenComments }, Msg.OpenCart, mut v)
         .None => draw_waiting(if s.arrival is .Failed { .. } { .Failed } else { .Loading }, s.height, product_screen(s, width, 1.0), s.glyphs, Msg.RetryProduct, mut v)

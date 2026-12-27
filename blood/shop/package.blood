@@ -11,5 +11,6 @@ Package {
         }
         Dep { name: "ui.tokens", source: .Blood }
         Dep { name: "image", source: .Blood }
+        Dep { name: "motion", source: .Blood }
     ]
 }
