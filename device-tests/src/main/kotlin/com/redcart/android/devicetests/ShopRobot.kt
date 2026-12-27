@@ -73,7 +73,7 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
     }
 
     fun start() {
-        val answer = device.shell("am start -W -n ${app.id}/.MainActivity")
+        val answer = device.shell("am start -W $AS_LAUNCHER -n ${app.id}/.MainActivity")
         check("Status: ok" in answer) { answer }
         check(device.wait(Until.hasObject(By.pkg(app.id)), TIMEOUT)) { "${app.id} did not start" }
     }
@@ -126,7 +126,7 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         configurator.waitForIdleTimeout = 0
         try {
             val asked = System.nanoTime()
-            device.shell("am start -n ${app.id}/.MainActivity")
+            device.shell("am start $AS_LAUNCHER -n ${app.id}/.MainActivity")
             while (System.nanoTime() - asked < TIMEOUT * 1_000_000) {
                 if (device.hasObject(title)) return (System.nanoTime() - asked) / 1e6
             }
@@ -588,6 +588,9 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         val PATIENCE = InstrumentationRegistry.getArguments().getString("patience")?.toLong() ?: 1L
         val TIMEOUT = 5_000L * PATIENCE
         const val POLL = 50L
+
+        /** Opens the app as the home screen does. Without this, Android puts a second screen on the first when something else opens it. */
+        const val AS_LAUNCHER = "-a android.intent.action.MAIN -c android.intent.category.LAUNCHER"
 
         /** Longer than the time between two frames, or a page that moves seems to stand still. */
         val STILL = 100L * PATIENCE
