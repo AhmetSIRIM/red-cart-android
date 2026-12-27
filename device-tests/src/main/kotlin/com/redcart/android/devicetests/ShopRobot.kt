@@ -277,7 +277,7 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
             try {
                 val item = look()
                 val place = item.visibleBounds
-                if (place == last) return action(item)
+                if (place == last && !slides()) return action(item)
                 last = place
             } catch (_: StaleObjectException) {
                 // The item was drawn anew. The next look finds the new one.
@@ -286,6 +286,21 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         }
         error("\"$label\" does not come to rest")
     }
+
+    /**
+     * Whether a screen or a sheet of our own app is on its way in or out. When the app draws no frame for a moment, one that
+     * is halfway seems to stand still, but what scrolls on it reaches beyond the window.
+     */
+    private fun slides(): Boolean {
+        if (app != TestedApp.RedCart) return false
+        val root = instrumentation.uiAutomation.rootInActiveWindow ?: return true
+        val window = Rect().also(root::getBoundsInScreen)
+        return root.outermostScrolling().any { !window.contains(Rect().also(it::getBoundsInScreen)) }
+    }
+
+    /** What scrolls inside of these may reach beyond the window at rest. */
+    private fun AccessibilityNodeInfo.outermostScrolling(): List<AccessibilityNodeInfo> =
+        if (isScrollable) listOf(this) else (0 until childCount).mapNotNull(::getChild).flatMap { it.outermostScrolling() }
 
     /** Types [text] into the field called [label], does [meanwhile], and puts the keyboard away. */
     fun write(label: String, text: String, meanwhile: () -> Unit = {}) {
