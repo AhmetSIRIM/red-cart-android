@@ -66,6 +66,7 @@ pub struct Shop {
     pub order: Option<Order>
     pub orders: OrderBook
     pub order_list: OrderList
+    pub footprints: Footprints
     priv order_turned_ns: u64
     priv toast: Toast
     priv height: f32
@@ -88,7 +89,7 @@ pub fn Shop.new(move address: Address, move glyphs: GlyphWidths) -> Shop {
     Shop {
         safe_area: ui.Insets.all(0.0), text_sizes: TextSizes {}, palette: Palette.light(), glyphs: move glyphs, address: move address, photos: PhotoStore.new()
         tab: .Home, feed: Feed.new(), cart_tab: ScrollPlace {}, pages: PageStack.new(), search: Search {}, history: SearchHistory {}, product: .None, arrival: .Here, coupon_sheet: CouponSheet {}, wallet: CouponWallet {}, comment_list: CommentList {}, results: Results.new(ResultQuery {}), types: TypeList {}, category: Category {}
-        cart: Cart {}, unchecked: [], order: .None, orders: OrderBook {}, order_list: OrderList {}, order_turned_ns: 0u64, toast: Toast {}, height: 0.0, clock: 0i64, now_ns: 0u64, wants_stillness: false
+        cart: Cart {}, unchecked: [], order: .None, orders: OrderBook {}, order_list: OrderList {}, footprints: Footprints {}, order_turned_ns: 0u64, toast: Toast {}, height: 0.0, clock: 0i64, now_ns: 0u64, wants_stillness: false
         restored: .None, is_resumed: false, glyphs_changed: false, outbox: []
     }
 }

@@ -15,6 +15,7 @@ priv struct Session {
     wallet_file: KeptFile = KeptFile { name: "coupons" }
     history_file: KeptFile = KeptFile { name: "search history" }
     orders_file: KeptFile = KeptFile { name: "orders" }
+    footprints_file: KeptFile = KeptFile { name: "footprints" }
     /// The latest frame as TalkBack reads it; empty while no screen reader is on.
     reader_tree: Vec<u8> = []
     /// What Android's editor has to show; empty while the reader writes nothing.
@@ -35,6 +36,8 @@ priv const ANSWER_EVENT: i32 = -5
 priv const HISTORY_FILE_EVENT: i32 = -6
 /// The path of the file that keeps the orders.
 priv const ORDERS_FILE_EVENT: i32 = -7
+/// The path of the file that keeps the products the reader has looked at.
+priv const FOOTPRINTS_FILE_EVENT: i32 = -8
 
 priv fn scaled(curve: [u8], line: shop.LineSize) -> shop.LineSize {
     line.resized(ui.android.scaled_size(curve, line.size))
@@ -239,6 +242,8 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
                 load_history(mut session, text)
             } else if ev.a == ORDERS_FILE_EVENT {
                 load_orders(mut session, text)
+            } else if ev.a == FOOTPRINTS_FILE_EVENT {
+                load_footprints(mut session, text)
             } else if ev.a == CONNECTION_EVENT {
                 take_connection(mut session, text)
             } else if ev.a == ANSWER_EVENT {
@@ -297,6 +302,7 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
         keep(mut session.wallet_file, session.app.wallet.saved())
         keep(mut session.history_file, session.app.history.saved())
         keep(mut session.orders_file, session.app.orders.saved())
+        keep(mut session.footprints_file, session.app.footprints.saved())
         let state = session.app.saved_state(session.surface.inner.window.scroll_of(shop.feed_scroll()))
         let dirty = state != session.saved_state
         session.saved_state = move state
