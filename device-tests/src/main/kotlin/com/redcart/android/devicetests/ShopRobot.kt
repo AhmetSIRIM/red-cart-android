@@ -67,7 +67,7 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         device.shell("cmd locale set-app-locales ${app.id} --locales en")
         start()
         // The introduction ignores a tap that comes while it still moves in.
-        repeat(3) { if (find("Skip", 1_500) != null) tap("Skip") }
+        repeat(3) { if (find("Skip", APPEARS) != null) tap("Skip") }
         waitFor("All Products")
         kill()
     }
@@ -138,7 +138,8 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
 
     /** Waits until no new frame has come for a while. */
     fun waitForPhotos() {
-        val deadline = SystemClock.uptimeMillis() + TIMEOUT
+        // Each photo draws a frame when it comes, and a page may have many.
+        val deadline = SystemClock.uptimeMillis() + 4 * TIMEOUT
         do {
             val start = System.nanoTime()
             SystemClock.sleep(SETTLE)
@@ -260,7 +261,7 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
     }
 
     /** Whether [label] turns up although it should not, given the time that a screen needs to slide in. */
-    fun turnsUp(label: String): Boolean = find(label, 1_500) != null
+    fun turnsUp(label: String): Boolean = find(label, APPEARS) != null
 
     fun tap(label: String) {
         waitFor(label)
@@ -308,7 +309,8 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
     fun type(label: String, text: String, whole: String = text) {
         // The title above the field may read the same.
         val field = By.pkg(app.id).text(label).clickable(true)
-        repeat(MAX_SCROLLS) { if (device.findObject(field)?.isInReach() != true) scrollDown() }
+        // A page that still slides in has no field yet, and must not be scrolled for that.
+        repeat(MAX_SCROLLS) { if (device.wait(Until.findObject(field), APPEARS)?.isInReach() != true) scrollDown() }
         onceStill(label, look = { checkNotNull(device.wait(Until.findObject(field), TIMEOUT)) { "no field is called \"$label\" among ${labels()}" } }) { it.click() }
         waitForKeyboard(shown = true)
         // The tap may have put the caret between two letters.
@@ -514,7 +516,7 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
     private fun isInReach(label: String): Boolean {
         repeat(3) {
             try {
-                return find(label, 1_500)?.isInReach() ?: false
+                return find(label, APPEARS)?.isInReach() ?: false
             } catch (_: StaleObjectException) {
                 // The item was drawn anew. The next look finds the new one.
             }
@@ -567,10 +569,17 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
     }
 
     private companion object {
-        const val TIMEOUT = 5_000L
+        /** How many times slower than usual the device may be, set with "-Ppatience". */
+        val PATIENCE = InstrumentationRegistry.getArguments().getString("patience")?.toLong() ?: 1L
+        val TIMEOUT = 5_000L * PATIENCE
         const val POLL = 50L
-        const val STILL = 100L
-        const val SETTLE = 700L
+
+        /** Longer than the time between two frames, or a page that moves seems to stand still. */
+        val STILL = 100L * PATIENCE
+        val SETTLE = 700L * PATIENCE
+
+        /** Time enough for a screen to slide in. */
+        val APPEARS = 1_500L * PATIENCE
 
         /** Each step takes 5 milliseconds. */
         const val SLIDE_STEPS = 60

@@ -18,6 +18,8 @@ android {
         }
         // "-Papp=CoolMall" uses the app we compare ours with, which has to be on the device already.
         providers.gradleProperty("app").orNull?.let { testInstrumentationRunnerArguments["app"] = it }
+        // "-Ppatience=4" gives a slow device four times as long, wherever the tests wait for the app.
+        providers.gradleProperty("patience").orNull?.let { testInstrumentationRunnerArguments["patience"] = it }
     }
 
     buildTypes {
