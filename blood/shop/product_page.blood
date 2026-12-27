@@ -50,12 +50,12 @@ pub fn Shop.gallery_item(s: Shop) -> Option<ui.Id> {
     .Some(product_scroll_in(page_root(.Product)).child("gallery").child(GALLERY_ITEM))
 }
 
-/// Which way to go through the photos of a product.
+/// Which way to go through a row of pictures.
 @derive(Copy, Eq)
-pub enum PhotoTurn { Next, Previous }
+pub enum Turn { Next, Previous }
 
 /// The photo after the shown one, or before it.
-pub fn Shop.photo_beside(s: Shop, turn: PhotoTurn) -> Option<u64> {
+pub fn Shop.photo_beside(s: Shop, turn: Turn) -> Option<u64> {
     let .Some(open) = s.product else { return .None }
     let page = open.gallery.page
     match turn {
