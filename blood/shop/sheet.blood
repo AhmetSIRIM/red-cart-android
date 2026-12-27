@@ -67,8 +67,8 @@ pub fn sheet_inner_width(s: ProductScreen) -> f32 { std.num.max(std.num.min(s.wi
 /// Inlined, because only then may [content] and [end] use what the caller has at hand.
 @inline
 pub fn draw_sheet<Msg: std.Clone>(key: str, sheet: Sheet, frame: SheetFrame, s: ProductScreen, close: Msg, drag: |ui.DragEvent| -> Msg, content: |mut ui.View<Msg>| -> (), end: |mut ui.View<Msg>| -> (), mut v: ui.View<Msg>) {
-    let open = v.spring("$key-open", if sheet.shown { 1.0 } else { 0.0 }, ui.motion.SETTLE)
-    let pulled = v.spring("$key-pulled", std.num.max(sheet.finger.way, 0.0), if sheet.finger.down { ui.motion.INSTANT } else { ui.motion.SETTLE })
+    let open = v.spring("$key-open", if sheet.shown { 1.0 } else { 0.0 }, motion.SETTLE)
+    let pulled = v.spring("$key-pulled", std.num.max(sheet.finger.way, 0.0), if sheet.finger.down { motion.INSTANT } else { motion.SETTLE })
     if open <= 0.0 && !sheet.shown { return }
     let sizes = s.sizes
     let shade = v.style(ui.Style { overlay: true, blocks_input: true, bg: .Some(ui.Color.from_rgb(0u32, SCRIM * std.num.clamp(open, 0.0, 1.0))) })
@@ -81,29 +81,35 @@ pub fn draw_sheet<Msg: std.Clone>(key: str, sheet: Sheet, frame: SheetFrame, s: 
     let top = HANDLE_HEIGHT + sizes.title.height + TITLE_GAP
     let bottom = frame.end_height + s.safe_area.bottom
     let room = std.num.clamp(s.height - s.safe_area.top - ABOVE_SHEET - top - bottom, 1.0, frame.most_height)
-    v.stack(key, ui.Box { h: .Fill, style: shade }) { mut v =>
-        v.rect("outside", ui.Box { h: .Fill })
-        v.on_click(close.clone())
-        v.decorative()
-        v.col("place", ui.Box { h: .Fill, align: .Center }) { mut v =>
-            v.rect("above", ui.Box { h: .Fixed((1.0 - open) * s.height + pulled) })
-            // As high as the screen, so whatever is above pushes it out at the bottom, however high the sheet is.
-            v.col("slot", ui.Box { h: .Fixed(s.height), align: .Center, justify: .End }) { mut v =>
-                v.col("sheet", ui.Box { w: .Fixed(std.num.min(s.width, MAX_SHEET_WIDTH)), style: face }) { mut v =>
-                    v.describe_dialog()
-                    // The shade keeps the page's own keys from working, so Back needs one here.
-                    if sheet.shown { v.key(.Escape, ui.Mods {}, close.clone()) }
-                    v.col("top", ui.Box { h: .Fixed(top), align: .Center }) { mut v =>
-                        v.row("handle-row", ui.Box { h: .Fixed(HANDLE_HEIGHT), align: .Center, justify: .Center }) { mut v =>
-                            v.rect("handle", ui.Box { w: .Fixed(40.0), h: .Fixed(4.0), style: handle })
-                        }
-                        v.text_box("title", frame.title, .Fill, .Fixed(sizes.title.height), title)
-                    }
-                    v.on_drag({ event => .Some(drag(event)) })
-                    v.scroll("options", ui.Box { h: .Hug, max_h: room, pad: ui.Insets.xy(SHEET_PAD, 0.0) }) { mut v => content(mut v) }
-                    v.col("end", ui.Box { h: .Fixed(bottom), pad: ui.Insets.xy(SHEET_PAD, 0.0) }) { mut v => end(mut v) }
-                }
-            }
+    // Opened and ended by hand, since Blood refuses the callers when [content] and [end] are called inside of blocks:
+    // https://github.com/anomalyco/blood/issues/8305
+    let all = v.open_stack(key, ui.Box { h: .Fill, style: shade })
+    v.rect("outside", ui.Box { h: .Fill })
+    v.on_click(close.clone())
+    v.decorative()
+    let place = v.open_col("place", ui.Box { h: .Fill, align: .Center })
+    v.rect("above", ui.Box { h: .Fixed((1.0 - open) * s.height + pulled) })
+    // As high as the screen, so whatever is above pushes it out at the bottom, however high the sheet is.
+    let slot = v.open_col("slot", ui.Box { h: .Fixed(s.height), align: .Center, justify: .End })
+    let body = v.open_col("sheet", ui.Box { w: .Fixed(std.num.min(s.width, MAX_SHEET_WIDTH)), style: face })
+    v.describe_dialog()
+    // The shade keeps the page's own keys from working, so Back needs one here.
+    if sheet.shown { v.key(.Escape, ui.Mods {}, close.clone()) }
+    v.col("top", ui.Box { h: .Fixed(top), align: .Center }) { mut v =>
+        v.row("handle-row", ui.Box { h: .Fixed(HANDLE_HEIGHT), align: .Center, justify: .Center }) { mut v =>
+            v.rect("handle", ui.Box { w: .Fixed(40.0), h: .Fixed(4.0), style: handle })
         }
+        v.text_box("title", frame.title, .Fill, .Fixed(sizes.title.height), title)
     }
+    v.on_drag({ event => .Some(drag(event)) })
+    let options = v.open_scroll("options", ui.Box { h: .Hug, max_h: room, pad: ui.Insets.xy(SHEET_PAD, 0.0) })
+    content(mut v)
+    v.end(move options)
+    let below = v.open_col("end", ui.Box { h: .Fixed(bottom), pad: ui.Insets.xy(SHEET_PAD, 0.0) })
+    end(mut v)
+    v.end(move below)
+    v.end(move body)
+    v.end(move slot)
+    v.end(move place)
+    v.end(move all)
 }

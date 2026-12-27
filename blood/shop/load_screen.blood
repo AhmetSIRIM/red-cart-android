@@ -16,7 +16,7 @@ priv fn draw_spinner<Msg>(palette: Palette, mut v: ui.View<Msg>) {
     let ink = palette.ink.with_alpha(0.6)
     v.canvas("spinner", ui.Size { w: SPINNER_SIZE, h: SPINNER_SIZE }) { mut c, _time =>
         let middle = ui.canvas.Pt.new(0.5 * SPINNER_SIZE, 0.5 * SPINNER_SIZE)
-        c.arc(middle, 0.5 * (SPINNER_SIZE - SPINNER_WIDTH), 0.0, ui.motion.TAU * 0.75, ui.canvas.StrokeStyle { width: SPINNER_WIDTH, ink, caps: ui.CAP_ROUND, drift: .Spin { rad_per_s: SPINNER_SPEED } })
+        c.arc(middle, 0.5 * (SPINNER_SIZE - SPINNER_WIDTH), 0.0, motion.TAU * 0.75, ui.canvas.StrokeStyle { width: SPINNER_WIDTH, ink, caps: ui.CAP_ROUND, drift: .Spin { rad_per_s: SPINNER_SPEED } })
     }
     v.decorative()
 }

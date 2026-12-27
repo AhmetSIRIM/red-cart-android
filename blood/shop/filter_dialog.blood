@@ -188,7 +188,7 @@ priv fn draw_group_card<Msg>(group: TypeGroup, chosen: Vec<u64>, photos: PhotoSt
 
 /// Declares the dialog over everything else, while any of it can be seen.
 pub fn draw_filter_dialog<Msg: std.Clone>(filter: Filter, types: TypeList, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, send: |FilterMsg| -> Msg, mut v: ui.View<Msg>) {
-    let open = std.num.clamp(v.spring("filter-open", if filter.shown { 1.0 } else { 0.0 }, ui.motion.SETTLE), 0.0, 1.0)
+    let open = std.num.clamp(v.spring("filter-open", if filter.shown { 1.0 } else { 0.0 }, motion.SETTLE), 0.0, 1.0)
     if open <= 0.0 && !filter.shown { return }
     let width = dialog_width(s)
     let is_low = is_low_dialog(s)
