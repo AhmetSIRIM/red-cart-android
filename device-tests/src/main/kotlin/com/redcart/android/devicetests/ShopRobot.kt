@@ -613,6 +613,12 @@ fun ShopRobot.openSheet() {
     waitFor("Select Specification")
 }
 
+/** On the sheet. Its buttons do nothing until the app has taken in the choice. */
+fun ShopRobot.chooseSmallJug() {
+    tap(app.smallJug)
+    waitFor(app.smallJugChosen)
+}
+
 /** From a product to all of its reviews. */
 fun ShopRobot.openReviews() {
     scrollTo(app.allReviews)
@@ -624,8 +630,7 @@ fun ShopRobot.openReviews() {
 fun ShopRobot.startOrder() {
     assumeTrue("needs no account", app == TestedApp.RedCart)
     openSheet()
-    tap(app.smallJug)
-    waitFor(app.smallJugChosen)
+    chooseSmallJug()
     tap("Buy Now")
     waitFor("Confirm Order")
 }
