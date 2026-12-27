@@ -1,0 +1,49 @@
+/// The orders the reader has made. The shop has no accounts, so the device keeps them.
+namespace shop
+
+/// Older orders are forgotten, so that the file stays small.
+pub const MOST_ORDERS: u64 = 100u64
+
+/// The latest order first.
+pub struct OrderBook { pub orders: Vec<Order> = [] }
+
+/// [time], or the next second at which no order was made. A clock that is set back reaches the same second twice, and an order
+/// is known by its time.
+pub fn OrderBook.free_time(b: OrderBook, time: i64) -> i64 {
+    for each in b.orders { if each.ordered_at == time { return b.free_time(time + 1i64) } }
+    time
+}
+
+/// Takes [order] as it is now, in place of what it was before.
+pub fn OrderBook.keep(mut b: OrderBook, order: Order) {
+    let kept = Order { page: .Detail, coupon_sheet: CouponSheet {}, ..order.clone() }
+    let is_new = true
+    for each in b.orders { if each.ordered_at == kept.ordered_at { is_new = false } }
+    let orders: Vec<Order> = if is_new { [kept.clone()] } else { [] }
+    for each in b.orders { orders.push(if each.ordered_at == kept.ordered_at { kept.clone() } else { each.clone() }) }
+    orders.truncate(MOST_ORDERS)
+    b.orders = move orders
+}
+
+priv const SAVED_ORDERS: str = "orders"
+
+/// The orders as a file, for `OrderBook.restored`.
+pub fn OrderBook.saved(b: OrderBook) -> Vec<u8> {
+    let orders: Vec<SavedOrder> = []
+    for order in b.orders { if saved_order(order) is .Some(saved) { orders.push(saved) } }
+    pack_saved(SAVED_ORDERS, orders)
+}
+
+/// None when [bytes] are not orders the shop could have kept.
+pub fn OrderBook.restored(bytes: [u8]) -> Option<OrderBook> {
+    let saved: Option<Vec<SavedOrder>> = unpack_saved(SAVED_ORDERS, bytes)
+    let .Some(kept) = saved else { return .None }
+    if kept.len() > MOST_ORDERS { return .None }
+    let orders: Vec<Order> = []
+    for each in kept {
+        if each.page != .Detail { return .None }
+        for order in orders { if order.ordered_at == each.ordered_at { return .None } }
+        orders.push(restored_order(each)?)
+    }
+    .Some(OrderBook { orders })
+}

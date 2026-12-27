@@ -1,0 +1,50 @@
+namespace shop
+
+priv fn stub_order(ordered_at: i64) -> Order { Order { page: .Detail, lines: [stub_order_line(1u64, 0u64, 1u64, 300u64)], ordered_at } }
+
+test "an order is kept once it is submitted, and again once it is paid" {
+    let app = ordering_shop()
+    assert app.orders.orders.is_empty()
+    order_step(mut app, .Submit)
+    assert app.orders.orders.len() == 1u64 && app.orders.orders[0].paid_at is .None
+    order_step(mut app, .ChooseMethod { index: 1u64 })
+    order_step(mut app, .Pay)
+    assert app.orders.orders.len() == 1u64 && app.orders.orders[0].paid_at is .Some(_)
+    assert app.orders.orders[0].page == .Detail && app.orders.orders[0].method == 1u64
+}
+
+test "the latest order comes first and the oldest is forgotten" {
+    let book = OrderBook {}
+    for i in 0u64..=MOST_ORDERS { book.keep(stub_order(i.to_i64())) }
+    assert book.orders.len() == MOST_ORDERS
+    assert book.orders[0].ordered_at == MOST_ORDERS.to_i64() && book.orders[MOST_ORDERS - 1u64].ordered_at == 1i64
+}
+
+test "orders survive a restart" {
+    let book = OrderBook {}
+    book.keep(stub_order(5i64))
+    book.keep(Order { paid_at: .Some(9i64), coupon: .Some(stub_coupon(0u64)), ..stub_order(7i64) })
+    let bytes = book.saved()
+    let again = new_shop()
+    assert again.restore_orders(bytes.view_of())
+    assert again.orders.saved() == bytes && again.orders.orders[0].paid_at is .Some(9i64)
+}
+
+test "a file that holds no orders is refused" {
+    let twice = OrderBook { orders: [stub_order(5i64), stub_order(5i64)] }
+    let unfinished = OrderBook { orders: [Order { page: .Pay, ..stub_order(5i64) }] }
+    let many = OrderBook { orders: [stub_order(i.to_i64()) for i: u64 in 0..=MOST_ORDERS] }
+    let bytes = OrderBook { orders: [stub_order(5i64)] }.saved()
+    let app = new_shop()
+    for wrong in [twice.saved(), unfinished.saved(), many.saved(), std.bytes.of_str("garbage")] {
+        assert !app.restore_orders(wrong.view_of())
+    }
+    assert !app.restore_orders(bytes.view_of()[0u64..bytes.len() - 1u64])
+    assert app.orders.orders.is_empty()
+}
+
+test "two orders never share their time" {
+    let book = OrderBook {}
+    for time in [5i64, 6i64] { book.keep(stub_order(time)) }
+    assert book.free_time(5i64) == 7i64 && book.free_time(8i64) == 8i64
+}

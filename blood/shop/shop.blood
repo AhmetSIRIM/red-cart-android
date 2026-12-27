@@ -61,8 +61,9 @@ pub struct Shop {
     /// The ids of the products in the open cart that the server still has to tell the price and the stock of. The first
     /// one has been asked for.
     priv unchecked: Vec<u64>
-    /// The order made last.
+    /// The order on the page of an order.
     pub order: Option<Order>
+    pub orders: OrderBook
     priv order_turned_ns: u64
     priv toast: Toast
     priv height: f32
@@ -85,7 +86,7 @@ pub fn Shop.new(move address: Address, move glyphs: GlyphWidths) -> Shop {
     Shop {
         safe_area: ui.Insets.all(0.0), text_sizes: TextSizes {}, palette: Palette.light(), glyphs: move glyphs, address: move address, photos: PhotoStore.new()
         tab: .Home, feed: Feed.new(), cart_tab: ScrollPlace {}, pages: PageStack.new(), search: Search {}, history: SearchHistory {}, product: .None, arrival: .Here, coupon_sheet: CouponSheet {}, wallet: CouponWallet {}, comment_list: CommentList {}, results: Results.new(ResultQuery {}), types: TypeList {}, category: Category {}
-        cart: Cart {}, unchecked: [], order: .None, order_turned_ns: 0u64, toast: Toast {}, height: 0.0, clock: 0i64, now_ns: 0u64, wants_stillness: false
+        cart: Cart {}, unchecked: [], order: .None, orders: OrderBook {}, order_turned_ns: 0u64, toast: Toast {}, height: 0.0, clock: 0i64, now_ns: 0u64, wants_stillness: false
         restored: .None, is_resumed: false, glyphs_changed: false, outbox: []
     }
 }

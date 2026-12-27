@@ -45,7 +45,7 @@ priv fn on_order(mut s: Shop, msg: OrderMsg, mut cmds: ui.Cmds<Msg>) {
         }
         .Submit => {
             if page == .Confirm && is_deliberate {
-                order.ordered_at = s.clock
+                order.ordered_at = s.orders.free_time(s.clock)
                 order.page = .Pay
                 if order.source == .Cart { s.cart.remove_ordered(order.lines) }
                 if order.coupon is .Some(coupon) { s.wallet.spend(coupon.id) }
@@ -61,6 +61,7 @@ priv fn on_order(mut s: Shop, msg: OrderMsg, mut cmds: ui.Cmds<Msg>) {
             }
         }
     }
+    if order.page != .Confirm { s.orders.keep(order) }
     if order.page != page {
         s.order_turned_ns = s.now_ns
         s.pages.scroll(.Order, 0.0)
@@ -87,6 +88,13 @@ priv fn restore_order(mut s: Shop, saved: SavedOrder) -> bool {
     let .Some(order) = restored_order(saved) else { return false }
     s.order = .Some(move order)
     s.pages.open(.Order)
+    true
+}
+
+/// Brings back the orders in [bytes], which come from `OrderBook.saved`. Changes nothing and returns false when they are not usable.
+pub fn Shop.restore_orders(mut s: Shop, bytes: [u8]) -> bool {
+    let .Some(orders) = OrderBook.restored(bytes) else { return false }
+    s.orders = move orders
     true
 }
 
