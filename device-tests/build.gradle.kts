@@ -16,8 +16,14 @@ android {
         providers.gradleProperty("test").orNull?.let {
             testInstrumentationRunnerArguments["class"] = "com.redcart.android.devicetests.${it}Test"
         }
+        // "-Pskip=FrameBenchmark" runs everything but FrameBenchmarkTest.
+        providers.gradleProperty("skip").orNull?.let {
+            testInstrumentationRunnerArguments["notClass"] = "com.redcart.android.devicetests.${it}Test"
+        }
         // "-Papp=CoolMall" uses the app we compare ours with, which has to be on the device already.
         providers.gradleProperty("app").orNull?.let { testInstrumentationRunnerArguments["app"] = it }
+        // "-Ppatience=4" gives a slow device four times as long, wherever the tests wait for the app.
+        providers.gradleProperty("patience").orNull?.let { testInstrumentationRunnerArguments["patience"] = it }
     }
 
     buildTypes {
@@ -35,11 +41,16 @@ android {
                 device = "Small Phone"
                 apiLevel = 30
                 systemImageSource = "google"
+                // The app has only arm64 code, which an emulator on another processor translates.
+                require64Bit = true
+                testedAbi = "arm64-v8a"
             }
             create("android13Tablet") {
                 device = "Nexus 7"
                 apiLevel = 33
                 systemImageSource = "google"
+                require64Bit = true
+                testedAbi = "arm64-v8a"
             }
         }
         groups {

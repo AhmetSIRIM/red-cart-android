@@ -1,6 +1,7 @@
 package com.redcart.android.devicetests
 
 import android.graphics.Bitmap
+import android.graphics.Point
 import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
@@ -67,13 +68,13 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         device.shell("cmd locale set-app-locales ${app.id} --locales en")
         start()
         // The introduction ignores a tap that comes while it still moves in.
-        repeat(3) { if (find("Skip", 1_500) != null) tap("Skip") }
+        repeat(3) { if (find("Skip", APPEARS) != null) tap("Skip") }
         waitFor("All Products")
         kill()
     }
 
     fun start() {
-        val answer = device.shell("am start -W -n ${app.id}/.MainActivity")
+        val answer = device.shell("am start -W $AS_LAUNCHER -n ${app.id}/.MainActivity")
         check("Status: ok" in answer) { answer }
         check(device.wait(Until.hasObject(By.pkg(app.id)), TIMEOUT)) { "${app.id} did not start" }
     }
@@ -126,7 +127,7 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         configurator.waitForIdleTimeout = 0
         try {
             val asked = System.nanoTime()
-            device.shell("am start -n ${app.id}/.MainActivity")
+            device.shell("am start $AS_LAUNCHER -n ${app.id}/.MainActivity")
             while (System.nanoTime() - asked < TIMEOUT * 1_000_000) {
                 if (device.hasObject(title)) return (System.nanoTime() - asked) / 1e6
             }
@@ -138,7 +139,8 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
 
     /** Waits until no new frame has come for a while. */
     fun waitForPhotos() {
-        val deadline = SystemClock.uptimeMillis() + TIMEOUT
+        // Each photo draws a frame when it comes, and a page may have many.
+        val deadline = SystemClock.uptimeMillis() + 4 * TIMEOUT
         do {
             val start = System.nanoTime()
             SystemClock.sleep(SETTLE)
@@ -260,7 +262,7 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
     }
 
     /** Whether [label] turns up although it should not, given the time that a screen needs to slide in. */
-    fun turnsUp(label: String): Boolean = find(label, 1_500) != null
+    fun turnsUp(label: String): Boolean = find(label, APPEARS) != null
 
     fun tap(label: String) {
         waitFor(label)
@@ -276,7 +278,7 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
             try {
                 val item = look()
                 val place = item.visibleBounds
-                if (place == last) return action(item)
+                if (place == last && !slides()) return action(item)
                 last = place
             } catch (_: StaleObjectException) {
                 // The item was drawn anew. The next look finds the new one.
@@ -285,6 +287,21 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         }
         error("\"$label\" does not come to rest")
     }
+
+    /**
+     * Whether a screen or a sheet of our own app is on its way in or out. When the app draws no frame for a moment, one that
+     * is halfway seems to stand still, but what scrolls on it reaches beyond the window.
+     */
+    private fun slides(): Boolean {
+        if (app != TestedApp.RedCart) return false
+        val root = instrumentation.uiAutomation.rootInActiveWindow ?: return true
+        val window = Rect().also(root::getBoundsInScreen)
+        return root.outermostScrolling().any { !window.contains(Rect().also(it::getBoundsInScreen)) }
+    }
+
+    /** What scrolls inside of these may reach beyond the window at rest. */
+    private fun AccessibilityNodeInfo.outermostScrolling(): List<AccessibilityNodeInfo> =
+        if (isScrollable) listOf(this) else (0 until childCount).mapNotNull(::getChild).flatMap { it.outermostScrolling() }
 
     /** Types [text] into the field called [label], does [meanwhile], and puts the keyboard away. */
     fun write(label: String, text: String, meanwhile: () -> Unit = {}) {
@@ -308,7 +325,8 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
     fun type(label: String, text: String, whole: String = text) {
         // The title above the field may read the same.
         val field = By.pkg(app.id).text(label).clickable(true)
-        repeat(MAX_SCROLLS) { if (device.findObject(field)?.isInReach() != true) scrollDown() }
+        // A page that still slides in has no field yet, and must not be scrolled for that.
+        repeat(MAX_SCROLLS) { if (device.wait(Until.findObject(field), APPEARS)?.isInReach() != true) scrollDown() }
         onceStill(label, look = { checkNotNull(device.wait(Until.findObject(field), TIMEOUT)) { "no field is called \"$label\" among ${labels()}" } }) { it.click() }
         waitForKeyboard(shown = true)
         // The tap may have put the caret between two letters.
@@ -497,10 +515,16 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         touch(MotionEvent.ACTION_UP, x, height * 0.3f, start, start + SWIPE_STEPS * SWIPE_STEP_MILLIS)
     }
 
+    /**
+     * Drags the page up, and rests before the finger leaves. A page that was flung goes on ever more slowly, seems to stand
+     * still when the app draws few frames, and then takes the next tap as a wish to stop.
+     */
     fun scrollDown() {
         val x = device.displayWidth / 2
         // From above the bar at the bottom of a page, which takes a third of a low screen.
-        device.swipe(x, device.displayHeight * 6 / 10, x, device.displayHeight * 2 / 10, 30)
+        val from = Point(x, device.displayHeight * 6 / 10)
+        val to = Point(x, device.displayHeight * 2 / 10)
+        device.swipe(arrayOf(from, to, to), 30)
         device.waitForIdle()
     }
 
@@ -514,7 +538,7 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
     private fun isInReach(label: String): Boolean {
         repeat(3) {
             try {
-                return find(label, 1_500)?.isInReach() ?: false
+                return find(label, APPEARS)?.isInReach() ?: false
             } catch (_: StaleObjectException) {
                 // The item was drawn anew. The next look finds the new one.
             }
@@ -567,10 +591,20 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
     }
 
     private companion object {
-        const val TIMEOUT = 5_000L
+        /** How many times slower than usual the device may be, set with "-Ppatience". */
+        val PATIENCE = InstrumentationRegistry.getArguments().getString("patience")?.toLong() ?: 1L
+        val TIMEOUT = 5_000L * PATIENCE
         const val POLL = 50L
-        const val STILL = 100L
-        const val SETTLE = 700L
+
+        /** Opens the app as the home screen does. Without this, Android puts a second screen on the first when something else opens it. */
+        const val AS_LAUNCHER = "-a android.intent.action.MAIN -c android.intent.category.LAUNCHER"
+
+        /** Longer than the time between two frames, or a page that moves seems to stand still. */
+        val STILL = 100L * PATIENCE
+        val SETTLE = 700L * PATIENCE
+
+        /** Time enough for a screen to slide in. */
+        val APPEARS = 1_500L * PATIENCE
 
         /** Each step takes 5 milliseconds. */
         const val SLIDE_STEPS = 60
@@ -578,7 +612,7 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
 
         /** Small enough to compare quickly, and still shows whether anything moves. */
         const val REST_SCALE = 3
-        const val MAX_SCROLLS = 3
+        const val MAX_SCROLLS = 5
         const val REACH = 0.8
         const val LINE_DP = 40
         const val STATUS_BAR_DP = 52
@@ -604,6 +638,12 @@ fun ShopRobot.openSheet() {
     waitFor("Select Specification")
 }
 
+/** On the sheet. Its buttons do nothing until the app has taken in the choice. */
+fun ShopRobot.chooseSmallJug() {
+    tap(app.smallJug)
+    waitFor(app.smallJugChosen)
+}
+
 /** From a product to all of its reviews. */
 fun ShopRobot.openReviews() {
     scrollTo(app.allReviews)
@@ -615,8 +655,7 @@ fun ShopRobot.openReviews() {
 fun ShopRobot.startOrder() {
     assumeTrue("needs no account", app == TestedApp.RedCart)
     openSheet()
-    tap(app.smallJug)
-    waitFor(app.smallJugChosen)
+    chooseSmallJug()
     tap("Buy Now")
     waitFor("Confirm Order")
 }

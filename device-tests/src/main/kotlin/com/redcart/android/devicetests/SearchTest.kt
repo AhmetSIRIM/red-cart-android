@@ -26,6 +26,8 @@ class SearchTest {
         shop.back()
         shop.waitFor("Search History")
         shop.waitForField("Copper")
+        // The results slide out with their own text still in the field.
+        shop.waitUntilGone("Copper Lily")
         assertFalse("the page below has another text now", shop.turnsUp("Copper Lily"))
         shop.back()
         shop.waitFor("All Products")
