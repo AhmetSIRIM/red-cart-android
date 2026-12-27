@@ -75,7 +75,7 @@ priv fn draw_status<Msg>(status: OrderStatus, count: u64, width: f32, height: f3
     let sizes = s.sizes
     let text = v.style(ui.Style { color: .Some(s.palette.ink), font: ui.Font.aligned(sizes.body.size, ui.FACE_REGULAR, .Center) })
     let badge_width = std.num.max(BADGE, line_width("$count", 10.0, 400u16, glyphs) + 6.0)
-    let badge = v.style(ui.Style { corners: .Capsule, bg: .Some(price_color()) })
+    let badge = v.style(ui.Style { corners: .Capsule, bg: .Some(badge_color()) })
     let number = text_style(ui.Color.from_rgb(0xFFFFFFu32, 1.0), 10.0, ui.FACE_REGULAR, mut v)
     let touch = touch_style(12.0, s.palette.ink.with_alpha(0.08), mut v)
     v.stack(status.label(), ui.Box { w: .Fixed(width), h: .Fixed(height) }) { mut v =>
