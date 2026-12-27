@@ -49,6 +49,8 @@ jobs:
         run: scripts/enable-kvm.sh
       - name: Run the device tests
         run: ./gradlew :device-tests:${{ matrix.device }}DeviceTestAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
+      - name: Check that tests ran
+        run: scripts/check-device-tests-ran.sh ${{ matrix.device }}
       - name: Keep the reports
         if: always()
         uses: actions/upload-artifact@v7
