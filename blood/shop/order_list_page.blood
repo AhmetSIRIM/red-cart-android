@@ -1,0 +1,57 @@
+/// The page with the orders of the reader, which leads to each of them.
+namespace shop
+
+/// Shows the orders with this [status].
+pub fn Shop.open_orders(mut s: Shop, status: OrderStatus) {
+    s.order_list = OrderList {}
+    s.pages.open(.Orders)
+    show_orders(mut s, status)
+}
+
+priv fn show_orders(mut s: Shop, status: OrderStatus) {
+    s.order_list.status = status
+    center_chosen_tab(mut s)
+    s.pages.scroll(.Orders, 0.0)
+}
+
+/// Brings the chosen tab to the middle, so that the ones beside it can be reached without a finger that slides.
+priv fn center_chosen_tab(mut s: Shop) {
+    let (start, end) = order_tab_place(s.order_list.status, s.text_sizes, s.glyphs)
+    s.order_list.tabs.center(start, end, order_tabs_length(s.text_sizes, s.glyphs), s.feed.width)
+}
+
+priv fn on_order_list(mut s: Shop, msg: OrderListMsg) {
+    match msg {
+        .Show { status } => { if status != s.order_list.status { show_orders(mut s, status) } }
+        .SlideTabs { status, event } => { if s.order_list.tabs.drag(event, order_tabs_length(s.text_sizes, s.glyphs), s.feed.width, s.now_ns) { on_order_list(mut s, .Show { status }) } }
+        .Open { ordered_at } => open_order(mut s, ordered_at, .Detail)
+        .Pay { ordered_at } => open_order(mut s, ordered_at, .Pay)
+    }
+}
+
+priv fn open_order(mut s: Shop, ordered_at: i64, page: OrderPage) {
+    for order in s.orders.orders {
+        if order.ordered_at != ordered_at { continue }
+        s.order = .Some(Order { page, ..order.clone() })
+        s.pages.open(.Order)
+        s.order_turned_ns = s.now_ns
+        return
+    }
+}
+
+/// Whether other orders are near the screen after a scroll.
+priv fn brings_other_orders(s: Shop, from: f32, to: f32) -> bool {
+    let screen = product_screen(s, s.feed.width, 1.0)
+    let cards = lay_out_orders(s.orders.with_status(s.order_list.status), screen, s.glyphs)
+    orders_in_view(cards, from, screen.height) != orders_in_view(cards, to, screen.height)
+}
+
+/// The photos of the orders near the screen, from top to bottom.
+priv fn order_list_photos(s: Shop, limit: u64) -> Vec<Photo> {
+    let screen = product_screen(s, s.feed.width, 1.0)
+    let orders = s.orders.with_status(s.order_list.status)
+    let (first, end) = orders_in_view(lay_out_orders(orders, screen, s.glyphs), s.pages.offset_of(.Orders), screen.height)
+    let photos: Vec<Photo> = []
+    for i in first..end { for line in shown_goods(orders[i], screen, s.glyphs) { photos.push(line.spec.photo) } }
+    first_photos(photos, limit)
+}

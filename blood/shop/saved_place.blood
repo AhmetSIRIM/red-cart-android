@@ -15,6 +15,7 @@ priv enum SavedContent {
     Results { results: SavedResults }
     /// What the reader has written into the field.
     Search { text: str }
+    Orders { status: OrderStatus }
 }
 
 @derive(bind.Pack)
@@ -58,6 +59,7 @@ priv fn saved_page(s: Shop, page: Page) -> Option<SavedPage> {
         // Its cards know better than an offset where the reader is.
         .Results => return .Some(SavedPage { content: .Results { results: saved_results(s) }, offset: 0.0 })
         .Cart => SavedContent.Cart
+        .Orders => SavedContent.Orders { status: s.order_list.status }
         .Order => {
             let .Some(order) = s.order else { return .None }
             SavedContent.Order { order: saved_order(order)? }
@@ -100,6 +102,7 @@ priv fn restore_page(mut s: Shop, saved: SavedPage) -> bool {
         .Comments { list } => restore_comments(mut s, list)
         .Cart => { open_cart(mut s); true }
         .Order { order } => restore_order(mut s, order)
+        .Orders { status } => { s.open_orders(status); true }
         .Results { results } => restore_results(mut s, results)
     }
     if is_back && s.pages.front() is .Some(page) { s.pages.scroll(page, saved.offset) }

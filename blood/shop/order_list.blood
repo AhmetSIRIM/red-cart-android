@@ -1,0 +1,49 @@
+/// The orders the reader has made, sorted by what happens to them next.
+namespace shop
+
+/// What the reader can choose to see, in the order of CoolMall's `OrderStatus`: see `licenses/CoolMall.txt`.
+@derive(Copy, Eq, Show, bind.Pack)
+pub enum OrderStatus { All, PendingPayment, PendingShipment, PendingReceipt, Refund, PendingReview, Completed }
+
+priv const ORDER_STATUSES: [OrderStatus; 7] = [.All, .PendingPayment, .PendingShipment, .PendingReceipt, .Refund, .PendingReview, .Completed]
+
+pub fn OrderStatus.label(status: OrderStatus) -> str {
+    match status {
+        .All => "All"
+        .PendingPayment => "Pending Payment"
+        .PendingShipment => "Pending Shipment"
+        .PendingReceipt => "Pending Receipt"
+        .Refund => "Refund/After-sale"
+        .PendingReview => "Pending Review"
+        .Completed => "Completed"
+    }
+}
+
+/// Nobody ships what is ordered here, so an order gets no further than this.
+pub fn Order.status(o: Order) -> OrderStatus { if o.paid_at is .Some(_) { .PendingShipment } else { .PendingPayment } }
+
+pub struct OrderList {
+    pub status: OrderStatus = .All
+    /// The row with everything to choose from.
+    pub tabs: SideScroll = SideScroll {}
+}
+
+/// An order is named by the time it was made at.
+@derive(Copy, Eq)
+pub enum OrderListMsg {
+    Show { status: OrderStatus }
+    /// A finger on the tab with this [status].
+    SlideTabs { status: OrderStatus, event: ui.DragEvent }
+    Open { ordered_at: i64 }
+    Pay { ordered_at: i64 }
+}
+
+/// The kept orders with this [status], the latest first.
+pub fn OrderBook.with_status(b: OrderBook, status: OrderStatus) -> Vec<Order> { [order.clone() for order in b.orders if status == .All || order.status() == status] }
+
+/// How many orders wait for the same as [status] says.
+pub fn OrderBook.count(b: OrderBook, status: OrderStatus) -> u64 {
+    let count: u64 = 0u64
+    for order in b.orders { if status == .All || order.status() == status { count += 1u64 } }
+    count
+}
