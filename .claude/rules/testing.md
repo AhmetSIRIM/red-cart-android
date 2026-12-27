@@ -16,13 +16,13 @@ pre-alpha, and the tests show us where it still breaks.
 | Data robustness   | Damaged, outdated and very long data                                   | Every night        |          | `./gradlew :device-tests:connectedDeviceTestAndroidTest -Ptest=DataRobustness`   |
 | Loading           | A slow, silent or broken server                                        | Every night        |          | `./gradlew :device-tests:connectedDeviceTestAndroidTest -Ptest=Loading`          |
 | Accessibility     | Labels, touch areas, screen reader actions                             | Every night        | Yes      | `./gradlew :device-tests:connectedDeviceTestAndroidTest -Ptest=Accessibility`    |
-| Screenshot        | Dark theme, large text, landscape                                      | Every night        |          | `./gradlew :device-tests:connectedDeviceTestAndroidTest -Ptest=Screenshot`       |
+| Screenshot        | Dark theme, large text, landscape                                      | By hand            |          | `./gradlew :device-tests:connectedDeviceTestAndroidTest -Ptest=Screenshot`       |
 | Startup benchmark | Time until the app can be used                                         | Every night        | Yes      | `./gradlew :device-tests:connectedDeviceTestAndroidTest -Ptest=StartupBenchmark` |
-| Frame benchmark   | Stutter while scrolling                                                | Every night        | Yes      | `./gradlew :device-tests:connectedDeviceTestAndroidTest -Ptest=FrameBenchmark`   |
+| Frame benchmark   | Stutter while scrolling                                                | By hand            | Yes      | `./gradlew :device-tests:connectedDeviceTestAndroidTest -Ptest=FrameBenchmark`   |
 | Memory leak       | Memory kept after a screen is recreated                                | Every night        | Yes      | `./gradlew :device-tests:connectedDeviceTestAndroidTest -Ptest=MemoryLeak`       |
 | Monkey            | Crashes under random touches                                           | Every night        | Yes      | `./gradlew :device-tests:connectedDeviceTestAndroidTest -Ptest=Monkey`           |
-| All device tests  | Everything from Lifecycle to Monkey                                    | Every night        |          | `./gradlew :device-tests:connectedDeviceTestAndroidTest`                         |
-| Compatibility     | The device tests on older Android versions, a small phone and a tablet | Every night        |          | `./gradlew :device-tests:compatibilityGroupDeviceTestAndroidTest`                |
+| All device tests  | Everything from Lifecycle to Monkey                                    | By hand            |          | `./gradlew :device-tests:connectedDeviceTestAndroidTest`                         |
+| Compatibility     | The device tests on older Android versions, a small phone and a tablet | By hand            |          | `./gradlew :device-tests:compatibilityGroupDeviceTestAndroidTest`                |
 
 Run the commands in the root folder of the repository. The device tests run on every connected device.
 To pick one, put `ANDROID_SERIAL=` and its name in `adb devices` before the command.
@@ -46,7 +46,9 @@ gives the answers that `./gradlew :app:recordAnswers` has recorded from the real
 
 - We recommend running all device tests before opening a pull request that changes how the app works or looks.
 
-  Why: pull request checks do not run them, so a mistake would only show up at night.
+  Why: pull request checks do not run them, so a mistake would only show up at night, or not at all. Every night
+  they run only on a small phone with Android 11. The emulators of GitHub are too slow for a tablet and for the
+  frame benchmark, and the pictures are of another phone.
 
 - Before relying on a new device test, we recommend seeing it fail on a purposely broken app and pass 5 times
   in a row on the working one.

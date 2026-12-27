@@ -16,6 +16,10 @@ android {
         providers.gradleProperty("test").orNull?.let {
             testInstrumentationRunnerArguments["class"] = "com.redcart.android.devicetests.${it}Test"
         }
+        // "-Pskip=FrameBenchmark" runs everything but FrameBenchmarkTest.
+        providers.gradleProperty("skip").orNull?.let {
+            testInstrumentationRunnerArguments["notClass"] = "com.redcart.android.devicetests.${it}Test"
+        }
         // "-Papp=CoolMall" uses the app we compare ours with, which has to be on the device already.
         providers.gradleProperty("app").orNull?.let { testInstrumentationRunnerArguments["app"] = it }
         // "-Ppatience=4" gives a slow device four times as long, wherever the tests wait for the app.
