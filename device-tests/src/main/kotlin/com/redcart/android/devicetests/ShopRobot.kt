@@ -234,6 +234,17 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         check(gone) { "\"$label\" is still on the screen" }
     }
 
+    /** Waits for an item whose label has all of [parts]. */
+    fun waitForAll(vararg parts: String) {
+        val deadline = SystemClock.uptimeMillis() + TIMEOUT
+        var seen = labels()
+        while (seen.none { label -> parts.all { it in label } }) {
+            check(SystemClock.uptimeMillis() < deadline) { "nothing has all of ${parts.toList()} on the screen, which has: $seen" }
+            SystemClock.sleep(POLL)
+            seen = labels()
+        }
+    }
+
     fun shows(label: String): Boolean = find(label, 0) != null
 
     /** Waits until a screen reader says that the button called [label] is selected, or that it is not. */
@@ -321,6 +332,17 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         }
     }
 
+    /** Moves the row in which [neighbor] stands to the left until [label] is in it. */
+    fun slideRowTo(label: String, neighbor: String) {
+        val y = onceStill(neighbor) { it.visibleCenter.y }
+        repeat(MOST_SLIDES) {
+            if (shows(label)) return
+            device.swipe(device.displayWidth * 3 / 4, y, device.displayWidth / 4, y, SLIDE_STEPS)
+            device.waitForIdle()
+        }
+        waitFor(label)
+    }
+
     /** Presses the button called [label] as a screen reader does, without touching the screen. */
     fun press(label: String) {
         waitFor(label)
@@ -346,6 +368,20 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
     }
 
     /** A screen reader says the texts inside a button as part of the button. */
+    /** Chooses [action] from the ones that a screen reader offers on some item. */
+    fun choose(action: String) {
+        val deadline = SystemClock.uptimeMillis() + TIMEOUT
+        while (true) {
+            val item = instrumentation.uiAutomation.rootInActiveWindow?.find { it.offers(action) != null }
+            if (item?.offers(action)?.let(item::performAction) == true) break
+            check(SystemClock.uptimeMillis() < deadline) { "nothing offers \"$action\" among ${labels()}" }
+            SystemClock.sleep(POLL)
+        }
+        device.waitForIdle()
+    }
+
+    private fun AccessibilityNodeInfo.offers(action: String): Int? = actionList.firstOrNull { it.label?.toString() == action }?.id
+
     private fun AccessibilityNodeInfo.speaks(label: String): Boolean =
         (contentDescription ?: text)?.toString() == label ||
             (0 until childCount).any { place -> getChild(place)?.let { !it.isClickable && it.speaks(label) } == true }
@@ -536,6 +572,10 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         const val STILL = 100L
         const val SETTLE = 700L
 
+        /** Each step takes 5 milliseconds. */
+        const val SLIDE_STEPS = 60
+        const val MOST_SLIDES = 5
+
         /** Small enough to compare quickly, and still shows whether anything moves. */
         const val REST_SCALE = 3
         const val MAX_SCROLLS = 3
@@ -579,6 +619,12 @@ fun ShopRobot.startOrder() {
     waitFor(app.smallJugChosen)
     tap("Buy Now")
     waitFor("Confirm Order")
+}
+
+/** From any tab to the one about the reader. */
+fun ShopRobot.openMe() {
+    tap("Me")
+    waitFor("My Orders: View All")
 }
 
 /** From the feed to the page to search on. */

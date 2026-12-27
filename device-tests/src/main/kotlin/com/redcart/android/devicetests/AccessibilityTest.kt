@@ -131,6 +131,58 @@ class AccessibilityTest {
     }
 
     @Test
+    fun aScreenReaderReachesTheProductsBeyondTheEdge() {
+        assumeTrue("CoolMall asks to log in before it shows any of this", shop.app == TestedApp.RedCart)
+        shop.start()
+        shop.waitFor("All Products")
+        val opened = mutableListOf<String>()
+        // More than fit beside each other on a small tablet.
+        while (opened.size < 6) {
+            shop.waitForPhotos()
+            val product = shop.labels().firstOrNull { it.endsWith(" Sold") && it !in opened }
+            if (product == null) {
+                shop.scrollDown()
+                continue
+            }
+            shop.scrollTo(product)
+            shop.tap(product)
+            shop.waitFor("Add to Cart")
+            shop.back()
+            shop.waitUntilGone("Add to Cart")
+            opened += product
+        }
+        shop.openMe()
+        val latest = opened.last().substringBefore(',')
+        val earliest = opened.first().substringBefore(',')
+        shop.waitFor(latest)
+        repeat(opened.size) { if (!shop.shows(earliest)) shop.choose("Next products") }
+        shop.waitFor(earliest)
+        shop.waitUntilGone(latest)
+        repeat(opened.size) { if (!shop.shows(latest)) shop.choose("Previous products") }
+        shop.waitFor(latest)
+    }
+
+    @Test
+    fun theReaderAndTheirOrdersPassGooglesChecks() {
+        assumeTrue("CoolMall asks to log in before it shows any of this", shop.app == TestedApp.RedCart)
+        shop.start()
+        shop.openJug()
+        shop.startOrder()
+        shop.tap("Submit Order")
+        shop.waitFor("Pay ¥200")
+        shop.kill()
+        shop.start()
+        shop.openMe()
+        shop.scrollTo("Copper Amber Jug")
+        shop.waitForPhotos()
+        assertNoProblems()
+        shop.tap("My Orders: View All")
+        shop.waitFor("Pay Now")
+        shop.waitForPhotos()
+        assertNoProblems()
+    }
+
+    @Test
     fun anOrderPassesGooglesChecks() {
         shop.start()
         shop.openJug()
