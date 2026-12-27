@@ -4,7 +4,7 @@ plugins {
 
 android {
     namespace = "com.redcart.android.devicetests"
-    compileSdk = 36
+    compileSdk = 37
     targetProjectPath = ":app"
     // The tests run in a process of their own, so that they can stop the app and start it again.
     experimentalProperties["android.experimental.self-instrumenting"] = true
