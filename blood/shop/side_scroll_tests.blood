@@ -1,0 +1,63 @@
+namespace shop
+
+/// Where a row of 1000 points in a place of [WIDE] ends up after a finger has moved [dx] in ten even steps within [ms], and
+/// left after [rest_ms] more.
+priv fn moved_row(from: f32, dx: f32, ms: u64, rest_ms: u64) -> SideScroll {
+    let row = SideScroll { offset: from }
+    let _ = row.drag(finger(.Start, 0.0), 1000.0, WIDE, 0u64)
+    for step: u64 in 1..=10 { let _ = row.drag(finger(.Move, dx * step.to_f32() / 10.0), 1000.0, WIDE, ms * MS * step / 10u64) }
+    let _ = row.drag(finger(.End, dx), 1000.0, WIDE, (ms + rest_ms) * MS)
+    row
+}
+
+test "a row stays where a resting finger leaves it, and glides on after a quick one" {
+    assert moved_row(100.0, -50.0, 1000u64, 300u64).position(1000.0, WIDE) == 150.0
+    assert moved_row(100.0, 50.0, 1000u64, 300u64).position(1000.0, WIDE) == 50.0
+    assert moved_row(100.0, -50.0, 100u64, 0u64).position(1000.0, WIDE) > 200.0
+}
+
+test "a row ends at both of its ends, and one that fits does not move" {
+    assert moved_row(0.0, 300.0, 100u64, 0u64).position(1000.0, WIDE) == 0.0
+    assert moved_row(550.0, -300.0, 100u64, 0u64).position(1000.0, WIDE) == 600.0
+    assert moved_row(100.0, -50.0, 100u64, 0u64).position(300.0, WIDE) == 0.0
+}
+
+/// Whether a finger taps that goes through [ways] and leaves at the last of them.
+priv fn taps(ways: [f32]) -> bool {
+    let row = SideScroll { offset: 100.0 }
+    let _ = row.drag(finger(.Start, 0.0), 1000.0, WIDE, 0u64)
+    for way in ways { assert !row.drag(finger(.Move, way), 1000.0, WIDE, 0u64) }
+    let tapped = row.drag(finger(.End, ways[ways.len() - 1u64]), 1000.0, WIDE, 0u64)
+    // Nothing holds the row any more.
+    assert !row.finger.down && row.finger.way == 0.0
+    tapped
+}
+
+test "a finger taps only when it has never moved the row" {
+    assert taps([0.0]) && taps([3.0, -3.0])
+    assert !taps([-50.0]) && !taps([-50.0, 0.0]) && !taps([20.0, 3.0])
+    let row = SideScroll {}
+    let _ = row.drag(finger(.Start, 0.0), 1000.0, WIDE, 0u64)
+    assert !row.drag(ui.DragEvent { dy: -20.0, ..finger(.End, 0.0) }, 1000.0, WIDE, 0u64)
+}
+
+test "what is chosen comes to the middle, unless the row ends before" {
+    let row = SideScroll {}
+    row.center(500.0, 600.0, 1000.0, WIDE)
+    assert row.position(1000.0, WIDE) == 350.0
+    row.center(0.0, 100.0, 1000.0, WIDE)
+    assert row.position(1000.0, WIDE) == 0.0
+    row.center(900.0, 1000.0, 1000.0, WIDE)
+    assert row.position(1000.0, WIDE) == 600.0
+}
+
+test "a row slides without a finger, up to its ends" {
+    let row = SideScroll {}
+    row.slide(300.0, 1000.0, WIDE)
+    assert row.position(1000.0, WIDE) == 300.0
+    row.slide(500.0, 1000.0, WIDE)
+    row.slide(-100.0, 1000.0, WIDE)
+    assert row.position(1000.0, WIDE) == 500.0
+    row.slide(-900.0, 1000.0, WIDE)
+    assert row.position(1000.0, WIDE) == 0.0
+}
