@@ -55,9 +55,14 @@ priv fn lay_out_goods(order: Order, s: ProductScreen, glyphs: GlyphWidths) -> Ve
     cards
 }
 
+priv fn OrderPage.has_goods(page: OrderPage) -> bool { page == .Confirm || page == .Detail || page == .Refund }
+
+/// The height of what stands above the goods.
+priv fn above_goods(order: Order, s: ProductScreen, glyphs: GlyphWidths) -> f32 { if order.page == .Refund { refund_request_height(order, s, glyphs) } else { address_layout(order, s, glyphs).height } }
+
 /// Which goods cards are close enough to the screen to be drawn, as the first one and the one after the last.
-priv fn goods_in_view(cards: Vec<GoodsCard>, address_height: f32, offset: f32, height: f32) -> (u64, u64) {
-    let top = 2.0 * SCREEN_PAD + address_height
+priv fn goods_in_view(cards: Vec<GoodsCard>, above: f32, offset: f32, height: f32) -> (u64, u64) {
+    let top = 2.0 * SCREEN_PAD + above
     let first: u64 = 0u64
     while first < cards.len() && top + cards[first].height < offset - CART_OVERDRAW {
         top += cards[first].height + SCREEN_PAD
@@ -73,18 +78,18 @@ priv fn goods_in_view(cards: Vec<GoodsCard>, address_height: f32, offset: f32, h
 
 /// Whether other goods have to be drawn at the scroll position [to] than at [from].
 pub fn brings_other_goods(order: Order, from: f32, to: f32, s: ProductScreen, glyphs: GlyphWidths) -> bool {
-    if order.page == .Pay { return false }
+    if !order.page.has_goods() { return false }
     let cards = lay_out_goods(order, s, glyphs)
-    let above = address_layout(order, s, glyphs).height
+    let above = above_goods(order, s, glyphs)
     goods_in_view(cards, above, from, s.height) != goods_in_view(cards, above, to, s.height)
 }
 
 /// The photos of the drawn goods, from top to bottom.
 pub fn order_photos(order: Order, offset: f32, s: ProductScreen, glyphs: GlyphWidths) -> Vec<Photo> {
     let photos: Vec<Photo> = []
-    if order.page == .Pay { return photos }
+    if !order.page.has_goods() { return photos }
     let cards = lay_out_goods(order, s, glyphs)
-    let (first, end) = goods_in_view(cards, address_layout(order, s, glyphs).height, offset, s.height)
+    let (first, end) = goods_in_view(cards, above_goods(order, s, glyphs), offset, s.height)
     if first == end { return photos }
     for at in cards[first].first..cards[end - 1u64].end {
         photos.push(order.lines[at].spec.photo)
@@ -241,8 +246,10 @@ priv fn draw_row_value<Msg>(value: RowValue, lines: Vec<str>, sizes: TextSizes, 
     }
 }
 
+priv fn card_title_height(s: ProductScreen) -> f32 { std.num.max(s.sizes.heading.height + 2.0 * SCREEN_PAD, 44.0) }
+
 priv fn draw_card_title<Msg>(title: str, s: ProductScreen, mut v: ui.View<Msg>) {
-    let height = std.num.max(s.sizes.heading.height + 2.0 * SCREEN_PAD, 44.0)
+    let height = card_title_height(s)
     v.col("title", ui.Box { pad: ui.Insets.xy(SCREEN_PAD, 0.0) }) { mut v => draw_title(title, height, s.sizes, s.palette, mut v) }
 }
 
@@ -322,8 +329,8 @@ priv fn action_face_height(s: ProductScreen) -> f32 { std.num.max(BUTTON_HEIGHT,
 priv fn draw_main_button<Msg>(label: str, w: ui.Sizing, s: ProductScreen, move pressed: Msg, mut v: ui.View<Msg>) {
     let height = action_face_height(s)
     let touch_height = std.num.max(height, TOUCH_SIZE)
-    let face = v.style(ui.Style { radius: 8.0, gradient: .Some(ui.Gradient { from: accent_start_color(), to: accent_end_color() }), pad: ui.Insets.xy(2.0 * GAP, 0.0) })
-    let text = text_style(ui.Color.from_rgb(0xFFFFFFu32, 1.0), s.sizes.heading.size, ui.FACE_BOLD, mut v)
+    let face = v.style(ui.Style { radius: 8.0, gradient: .Some(ui.Gradient { from: s.palette.accent_start, to: s.palette.accent_end }), pad: ui.Insets.xy(2.0 * GAP, 0.0) })
+    let text = text_style(s.palette.on_accent, s.sizes.heading.size, ui.FACE_BOLD, mut v)
     let touch = touch_style(8.0, ui.Color.from_rgb(0u32, 0.12), mut v)
     v.stack("main", ui.Box { w, h: .Fixed(touch_height) }) { mut v =>
         v.row("picture", ui.Box { w, h: .Fixed(touch_height), align: .Center }) { mut v =>
@@ -343,7 +350,7 @@ priv fn draw_fitting_price<Msg>(price: u64, whole: f32, detail: f32, room: f32, 
 }
 
 /// The bar at the bottom: what comes next, and on the first page what it all costs.
-priv fn draw_order_bottom<Msg>(order: Order, total: u64, s: ProductScreen, glyphs: GlyphWidths, send: |OrderMsg| -> Msg, mut v: ui.View<Msg>) {
+priv fn draw_order_bottom<Msg>(order: Order, now: i64, total: u64, s: ProductScreen, glyphs: GlyphWidths, send: |OrderMsg| -> Msg, mut v: ui.View<Msg>) {
     let bar = v.style(ui.Style { bg: .Some(s.palette.card), shadow_blur: 8.0, shadow_alpha: 0.12, pad: ui.Insets { left: SCREEN_PAD, top: SMALL_GAP, right: SCREEN_PAD, bottom: SMALL_GAP + s.safe_area.bottom } })
     let spoken = spoken_style(mut v)
     match order.page {
@@ -360,9 +367,10 @@ priv fn draw_order_bottom<Msg>(order: Order, total: u64, s: ProductScreen, glyph
             }
         }
         .Pay => v.row("bottom", ui.Box { style: bar }) { mut v => draw_main_button("Pay ¥$total", .Fill, s, send(.Pay), mut v) }
-        .Detail => {
-            v.row("bottom", ui.Box { justify: .End, style: bar }) { mut v => draw_main_button("Pay Now", .Hug, s, send(.GoToPay), mut v) }
-        }
+        .Detail => v.col("bottom", ui.Box { style: bar }) { mut v => draw_steps(order.steps_ahead(now), s, glyphs, send, mut v) }
+        .Refund => v.row("bottom", ui.Box { style: bar }) { mut v => draw_main_button("Submit", .Fill, s, send(.SubmitRefund), mut v) }
+        .Review => v.row("bottom", ui.Box { style: bar }) { mut v => draw_main_button("Submit Review", .Fill, s, send(.SubmitReview), mut v) }
+        .Logistics => {}
     }
 }
 
@@ -388,7 +396,7 @@ priv fn draw_pay_methods<Msg>(chosen: u64, total: u64, s: ProductScreen, glyphs:
             v.stack("$i", ui.Box { h: .Fixed(height) }) { mut v =>
                 v.row("face", ui.Box { h: .Fixed(height), align: .Center, justify: .SpaceBetween, pad: ui.Insets.xy(SCREEN_PAD, 0.0) }) { mut v =>
                     v.text("name", PAY_METHODS[i], ink)
-                    draw_icon(if is_chosen { .CheckedCircle } else { .Circle }, "mark", 22.0, if is_chosen { accent_color() } else { s.palette.ink.with_alpha(0.6) }, mut v)
+                    draw_icon(if is_chosen { .CheckedCircle } else { .Circle }, "mark", 22.0, if is_chosen { s.palette.accent_ink } else { s.palette.ink.with_alpha(0.6) }, mut v)
                 }
                 v.decorative()
                 v.button_box("button", PAY_METHODS[i], .Fill, .Fill, touch, send(.ChooseMethod { index: i }))
@@ -399,7 +407,7 @@ priv fn draw_pay_methods<Msg>(chosen: u64, total: u64, s: ProductScreen, glyphs:
     draw_paragraph("note", "Note: this is a demo, no money is paid", sizes.small, 400u16, ui.FACE_REGULAR, s.palette.ink.with_alpha(0.6), std.num.max(s.width - 2.0 * SCREEN_PAD, 1.0), glyphs, mut v)
 }
 
-priv fn page_key(page: OrderPage) -> str { match page { .Confirm => "confirm", .Pay => "pay", .Detail => "detail" } }
+priv fn page_key(page: OrderPage) -> str { match page { .Confirm => "confirm", .Pay => "pay", .Detail => "detail", .Logistics => "logistics", .Refund => "refund", .Review => "review" } }
 
 /// The scroll view of a page below the item that holds the screen.
 pub fn order_scroll_in(screen: ui.Id, page: OrderPage) -> ui.Id { screen.child(page_key(page)).child("scroll") }
@@ -408,13 +416,13 @@ pub fn order_scroll_in(screen: ui.Id, page: OrderPage) -> ui.Id { screen.child(p
 pub fn remark_field_in(screen: ui.Id) -> ui.Id { order_scroll_in(screen, .Confirm).child("cards").child("remark").child("field") }
 
 /// Declares the page of [order] that is shown, with only those goods that are near the scroll position [offset].
-pub fn draw_order_screen<Msg>(order: Order, offset: f32, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, send: |OrderMsg| -> Msg, mut v: ui.View<Msg>) {
+pub fn draw_order_screen<Msg>(order: Order, now: i64, carrier: Carrier, offset: f32, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, send: |OrderMsg| -> Msg, mut v: ui.View<Msg>) {
     let page = v.style(ui.Style { bg: .Some(s.palette.page) })
     let total = order.total()
-    let title = match order.page { .Confirm => "Confirm Order", .Pay => "Checkout", .Detail => if order.paid_at is .Some(_) { "Pending Shipment" } else { "Pending Payment" } }
+    let title = match order.page { .Confirm => "Confirm Order", .Pay => "Checkout", .Detail => order.state(now), .Logistics => "Logistics Detail", .Refund => "Refund Request", .Review => "Product Review" }
     let status_bar = v.style(ui.Style { bg: .Some(s.palette.card) })
-    let is_crowded = order.page == .Confirm && free_height(s) < CROWDED_HEIGHT
-    let has_bar = (order.page != .Detail || order.paid_at is .None) && !is_crowded
+    let is_crowded = (order.page == .Confirm || order.page == .Review) && free_height(s) < CROWDED_HEIGHT
+    let has_bar = order.page != .Logistics && !is_crowded
     v.col(page_key(order.page), ui.Box { h: .Fill, style: page }) { mut v =>
         if is_crowded {
             v.rect("status-bar", ui.Box { h: .Fixed(s.safe_area.top), style: status_bar })
@@ -423,13 +431,20 @@ pub fn draw_order_screen<Msg>(order: Order, offset: f32, photos: PhotoStore, s: 
         }
         v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
             v.col("cards", ui.Box { gap: SCREEN_PAD, pad: ui.Insets { left: SCREEN_PAD, top: SCREEN_PAD, right: SCREEN_PAD, bottom: SCREEN_PAD + if has_bar { 0.0 } else { s.safe_area.bottom } } }) { mut v =>
-                if order.page == .Pay {
-                    draw_pay_methods(order.method, total, s, glyphs, send, mut v)
-                } else {
-                    let place = address_layout(order, s, glyphs)
+                match order.page {
+                    .Pay => draw_pay_methods(order.method, total, s, glyphs, send, mut v)
+                    .Logistics => draw_logistics(order, now, carrier, s, glyphs, mut v)
+                    .Review => {
+                        draw_review_form(order, s, glyphs, send, mut v)
+                        // The bar would leave no room for the field.
+                        if is_crowded { draw_main_button("Submit Review", .Fill, s, send(.SubmitReview), mut v) }
+                    }
+                    .Refund => draw_refund_request(order, s, glyphs, send, mut v)
+                    .Confirm | .Detail => draw_order_address(order, address_layout(order, s, glyphs), s, send(.ChooseAddress), mut v)
+                }
+                if order.page.has_goods() {
                     let cards = lay_out_goods(order, s, glyphs)
-                    let (first, end) = goods_in_view(cards, place.height, offset, s.height)
-                    draw_order_address(order, place, s, send(.ChooseAddress), mut v)
+                    let (first, end) = goods_in_view(cards, above_goods(order, s, glyphs), offset, s.height)
                     for i: u64 in 0..cards.len() {
                         let product = order.lines[cards[i].first].product
                         if i >= first && i < end {
@@ -438,11 +453,16 @@ pub fn draw_order_screen<Msg>(order: Order, offset: f32, photos: PhotoStore, s: 
                             v.rect("$product", ui.Box { h: .Fixed(cards[i].height) })
                         }
                     }
-                    draw_price_detail(order, s, glyphs, send, mut v)
-                    if order.page == .Confirm { draw_remark(order.remark, s, mut v) } else { draw_order_info(order, s, glyphs, mut v) }
+                }
+                if order.page == .Confirm || order.page == .Detail { draw_price_detail(order, s, glyphs, send, mut v) }
+                if order.page == .Confirm { draw_remark(order.remark, s, mut v) }
+                if order.page == .Detail {
+                    if order.refund is .Some(refund) { draw_refund_card(order, refund, now, s, glyphs, mut v) }
+                    if !order.reviews.is_empty() { draw_reviews_card(order, s, glyphs, mut v) }
+                    draw_order_info(order, s, glyphs, mut v)
                 }
             }
         }
-        if has_bar { draw_order_bottom(order, total, s, glyphs, send, mut v) }
+        if has_bar { draw_order_bottom(order, now, total, s, glyphs, send, mut v) }
     }
 }

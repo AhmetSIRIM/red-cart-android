@@ -198,6 +198,20 @@ class LifecycleTest {
     }
 
     @Test
+    fun aHalfWrittenNoteSurvivesARotationAndAStop() {
+        assumeTrue("CoolMall asks to log in before it shows any of this", shop.app == TestedApp.RedCart)
+        shop.start()
+        shop.writeFeedback()
+        shop.turnToLandscape()
+        shop.turnToPortrait()
+        shop.waitForField("The red door is hard to find")
+        shop.killInBackground()
+        shop.start()
+        shop.waitForField("The red door is hard to find")
+        shop.waitForField("555 0177")
+    }
+
+    @Test
     fun whatIsTypedAndTheSearchHistorySurviveWhenAndroidStopsTheApp() {
         assumeTrue("asks for what only our app calls so", shop.app == TestedApp.RedCart)
         shop.start()

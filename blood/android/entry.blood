@@ -20,6 +20,11 @@ priv struct Session {
     orders_file: KeptFile = KeptFile { name: "orders" }
     footprints_file: KeptFile = KeptFile { name: "footprints" }
     addresses_file: KeptFile = KeptFile { name: "addresses" }
+    appearance_file: KeptFile = KeptFile { name: "appearance" }
+    feedback_file: KeptFile = KeptFile { name: "feedback" }
+    chat_file: KeptFile = KeptFile { name: "chat" }
+    /// Whether the bars of Android fit a dark shop. MainActivity makes them fit the phone at first.
+    dark_bars: bool = false
     /// The latest frame as TalkBack reads it; empty while no screen reader is on.
     reader_tree: Vec<u8> = []
     /// What Android's editor has to show; empty while the reader writes nothing.
@@ -44,6 +49,14 @@ priv const ORDERS_FILE_EVENT: i32 = -7
 priv const FOOTPRINTS_FILE_EVENT: i32 = -8
 /// The path of the file that keeps the addresses.
 priv const ADDRESSES_FILE_EVENT: i32 = -9
+/// The path of the file that keeps how the reader wants the app to look.
+priv const APPEARANCE_FILE_EVENT: i32 = -10
+/// The version of the app, as a reader sees it.
+priv const VERSION_EVENT: i32 = -11
+/// The path of the file that keeps the feedback of the reader.
+priv const FEEDBACK_FILE_EVENT: i32 = -12
+/// The path of the file that keeps the talk with the customer service.
+priv const CHAT_FILE_EVENT: i32 = -13
 
 priv fn scaled(curve: [u8], line: shop.LineSize) -> shop.LineSize {
     line.resized(ui.android.scaled_size(curve, line.size))
@@ -103,18 +116,25 @@ extern service ServerBridge {
     fn ask(connection: i32, request: [u8]) = "red_cart_server_ask"
 }
 
+/// Asks the activity around the shop, through `ActivityRequests`.
+extern service ActivityBridge {
+    fn register(vm: u64) -> bool = "red_cart_activity_register"
+    fn fit_bars(dark: bool) = "red_cart_activity_fit_bars"
+    fn open_link(address: [u8]) = "red_cart_activity_open_link"
+}
+
 extern service ViewBridge { fn register(vm: u64) -> i32 = "blood_android_register_view"; }
 
 @export("JNI_OnLoad")
-pub fn on_load(vm: u64, reserved: u64) -> i32 needs { ServerBridge, ViewBridge } {
+pub fn on_load(vm: u64, reserved: u64) -> i32 needs { ActivityBridge, ServerBridge, ViewBridge } {
     let _ = reserved
     // Java throws when a library loads with a version it does not know.
-    if ServerBridge.register(vm) { ViewBridge.register(vm) } else { -1 }
+    if ServerBridge.register(vm) && ActivityBridge.register(vm) { ViewBridge.register(vm) } else { -1 }
 }
 
 @export("blood_android_open")
 pub fn open(snapshot: [u8]) -> u64 needs { AndroidLog } {
-    let app = shop.Shop.new(dummy_data.profile(), dummy_data.addresses(), dummy_data.provinces(), shop.GlyphWidths.uniform(0.5))
+    let app = shop.Shop.new(dummy_data.profile(), dummy_data.addresses(), dummy_data.provinces(), dummy_data.legal_texts(), dummy_data.carrier(), shop.GlyphWidths.uniform(0.5))
     if !snapshot.is_empty() && !app.restore(snapshot) { AndroidLog.warn("the saved place in the feed is not usable") }
     std.hot.box_new(Session { app: move app, surface: ui.android.Surface.new<shop.Msg>(512u64, ui.tokens.Theme.Light) })
 }
@@ -126,6 +146,15 @@ priv fn take_connection(mut session: Session, number: [u8]) needs { AndroidLog }
     try { session.connection = .Some(std.num.parse_i32(std.text.from_utf8_slice(number)?)?) } catch {
         std.Malformed { .. } => AndroidLog.warn("the number of the connection is not a number")
         std.Overflow { .. } => AndroidLog.warn("the number of the connection is too large")
+    }
+}
+
+priv fn shown_version(bytes: [u8]) -> str needs { AndroidLog } {
+    try { std.text.from_utf8_slice(bytes)? } catch {
+        std.Malformed { .. } => {
+            AndroidLog.warn("the version of the app is not a text")
+            "unknown"
+        }
     }
 }
 
@@ -212,10 +241,10 @@ priv fn look_for_list_end(mut session: Session) {
 pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, reduce_motion: bool, text: [u8]) -> u32 {
     let ev = ui.engine.HostEvent { kind, mods, a, b, t_ns: now_ns }
     // An exported function gets file access only when it provides everything itself.
-    provide { ui.WindowHost, ui.AndroidViewHost, AndroidLog, ServerBridge, std.sys.SystemFs, std.sys.Clock.Live } { handle_event(handle, ev, reduce_motion, text) }
+    provide { ui.WindowHost, ui.AndroidViewHost, AndroidLog, ActivityBridge, ServerBridge, std.sys.SystemFs, std.sys.Clock.Live } { handle_event(handle, ev, reduce_motion, text) }
 }
 
-priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, text: [u8]) -> u32 needs { ui.WindowHost, ui.AndroidViewHost, AndroidLog, ServerBridge, std.sys.Fs, std.sys.Clock } {
+priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, text: [u8]) -> u32 needs { ActivityBridge, ui.WindowHost, ui.AndroidViewHost, AndroidLog, ServerBridge, std.sys.Fs, std.sys.Clock } {
     let kind = ev.kind
     let now_ns = ev.t_ns
     std.hot.with_box_mut<Session, u32>(handle) { mut session =>
@@ -235,10 +264,11 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
             session.app.text_sizes = scaled_text_sizes(text)
             session.surface.inner.window.invalidate()
         } else if kind == ui.android.EV_EXTERNAL {
-            // MainActivity sends the system theme, the paths of the files to keep, the connection to the server, and each
-            // photo file with its number. The connection sends the answers.
+            // MainActivity sends the system theme, the version, the paths of the files to keep, the connection to the server,
+            // and each photo file with its number. The connection sends the answers.
             if ev.a == DARK_MODE_EVENT {
-                session.app.palette = if text == [1u8] { shop.Palette.dark() } else { shop.Palette.light() }
+                session.dark_bars = text == [1u8]
+                session.app.follow_system(session.dark_bars)
                 session.surface.inner.window.invalidate()
             } else if ev.a == CART_FILE_EVENT {
                 load_cart(mut session, text)
@@ -252,6 +282,14 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
                 load_footprints(mut session, text)
             } else if ev.a == ADDRESSES_FILE_EVENT {
                 load_addresses(mut session, text)
+            } else if ev.a == APPEARANCE_FILE_EVENT {
+                load_appearance(mut session, text)
+            } else if ev.a == FEEDBACK_FILE_EVENT {
+                load_feedback(mut session, text)
+            } else if ev.a == CHAT_FILE_EVENT {
+                load_chat(mut session, text)
+            } else if ev.a == VERSION_EVENT {
+                session.app.version = shown_version(text)
             } else if ev.a == CONNECTION_EVENT {
                 take_connection(mut session, text)
             } else if ev.a == ANSWER_EVENT {
@@ -296,12 +334,20 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
             if session.screen_reader_on && !session.reader_waits { show_reader(mut session) }
         }
         send_requests(mut session)
+        if session.app.is_dark() != session.dark_bars {
+            session.dark_bars = session.app.is_dark()
+            ActivityBridge.fit_bars(session.dark_bars)
+        }
+        if session.app.take_link() is .Some(address) { ActivityBridge.open_link(std.bytes.of_str(address).view_of()) }
         keep(mut session.cart_file, session.app.cart.saved())
         keep(mut session.wallet_file, session.app.wallet.saved())
         keep(mut session.history_file, session.app.history.saved())
         keep(mut session.orders_file, session.app.orders.saved())
         keep(mut session.footprints_file, session.app.footprints.saved())
         keep(mut session.addresses_file, session.app.addresses.saved())
+        keep(mut session.appearance_file, session.app.appearance.saved())
+        keep(mut session.feedback_file, session.app.feedback.saved())
+        keep(mut session.chat_file, session.app.chat.log.saved())
         let state = session.app.saved_state(session.surface.inner.window.scroll_of(shop.feed_scroll()))
         let dirty = state != session.saved_state
         session.saved_state = move state

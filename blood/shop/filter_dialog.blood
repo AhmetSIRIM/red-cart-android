@@ -95,9 +95,9 @@ priv fn draw_filter_buttons<Msg>(s: ProductScreen, move reset: Msg, move confirm
     let height = action_face_height(s)
     let touch_height = std.num.max(height, TOUCH_SIZE)
     let bar = v.style(ui.Style { bg: .Some(s.palette.card), pad: ui.Insets.xy(GAP, SMALL_GAP) })
-    let bordered = v.style(ui.Style { radius: 8.0, border_w: 1.0, border: .Some(accent_color()) })
-    let text = text_style(accent_color(), s.sizes.heading.size, ui.FACE_REGULAR, mut v)
-    let touch = touch_style(8.0, accent_color().with_alpha(0.12), mut v)
+    let bordered = v.style(ui.Style { radius: 8.0, border_w: 1.0, border: .Some(s.palette.accent_ink) })
+    let text = text_style(s.palette.accent_ink, s.sizes.heading.size, ui.FACE_REGULAR, mut v)
+    let touch = touch_style(8.0, s.palette.accent.with_alpha(0.12), mut v)
     v.row("buttons", ui.Box { h: .Fixed(filter_buttons_height(s)), gap: GAP, style: bar }) { mut v =>
         v.stack("reset", ui.Box { h: .Fixed(touch_height) }) { mut v =>
             v.row("picture", ui.Box { h: .Fixed(touch_height), align: .Center }) { mut v =>
@@ -145,10 +145,10 @@ priv fn draw_price_card<Msg>(filter: Filter, s: ProductScreen, mut v: ui.View<Ms
 priv fn draw_chip<Msg>(each: ProductType, name: str, width: f32, is_chosen: bool, photos: PhotoStore, s: ProductScreen, move toggle: Msg, mut v: ui.View<Msg>) {
     let size = s.sizes.heading
     let height = chip_height(s.sizes)
-    let accent = accent_color()
+    let accent = s.palette.accent_ink
     let face = v.style(ui.Style {
         corners: .Capsule, border_w: 1.0, border: .Some(if is_chosen { accent } else { s.palette.ink.with_alpha(0.3) })
-        bg: .Some(if is_chosen { accent.with_alpha(0.1) } else { ui.Color.clear() })
+        bg: .Some(if is_chosen { accent.with_alpha(TINT) } else { ui.Color.clear() })
     })
     let text = text_style(if is_chosen { accent } else { s.palette.ink }, size.size, ui.FACE_REGULAR, mut v)
     let touch = touch_style(height / 2.0, s.palette.ink.with_alpha(0.08), mut v)

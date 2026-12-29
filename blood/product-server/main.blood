@@ -74,6 +74,7 @@ layer ProductServer: http.App needs { std.sys.Fs } {
         b.add(.Post, shop_api.COMMENTS_PATH, 6)?
         b.add(.Post, shop_api.TYPES_PATH, 7)?
         b.add(.Post, shop_api.KEYWORDS_PATH, 8)?
+        b.add(.Post, shop_api.CHAT_PATH, 9)?
     }
 
     fn handle(mut req: http.Request) -> http.Response {
@@ -108,6 +109,10 @@ layer ProductServer: http.App needs { std.sys.Fs } {
             }
             7 => answer(shop_api.GoodsType.all_of(catalog.type_groups, ADDRESS))
             8 => answer(suggested_keywords(catalog))
+            9 => {
+                let asked = try { req.json<shop_api.ChatText>()? } catch { http.Answered { answer: refusal } => return refusal }
+                answer(shop_api.ChatText { text: dummy_data.service_reply(asked.text) })
+            }
             _ => photo_answer(req.param(0) ?? "", catalog)
         }
     }

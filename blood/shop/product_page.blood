@@ -29,6 +29,7 @@ priv fn take_product(mut s: Shop, id: u64, move outcome: Outcome) -> bool {
     if !s.shows(.Product) || s.arrival != (.Loading { id }) { return false }
     if move outcome is .ProductPage { product, coupons, first_comments } {
         s.footprints.add(product)
+        fit_trail(mut s)
         s.product = .Some(OpenProduct { product, comments: first_comments, coupons })
         s.arrival = .Here
     } else {
@@ -136,6 +137,7 @@ pub fn Shop.restore_wallet(mut s: Shop, bytes: [u8]) -> bool {
 pub fn Shop.restore_footprints(mut s: Shop, bytes: [u8]) -> bool {
     let .Some(footprints) = Footprints.restored(bytes) else { return false }
     s.footprints = move footprints
+    fit_trail(mut s)
     true
 }
 
@@ -195,7 +197,7 @@ priv fn draw_product_page(s: Shop, width: f32, slid: f32, mut v: ui.View<Msg>) {
     // It starts at zero, since the first draw of a visit still has the page off the screen.
     let entered = v.spring("entered", if slid > 0.0 { 1.0 } else { 0.0 }, motion.DRIFT)
     match s.product {
-        .Some(open) => draw_product_screen(open, s.pages.offset_of(.Product), s.photos, product_screen(s, width, entered), s.glyphs, Msg.Close { page: .Product }, { event => Msg.DragPhotos { event } }, { => Msg.Picker { msg: .Open } }, Msg.Coupon { msg: .Open }, { => Msg.OpenComments }, Msg.OpenCart, mut v)
+        .Some(open) => draw_product_screen(open, s.pages.offset_of(.Product), s.photos, product_screen(s, width, entered), s.glyphs, Msg.Close { page: .Product }, { event => Msg.DragPhotos { event } }, { => Msg.Picker { msg: .Open } }, Msg.Coupon { msg: .Open }, { => Msg.OpenComments }, Msg.OpenCart, Msg.OpenChat, mut v)
         .None => draw_waiting(if s.arrival is .Failed { .. } { .Failed } else { .Loading }, s.height, product_screen(s, width, 1.0), s.glyphs, Msg.RetryProduct, mut v)
     }
 }

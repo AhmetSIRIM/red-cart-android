@@ -46,9 +46,9 @@ priv fn draw_picture<Msg>(key: str, photo: Photo, width: f32, height: f32, radii
 }
 
 /// Shows which of the [count] photos is the current one.
-priv fn draw_marks<Msg>(current: f32, count: u64, mut v: ui.View<Msg>) {
-    let track = v.style(ui.Style { radius: 2.0, clip_children: true, bg: .Some(accent_color().with_alpha(0.2)) })
-    let mark = v.style(ui.Style { radius: 2.0, bg: .Some(accent_color().with_alpha(0.6)) })
+priv fn draw_marks<Msg>(current: f32, count: u64, accent: ui.Color, mut v: ui.View<Msg>) {
+    let track = v.style(ui.Style { radius: 2.0, clip_children: true, bg: .Some(accent.with_alpha(0.2)) })
+    let mark = v.style(ui.Style { radius: 2.0, bg: .Some(accent.with_alpha(0.6)) })
     v.col("marks", ui.Box { h: .Fill, align: .Center, justify: .End, pad: ui.Insets { bottom: MARK_BOTTOM } }) { mut v =>
         v.row("track", ui.Box { w: .Fixed(count.to_f32() * MARK_WIDTH), h: .Fixed(MARK_HEIGHT), style: track }) { mut v =>
             v.rect("before", ui.Box { w: .Fixed(current * MARK_WIDTH), h: .Fixed(MARK_HEIGHT) })
@@ -58,7 +58,7 @@ priv fn draw_marks<Msg>(current: f32, count: u64, mut v: ui.View<Msg>) {
 }
 
 /// Declares the square photos of [open], and sends what a finger does to them.
-priv fn draw_gallery<Msg>(open: OpenProduct, photos: PhotoStore, width: f32, drag: |ui.DragEvent| -> Msg, mut v: ui.View<Msg>) {
+priv fn draw_gallery<Msg>(open: OpenProduct, photos: PhotoStore, width: f32, accent: ui.Color, drag: |ui.DragEvent| -> Msg, mut v: ui.View<Msg>) {
     let shown = open.product.photos()
     let gallery = open.gallery
     let target = gallery.position(width, shown.len())
@@ -85,7 +85,7 @@ priv fn draw_gallery<Msg>(open: OpenProduct, photos: PhotoStore, width: f32, dra
         }
         v.decorative()
         if shown.len() > 1u64 {
-            draw_marks(current, shown.len(), mut v)
+            draw_marks(current, shown.len(), accent, mut v)
             v.decorative()
             v.text_box(GALLERY_ITEM, "Product photos", .Fill, .Fill, spoken)
             v.describe(0u8, "${gallery.page + 1u64} of ${shown.len()}")

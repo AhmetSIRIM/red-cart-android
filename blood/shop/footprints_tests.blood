@@ -26,3 +26,23 @@ test "footprints survive a restart, and a file without any is refused" {
     }
     assert app.footprints == seen
 }
+
+priv fn footprint_tap(mut app: Shop, msg: FootprintMsg) { app.on(Msg.Footprints { msg }, mut ui.Cmds.new<Msg>()) }
+
+test "the page shows every product, the latest first, until the reader clears it" {
+    let app = me_shop(30u64)
+    me_step(mut app, .OpenFootprints)
+    let labels = screen_labels(app)
+    assert labels.contains("Clear (30)") && app.trail.cards.len() == 30u64 && app.trail.cards[0].product.id == app.footprints.products[0].id
+    // Only those near the screen are drawn, and a scroll brings others.
+    assert app.trail.end_shown < 30u64 && !app.wanted_photos(std.u64.MAX).is_empty()
+    assert app.page_scrolled(2000.0) && app.trail.first_shown > 0u64
+    let last = app.footprints.products[29u64].id
+    footprint_tap(mut app, .Open { index: 29u64 })
+    assert app.pages.front() == .Some(.Product)
+    serve(mut app)
+    app.on(Msg.Close { page: .Product }, mut ui.Cmds.new<Msg>())
+    assert app.trail.cards[0].product.id == last
+    footprint_tap(mut app, .Clear)
+    assert screen_labels(app).contains("No Footprints Here") && app.footprints.products.is_empty()
+}

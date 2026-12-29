@@ -80,9 +80,9 @@ priv fn draw_sort_pill<Msg>(key: SortKey, sorting: Sorting, s: ProductScreen, gl
     let size = s.sizes.heading
     let height = pill_height(s.sizes)
     let is_chosen = if key == .All { sorting == .Standard } else { !spoken_order(key, sorting).is_empty() }
-    let color = if is_chosen { accent_color() } else { s.palette.ink }
+    let color = if is_chosen { s.palette.accent_ink } else { s.palette.ink }
     let pale = s.palette.ink.with_alpha(0.4)
-    let face = v.style(ui.Style { corners: .Capsule, bg: .Some(if is_chosen { accent_color().with_alpha(0.1) } else { s.palette.page }) })
+    let face = v.style(ui.Style { corners: .Capsule, bg: .Some(if is_chosen { s.palette.accent.with_alpha(TINT) } else { s.palette.page }) })
     let text = text_style(color, size.size, ui.FACE_REGULAR, mut v)
     let touch = touch_style(height / 2.0, s.palette.ink.with_alpha(0.08), mut v)
     v.stack(sort_label(key), ui.Box { w: .Fixed(pill_width(key, s.sizes, glyphs)), h: .Fixed(height) }) { mut v =>

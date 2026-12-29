@@ -58,9 +58,9 @@ priv fn draw_group<Msg>(group: TypeGroup, layout: CategoryLayout, index: u64, se
     let shown = if is_marked { std.num.clamp(marked, 0.0, 1.0) } else { 0.0 }
     let full = mark_line(layout.mark_size, s.sizes.body)
     let size = layout.mark_size / MARKED_SCALE * (1.0 + (MARKED_SCALE - 1.0) * shown)
-    let color = if is_marked { accent_color() } else { s.palette.ink.with_alpha(0.7) }
+    let color = if is_marked { s.palette.accent_ink } else { s.palette.ink.with_alpha(0.7) }
     let text = v.style(ui.Style { color: .Some(color), font: ui.Font.aligned(size, if is_marked { ui.FACE_BOLD } else { ui.FACE_REGULAR }, .Center) })
-    let bar = v.style(ui.Style { bg: .Some(accent_color()) })
+    let bar = v.style(ui.Style { bg: .Some(s.palette.accent) })
     let touch = touch_style(0.0, s.palette.ink.with_alpha(0.08), mut v)
     v.stack("${group.id}", ui.Box { h: .Fixed(height) }) { mut v =>
         if is_marked {
@@ -99,7 +99,7 @@ priv fn draw_types<Msg>(layout: CategoryLayout, groups: Vec<TypeGroup>, photos: 
 }
 
 priv fn draw_group_title<Msg>(name: str, laid: LaidGroup, s: ProductScreen, mut v: ui.View<Msg>) {
-    let bar = v.style(ui.Style { radius: 2.0, bg: .Some(accent_color()) })
+    let bar = v.style(ui.Style { radius: 2.0, bg: .Some(s.palette.accent) })
     let text = text_style(s.palette.ink, s.sizes.heading.size, ui.FACE_BOLD, mut v)
     let height = laid.title_height - SMALL_GAP
     v.stack("title", ui.Box { h: .Fixed(laid.title_height), align: .Start }) { mut v =>

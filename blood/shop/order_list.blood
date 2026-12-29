@@ -3,8 +3,9 @@ namespace shop
 
 /// What the reader can choose to see, in the order of CoolMall's `OrderStatus`: see `licenses/CoolMall.txt`.
 @derive(Copy, Eq, Show, bind.Pack)
-pub enum OrderStatus { All, PendingPayment, PendingShipment, PendingReceipt, Refund, PendingReview, Completed }
+pub enum OrderStatus { All, PendingPayment, PendingShipment, PendingReceipt, Refund, PendingReview, Completed, Closed }
 
+/// The ones with a tab. A closed order is only among all of them.
 priv const ORDER_STATUSES: [OrderStatus; 7] = [.All, .PendingPayment, .PendingShipment, .PendingReceipt, .Refund, .PendingReview, .Completed]
 
 pub fn OrderStatus.label(status: OrderStatus) -> str {
@@ -16,11 +17,9 @@ pub fn OrderStatus.label(status: OrderStatus) -> str {
         .Refund => "Refund/After-sale"
         .PendingReview => "Pending Review"
         .Completed => "Completed"
+        .Closed => "Closed"
     }
 }
-
-/// Nobody ships what is ordered here, so an order gets no further than this.
-pub fn Order.status(o: Order) -> OrderStatus { if o.paid_at is .Some(_) { .PendingShipment } else { .PendingPayment } }
 
 pub struct OrderList {
     pub status: OrderStatus = .All
@@ -35,15 +34,16 @@ pub enum OrderListMsg {
     /// A finger on the tab with this [status].
     SlideTabs { status: OrderStatus, event: ui.DragEvent }
     Open { ordered_at: i64 }
-    Pay { ordered_at: i64 }
+    /// Opens the order and takes this step.
+    Step { ordered_at: i64, step: OrderMsg }
 }
 
 /// The kept orders with this [status], the latest first.
-pub fn OrderBook.with_status(b: OrderBook, status: OrderStatus) -> Vec<Order> { [order.clone() for order in b.orders if status == .All || order.status() == status] }
+pub fn OrderBook.with_status(b: OrderBook, status: OrderStatus, now: i64) -> Vec<Order> { [order.clone() for order in b.orders if status == .All || order.status(now) == status] }
 
 /// How many orders wait for the same as [status] says.
-pub fn OrderBook.count(b: OrderBook, status: OrderStatus) -> u64 {
+pub fn OrderBook.count(b: OrderBook, status: OrderStatus, now: i64) -> u64 {
     let count: u64 = 0u64
-    for order in b.orders { if status == .All || order.status() == status { count += 1u64 } }
+    for order in b.orders { if status == .All || order.status(now) == status { count += 1u64 } }
     count
 }

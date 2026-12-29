@@ -26,15 +26,14 @@ pub fn draw_search_bar<Msg>(writing: Writing, s: ProductScreen, move back: Msg, 
     let button_height = std.num.max(SEARCH_BUTTON_HEIGHT, line.height)
     let capsule_height = button_height + 2.0 * CAPSULE_PAD
     let touch_height = std.num.max(capsule_height, TOUCH_SIZE)
-    let white = ui.Color.from_rgb(0xFFFFFFu32, 1.0)
     let bar = v.style(ui.Style { bg: .Some(palette.card), pad: ui.Insets { left: 4.0, top: s.safe_area.top, right: 8.0 } })
     let capsule = v.style(ui.Style { corners: .Capsule, bg: .Some(palette.inset), pad: ui.Insets { left: 16.0 } })
     let field = v.style(ui.Style {
         corners: .Capsule, bg: .Some(ui.Color.clear()), color: .Some(palette.ink), font: ui.Font.sized(line.size, ui.FACE_REGULAR)
         pad: ui.Insets { left: FIELD_START, right: 8.0 }
     })
-    let button = v.style(ui.Style { corners: .Capsule, bg: .Some(accent_color()), pad: ui.Insets.xy(SEARCH_BUTTON_PAD, 0.0) })
-    let label = text_style(white, line.size, ui.FACE_REGULAR, mut v)
+    let button = v.style(ui.Style { corners: .Capsule, bg: .Some(s.palette.accent), pad: ui.Insets.xy(SEARCH_BUTTON_PAD, 0.0) })
+    let label = text_style(s.palette.on_accent, line.size, ui.FACE_REGULAR, mut v)
     let touch = touch_style(touch_height / 2.0, palette.ink.with_alpha(0.08), mut v)
     v.stack("top", ui.Box { h: .Fixed(page_bar_height(s)), style: bar }) { mut v =>
         v.row("row", ui.Box { h: .Fill, align: .Center, gap: 4.0 }) { mut v =>

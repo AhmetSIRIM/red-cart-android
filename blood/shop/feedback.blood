@@ -1,0 +1,51 @@
+/// What the reader has told us about the app. The shop has no accounts, so the device keeps it.
+namespace shop
+
+@derive(Copy, Eq, bind.Pack)
+pub enum FeedbackKind { Suggestion, Problem, Other }
+
+pub const FEEDBACK_KINDS: [FeedbackKind; 3] = [.Suggestion, .Problem, .Other]
+
+pub fn FeedbackKind.label(k: FeedbackKind) -> str { match k { .Suggestion => "Suggestion", .Problem => "Problem", .Other => "Other" } }
+
+@derive(Eq, bind.Pack)
+pub struct Feedback {
+    /// Seconds since 1970 on the reader's clock.
+    pub written_at: i64
+    pub kind: FeedbackKind
+    pub text: str
+    /// How to reach the reader. Empty when they did not say.
+    pub contact: str
+}
+
+/// Older ones are forgotten, so that the file stays small.
+pub const MOST_FEEDBACK: u64 = 50u64
+pub const MOST_FEEDBACK_BYTES: u64 = 1000u64
+pub const MOST_REACH_BYTES: u64 = 100u64
+
+/// The latest first.
+pub struct FeedbackBook { pub notes: Vec<Feedback> = [] }
+
+pub fn FeedbackBook.add(mut b: FeedbackBook, note: Feedback) {
+    let notes: Vec<Feedback> = [note.clone()]
+    for each in b.notes { notes.push(each.clone()) }
+    notes.truncate(MOST_FEEDBACK)
+    b.notes = move notes
+}
+
+priv const SAVED_FEEDBACK: str = "feedback"
+
+/// The notes as a file, for `FeedbackBook.restored`.
+pub fn FeedbackBook.saved(b: FeedbackBook) -> Vec<u8> { pack_saved(SAVED_FEEDBACK, b.notes) }
+
+/// None when [bytes] are not notes the shop could have kept.
+pub fn FeedbackBook.restored(bytes: [u8]) -> Option<FeedbackBook> {
+    let saved: Option<Vec<Feedback>> = unpack_saved(SAVED_FEEDBACK, bytes)
+    let .Some(notes) = saved else { return .None }
+    if notes.len() > MOST_FEEDBACK { return .None }
+    for note in notes {
+        if note.text.trim().is_empty() || note.text.len() > MOST_FEEDBACK_BYTES || note.contact.len() > MOST_REACH_BYTES { return .None }
+        if note.written_at < 0i64 || note.written_at > LATEST_TIME { return .None }
+    }
+    .Some(FeedbackBook { notes })
+}

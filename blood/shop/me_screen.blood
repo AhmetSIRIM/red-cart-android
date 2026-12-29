@@ -12,7 +12,7 @@ priv const STATUSES_IN_ROW: u64 = 5u64
 priv const ME_STATUSES: [OrderStatus; 5] = [.PendingPayment, .PendingShipment, .PendingReceipt, .PendingReview, .Refund]
 
 priv fn status_icon(status: OrderStatus) -> Icon {
-    match status { .PendingPayment => .Money, .PendingShipment => .Box, .PendingReceipt => .Truck, .PendingReview => .Bubble, .Refund => .Refund, .All | .Completed => .List }
+    match status { .PendingPayment => .Money, .PendingShipment => .Box, .PendingReceipt => .Truck, .PendingReview => .Bubble, .Refund => .Refund, .All | .Completed | .Closed => .List }
 }
 
 /// The name of a state below its icon, where a long one has no room.
@@ -39,22 +39,28 @@ priv fn statuses_in_row(s: ProductScreen, glyphs: GlyphWidths) -> u64 {
     std.num.clamp((std.num.max(s.width - 2.0 * SCREEN_PAD, 1.0) / widest).to_u64(), 1u64, STATUSES_IN_ROW)
 }
 
-priv fn draw_reader<Msg>(profile: Profile, s: ProductScreen, mut v: ui.View<Msg>) {
-    let sizes = s.sizes
+/// The picture that stands for the reader.
+priv fn draw_reader_picture<Msg>(size: f32, s: ProductScreen, mut v: ui.View<Msg>) {
     let face = v.style(ui.Style { corners: .Capsule, bg: .Some(s.palette.inset) })
+    v.row("avatar", ui.Box { w: .Fixed(size), h: .Fixed(size), align: .Center, justify: .Center, style: face }) { mut v => draw_icon(.Person, "icon", size * 0.6, s.palette.ink.with_alpha(0.5), mut v) }
+}
+
+priv fn draw_reader<Msg>(profile: Profile, s: ProductScreen, move pressed: Msg, mut v: ui.View<Msg>) {
+    let sizes = s.sizes
+    let touch = touch_style(12.0, s.palette.ink.with_alpha(0.08), mut v)
     let name = text_style(s.palette.ink, sizes.large_price.size, ui.FACE_REGULAR, mut v)
     let phone = text_style(s.palette.secondary, sizes.heading.size, ui.FACE_REGULAR, mut v)
     let height = std.num.max(AVATAR, sizes.large_price.height + SMALL_GAP / 2.0 + sizes.heading.height)
     v.stack("reader", ui.Box { h: .Fixed(height) }) { mut v =>
         v.row("face", ui.Box { h: .Fixed(height), gap: 2.0 * SMALL_GAP, align: .Center }) { mut v =>
-            v.row("avatar", ui.Box { w: .Fixed(AVATAR), h: .Fixed(AVATAR), align: .Center, justify: .Center, style: face }) { mut v => draw_icon(.Person, "icon", AVATAR * 0.6, s.palette.ink.with_alpha(0.5), mut v) }
+            draw_reader_picture(AVATAR, s, mut v)
             v.col("texts", ui.Box { gap: SMALL_GAP / 2.0 }) { mut v =>
                 v.text("name", profile.name, name)
                 v.text("phone", "Phone: ${profile.phone}", phone)
             }
         }
         v.decorative()
-        v.text_box("spoken", "${profile.name}, phone ${profile.phone}", .Fill, .Fill, spoken_style(mut v))
+        v.button_box("button", "${profile.name}, phone ${profile.phone}", .Fill, .Fill, touch, move pressed)
     }
 }
 
@@ -96,7 +102,7 @@ priv fn draw_status<Msg>(status: OrderStatus, count: u64, width: f32, height: f3
     }
 }
 
-priv fn draw_my_orders<Msg>(orders: OrderBook, s: ProductScreen, glyphs: GlyphWidths, send: |MeMsg| -> Msg, mut v: ui.View<Msg>) {
+priv fn draw_my_orders<Msg>(orders: OrderBook, now: i64, s: ProductScreen, glyphs: GlyphWidths, send: |MeMsg| -> Msg, mut v: ui.View<Msg>) {
     let card = v.style(ui.Style { radius: 12.0, clip_children: true, bg: .Some(s.palette.card) })
     let line = v.style(ui.Style { bg: .Some(s.palette.outline) })
     let in_row = statuses_in_row(s, glyphs)
@@ -110,7 +116,7 @@ priv fn draw_my_orders<Msg>(orders: OrderBook, s: ProductScreen, glyphs: GlyphWi
         let first: u64 = 0u64
         while first < ME_STATUSES.len() {
             v.row("row-$first", ui.Box { h: .Fixed(height) }) { mut v =>
-                for i in first..std.num.min(first + in_row, ME_STATUSES.len()) { draw_status(ME_STATUSES[i], orders.count(ME_STATUSES[i]), width, height, s, glyphs, send, mut v) }
+                for i in first..std.num.min(first + in_row, ME_STATUSES.len()) { draw_status(ME_STATUSES[i], orders.count(ME_STATUSES[i], now), width, height, s, glyphs, send, mut v) }
             }
             first += in_row
         }
@@ -126,7 +132,7 @@ priv fn draw_footprints<Msg>(me: Me, products: Vec<Product>, photos: PhotoStore,
     let room = footprints_room(s.width)
     let gone = drawn_offset("footprints-offset", me.footprints, length, room, mut v)
     v.col("footprints", ui.Box { style: card }) { mut v =>
-        draw_card_title("My Footprint", s, mut v)
+        draw_order_row("title", .Some(.Footprint), "My Footprint", .Text { text: "View All" }, .Some(send(.OpenFootprints)), s, glyphs, mut v)
         v.row("place", ui.Box { h: .Fixed(FOOTPRINT), pad: ui.Insets.xy(SCREEN_PAD, 0.0) }) { mut v =>
             v.row("window", ui.Box { w: .Fixed(room), h: .Fixed(FOOTPRINT), style: clip }) { mut v =>
                 v.row("slot", ui.Box { w: .Fixed(std.num.max(length - gone, 1.0)), h: .Fixed(FOOTPRINT), gap: GAP, justify: .End }) { mut v =>
@@ -147,20 +153,31 @@ priv fn draw_footprints<Msg>(me: Me, products: Vec<Product>, photos: PhotoStore,
 /// The rows that lead to everything else about the reader.
 priv fn draw_menu<Msg>(s: ProductScreen, glyphs: GlyphWidths, send: |MeMsg| -> Msg, mut v: ui.View<Msg>) {
     let card = v.style(ui.Style { radius: 12.0, clip_children: true, bg: .Some(s.palette.card) })
+    let line = v.style(ui.Style { bg: .Some(s.palette.outline) })
     v.col("menu", ui.Box { style: card }) { mut v =>
+        draw_order_row("coupons", .Some(.Coupon), "Coupons", .Text { text: "" }, .Some(send(.OpenCoupons)), s, glyphs, mut v)
+        v.rect("line", ui.Box { h: .Fixed(0.5), style: line })
         draw_order_row("addresses", .Some(.Pin), "Shipping Address", .Text { text: "" }, .Some(send(.OpenAddresses)), s, glyphs, mut v)
+        v.rect("line-1", ui.Box { h: .Fixed(0.5), style: line })
+        draw_order_row("chat", .Some(.Headset), "Customer Service", .Text { text: "" }, .Some(send(.OpenChat)), s, glyphs, mut v)
+        v.rect("line-chat", ui.Box { h: .Fixed(0.5), style: line })
+        draw_order_row("feedback", .Some(.Pencil), "Feedback", .Text { text: "" }, .Some(send(.OpenFeedback)), s, glyphs, mut v)
+        v.rect("line-2", ui.Box { h: .Fixed(0.5), style: line })
+        draw_order_row("about", .Some(.Info), "About App", .Text { text: "" }, .Some(send(.OpenAbout)), s, glyphs, mut v)
+        v.rect("line-3", ui.Box { h: .Fixed(0.5), style: line })
+        draw_order_row("settings", .Some(.Gear), "Settings", .Text { text: "" }, .Some(send(.OpenSettings)), s, glyphs, mut v)
     }
 }
 
 /// Declares the tab with the [products] the reader has looked at last.
-pub fn draw_me_screen<Msg>(me: Me, profile: Profile, orders: OrderBook, products: Vec<Product>, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, send: |MeMsg| -> Msg, mut v: ui.View<Msg>) {
+pub fn draw_me_screen<Msg>(me: Me, profile: Profile, orders: OrderBook, now: i64, products: Vec<Product>, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, send: |MeMsg| -> Msg, mut v: ui.View<Msg>) {
     let page = v.style(ui.Style { pad: ui.Insets { top: s.safe_area.top } })
     v.col("me", ui.Box { h: .Fill, style: page }) { mut v =>
         v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
             v.col("cards", ui.Box { gap: SCREEN_PAD, pad: ui.Insets { left: SCREEN_PAD, top: 2.0 * SCREEN_PAD, right: SCREEN_PAD, bottom: SCREEN_PAD } }) { mut v =>
-                draw_reader(profile, s, mut v)
+                draw_reader(profile, s, send(.OpenProfile), mut v)
                 draw_member_card(s, glyphs, mut v)
-                draw_my_orders(orders, s, glyphs, send, mut v)
+                draw_my_orders(orders, now, s, glyphs, send, mut v)
                 if !products.is_empty() { draw_footprints(me, products, photos, s, glyphs, send, mut v) }
                 draw_menu(s, glyphs, send, mut v)
             }

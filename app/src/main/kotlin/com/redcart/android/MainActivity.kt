@@ -11,6 +11,7 @@ import org.bloodlang.ui.BloodView
 /** Hosts the shop, which is drawn entirely by the Blood library. */
 class MainActivity : Activity() {
     private lateinit var connection: ServerConnection
+    private lateinit var shop: BloodView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -19,18 +20,17 @@ class MainActivity : Activity() {
         WindowCompat.enableEdgeToEdge(window)
         // A theme change recreates the activity, so this is never out of date.
         val darkMode = resources.configuration.isInDarkMode()
-        // Blood sets the color of the icons in the status bar only.
-        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = !darkMode
         connection = savedInstanceState?.let { ServerConnection.stillOpen(it.getInt(CONNECTION)) } ?: ServerConnection(BuildConfig.SERVER_ADDRESS)
-        val shop = BloodView(this, BloodView.Blending.SRGB).apply {
+        shop = BloodView(this, BloodView.Blending.SRGB).apply {
             // A stable id lets Android hand the saved state back to this view.
             id = R.id.shop_view
-            setDarkStatusBarIcons(!darkMode)
         }
+        fitBars(darkMode)
         // The view takes events only once it is attached. Nothing is drawn yet at that moment, so the
         // first frame already has the right colors and the cart.
         shop.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(view: View) {
+                ActivityRequests.attach(this@MainActivity)
                 shop.postEvent(DARK_MODE_EVENT, byteArrayOf(if (darkMode) 1 else 0))
                 shop.postEvent(CART_FILE_EVENT, filesDir.resolve("cart").path.toByteArray())
                 shop.postEvent(WALLET_FILE_EVENT, filesDir.resolve("coupons").path.toByteArray())
@@ -38,14 +38,28 @@ class MainActivity : Activity() {
                 shop.postEvent(ORDERS_FILE_EVENT, filesDir.resolve("orders").path.toByteArray())
                 shop.postEvent(FOOTPRINTS_FILE_EVENT, filesDir.resolve("footprints").path.toByteArray())
                 shop.postEvent(ADDRESSES_FILE_EVENT, filesDir.resolve("addresses").path.toByteArray())
+                shop.postEvent(APPEARANCE_FILE_EVENT, filesDir.resolve("appearance").path.toByteArray())
+                shop.postEvent(FEEDBACK_FILE_EVENT, filesDir.resolve("feedback").path.toByteArray())
+                shop.postEvent(CHAT_FILE_EVENT, filesDir.resolve("chat").path.toByteArray())
+                shop.postEvent(VERSION_EVENT, BuildConfig.VERSION_NAME.toByteArray())
                 connection.attach(shop)
                 shop.postEvent(CONNECTION_EVENT, connection.number.toString().toByteArray())
                 thread(name = "photo-files") { sendPhotos(shop) }
             }
 
-            override fun onViewDetachedFromWindow(view: View) = connection.detach(shop)
+            override fun onViewDetachedFromWindow(view: View) {
+                ActivityRequests.detach(this@MainActivity)
+                connection.detach(shop)
+            }
         })
         setContentView(shop)
+    }
+
+    /** Gives the bars icons that can be read on a shop that is [dark]. */
+    fun fitBars(dark: Boolean) {
+        shop.setDarkStatusBarIcons(!dark)
+        // Blood sets the color of the icons in the status bar only.
+        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = !dark
     }
 
     /** Lets the next activity go on with the requests of this one, for example after a rotation. */
@@ -80,6 +94,10 @@ class MainActivity : Activity() {
         const val ORDERS_FILE_EVENT = -7
         const val FOOTPRINTS_FILE_EVENT = -8
         const val ADDRESSES_FILE_EVENT = -9
+        const val APPEARANCE_FILE_EVENT = -10
+        const val VERSION_EVENT = -11
+        const val FEEDBACK_FILE_EVENT = -12
+        const val CHAT_FILE_EVENT = -13
         const val CONNECTION = "connection"
         const val PHOTOS = "dummy-data/product-photos"
 

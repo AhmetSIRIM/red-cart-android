@@ -16,7 +16,7 @@ pub fn OrderBook.free_time(b: OrderBook, time: i64) -> i64 {
 
 /// Takes [order] as it is now, in place of what it was before.
 pub fn OrderBook.keep(mut b: OrderBook, order: Order) {
-    let kept = Order { page: .Detail, coupon_sheet: CouponSheet {}, ..order.clone() }
+    let kept = Order { page: .Detail, coupon_sheet: CouponSheet {}, steps: OrderSteps {}, ..order.clone() }
     let is_new = true
     for each in b.orders { if each.ordered_at == kept.ordered_at { is_new = false } }
     let orders: Vec<Order> = if is_new { [kept.clone()] } else { [] }
@@ -25,7 +25,7 @@ pub fn OrderBook.keep(mut b: OrderBook, order: Order) {
     b.orders = move orders
 }
 
-priv const SAVED_ORDERS: str = "orders with addresses"
+priv const SAVED_ORDERS: str = "orders with steps"
 
 /// The orders as a file, for `OrderBook.restored`.
 pub fn OrderBook.saved(b: OrderBook) -> Vec<u8> {

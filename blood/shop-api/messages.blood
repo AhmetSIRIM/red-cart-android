@@ -10,6 +10,8 @@ pub const PRODUCT_PATH: str = "/app/goods/info/info"
 pub const SPECS_PATH: str = "/app/goods/spec/list"
 pub const COMMENTS_PATH: str = "/app/goods/comment/page"
 pub const KEYWORDS_PATH: str = "/app/goods/search/keyword/list"
+/// Not in CoolMall's API, which holds a WebSocket open for its chat. Here every message gets one answer.
+pub const CHAT_PATH: str = "/app/cs/ask"
 
 /// CoolMall's code for an answer without an error.
 pub const SUCCESS: u64 = 1000u64
@@ -127,6 +129,10 @@ pub struct SearchKeyword { pub id: u64, pub name: str, pub sortNum: u64 = 0u64 }
 
 @derive(std.Json)
 pub struct Answer<T> { pub code: u64 = SUCCESS, pub message: str = "success", pub data: T }
+
+/// What a reader writes to the customer service, and what comes back.
+@derive(std.Json)
+pub struct ChatText { pub text: str }
 
 /// Our own code for a product that the server does not sell. CoolMall has none.
 pub const NOT_SOLD: u64 = 1404u64

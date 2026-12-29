@@ -1,0 +1,71 @@
+/// The talk between the reader and the shop's customer service. The shop has no accounts, so the device keeps it.
+namespace shop
+
+@derive(Copy, Eq, bind.Pack)
+pub enum Delivery {
+    /// The server has it, or it came from the server.
+    Done
+    Sending
+    Failed
+}
+
+@derive(Eq, bind.Pack)
+pub struct ChatMessage {
+    /// Later messages have higher ones.
+    pub id: u64
+    pub text: str
+    /// Whether the reader wrote it.
+    pub is_mine: bool
+    /// Seconds since 1970 on the reader's clock.
+    pub written_at: i64
+    pub delivery: Delivery
+}
+
+/// Older messages are forgotten, so that the file stays small.
+pub const MOST_MESSAGES: u64 = 200u64
+pub const MOST_MESSAGE_BYTES: u64 = 500u64
+
+/// The latest message last.
+pub struct ChatLog { pub messages: Vec<ChatMessage> = [] }
+
+/// Adds [text], and returns the id it got.
+pub fn ChatLog.add(mut c: ChatLog, move text: str, is_mine: bool, time: i64) -> u64 {
+    let id = 1u64 + if c.messages.is_empty() { 0u64 } else { c.messages[c.messages.len() - 1u64].id }
+    c.messages.push(ChatMessage { id, text: move text, is_mine, written_at: time, delivery: if is_mine { .Sending } else { .Done } })
+    let count = c.messages.len()
+    if count > MOST_MESSAGES { c.messages = c.messages[count - MOST_MESSAGES..count].to_vec() }
+    id
+}
+
+/// Says how it went with the message called [id]. Returns its text, or none when it is not in [from] any more.
+pub fn ChatLog.turn(mut c: ChatLog, id: u64, from: Delivery, to: Delivery) -> Option<str> {
+    for i in 0..c.messages.len() {
+        if c.messages[i].id != id || c.messages[i].delivery != from { continue }
+        c.messages[i].delivery = to
+        return .Some(c.messages[i].text.clone())
+    }
+    .None
+}
+
+priv const SAVED_CHAT: str = "chat"
+
+/// The messages as a file, for `ChatLog.restored`.
+pub fn ChatLog.saved(c: ChatLog) -> Vec<u8> { pack_saved(SAVED_CHAT, c.messages) }
+
+/// None when [bytes] are not messages the shop could have kept.
+pub fn ChatLog.restored(bytes: [u8]) -> Option<ChatLog> {
+    let saved: Option<Vec<ChatMessage>> = unpack_saved(SAVED_CHAT, bytes)
+    let .Some(messages) = saved else { return .None }
+    if messages.len() > MOST_MESSAGES { return .None }
+    let before: u64 = 0u64
+    for i in 0..messages.len() {
+        let message = messages[i]
+        if message.id <= before || message.id > LAST_MESSAGE_ID || message.text.trim().is_empty() || message.text.len() > MOST_MESSAGE_BYTES { return .None }
+        if message.written_at < 0i64 || message.written_at > LATEST_TIME || (!message.is_mine && message.delivery != .Done) { return .None }
+        before = message.id
+    }
+    .Some(ChatLog { messages })
+}
+
+/// Leaves room for many more messages behind any that a file can hold.
+priv const LAST_MESSAGE_ID: u64 = 1000000000000u64

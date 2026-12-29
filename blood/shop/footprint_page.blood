@@ -1,0 +1,58 @@
+/// The page with all products the reader has looked at, laid out as CoolMall's `FootprintScreen`: see `licenses/CoolMall.txt`.
+namespace shop
+
+@derive(Copy, Eq)
+pub enum FootprintMsg {
+    /// A tap on the product at this place in the list.
+    Open { index: u64 }
+    /// Forgets every product.
+    Clear
+}
+
+pub fn footprint_scroll_in(screen: ui.Id) -> ui.Id { screen.child("footprints").child("scroll") }
+
+priv fn open_footprints(mut s: Shop) {
+    s.pages.open(.Footprints)
+    fit_trail(mut s)
+}
+
+/// Lays the products out again, for another width, other texts or another product.
+priv fn fit_trail(mut s: Shop) {
+    if s.feed.width <= 0.0 || !s.shows(.Footprints) { return }
+    s.trail.fill(s.footprints.products, s.feed.width, s.text_sizes, s.glyphs)
+    let _ = show_trail(mut s, s.pages.offset_of(.Footprints))
+}
+
+/// Tells the list which part of it is on the screen. Returns whether that changes the picture.
+priv fn show_trail(mut s: Shop, offset: f32) -> bool {
+    s.pages.scrolled(.Footprints, offset)
+    let screen = product_screen(s, s.feed.width, 1.0)
+    s.trail.show(offset, std.num.max(s.height - page_bar_height(screen), 1.0))
+}
+
+priv fn on_footprints(mut s: Shop, msg: FootprintMsg) {
+    match msg {
+        .Open { index } => { if index < s.trail.cards.len() { s.open_product(s.trail.cards.view_of()[index].product.id) } }
+        .Clear => {
+            s.footprints = Footprints {}
+            fit_trail(mut s)
+        }
+    }
+}
+
+priv fn draw_footprint_page(s: Shop, width: f32, mut v: ui.View<Msg>) {
+    let screen = product_screen(s, width, 1.0)
+    let page = v.style(ui.Style { bg: .Some(s.palette.page) })
+    let count = s.footprints.products.len()
+    let clear: Option<BarAction<Msg>> = if count == 0u64 { .None } else { .Some(BarAction { label: "Clear ($count)", pressed: Msg.Footprints { msg: .Clear } }) }
+    v.col("footprints", ui.Box { h: .Fill, style: page }) { mut v =>
+        draw_page_bar("My Footprint", screen, .Some(Msg.Close { page: .Footprints }), move clear, mut v)
+        if count == 0u64 {
+            draw_nothing_here(.Footprint, "No Footprints Here", screen, mut v)
+        } else {
+            v.scroll("scroll", ui.Box { h: .Fill, pad: ui.Insets { bottom: s.safe_area.bottom } }) { mut v =>
+                draw_feed(s.trail, s.photos, s.palette, s.glyphs, { index => Msg.Footprints { msg: .Open { index } } }, Msg.RetryFeed, mut v)
+            }
+        }
+    }
+}

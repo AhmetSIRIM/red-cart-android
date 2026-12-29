@@ -52,9 +52,9 @@ priv fn draw_notice<Msg>(icon: Icon, title_text: str, hint_text: str, room: f32,
     let hint_lines = break_lines(hint_text, sizes.heading.size, 400u16, width, 0u16, glyphs)
     let height = std.num.max(BUTTON_HEIGHT, sizes.heading.height + SMALL_GAP)
     let touch_height = std.num.max(height, TOUCH_SIZE)
-    let button = v.style(ui.Style { corners: .Capsule, border_w: 0.5, border: .Some(accent_color()) })
-    let label = text_style(accent_color(), sizes.heading.size, ui.FACE_MEDIUM, mut v)
-    let touch = touch_style(touch_height / 2.0, accent_color().with_alpha(0.12), mut v)
+    let button = v.style(ui.Style { corners: .Capsule, border_w: 0.5, border: .Some(s.palette.accent_ink) })
+    let label = text_style(s.palette.accent_ink, sizes.heading.size, ui.FACE_MEDIUM, mut v)
+    let touch = touch_style(touch_height / 2.0, s.palette.accent.with_alpha(0.12), mut v)
     // On a low screen the picture gives way to the texts.
     let texts = title_lines.len().to_f32() * sizes.large_price.height + hint_lines.len().to_f32() * sizes.heading.height + touch_height + 2.0 * LARGE_GAP + SMALL_GAP
     let seen = std.num.max(room - s.safe_area.bottom, 1.0)
@@ -129,5 +129,14 @@ priv fn draw_footer<Msg>(state: PageState, width: f32, sizes: TextSizes, palette
                 v.rect("right", ui.Box { h: .Fixed(0.5), style: line })
             }
         }
+    }
+}
+
+/// Fills the rest of a page that has nothing to list.
+priv fn draw_nothing_here<Msg>(icon: Icon, words: str, s: ProductScreen, mut v: ui.View<Msg>) {
+    let text = text_style(s.palette.secondary, s.sizes.heading.size, ui.FACE_REGULAR, mut v)
+    v.col("empty", ui.Box { h: .Fill, gap: SMALL_GAP, align: .Center, justify: .Center, pad: ui.Insets { bottom: s.safe_area.bottom } }) { mut v =>
+        draw_icon(icon, "icon", ERROR_ICON, s.palette.page.over_srgb(s.palette.ink, 0.2), mut v)
+        v.text("text", words, text)
     }
 }

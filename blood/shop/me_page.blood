@@ -3,8 +3,15 @@ namespace shop
 
 @derive(Copy, Eq)
 pub enum MeMsg {
+    OpenProfile
     OpenOrders { status: OrderStatus }
     OpenAddresses
+    OpenCoupons
+    OpenFootprints
+    OpenChat
+    OpenFeedback
+    OpenAbout
+    OpenSettings
     /// A tap on a product the reader has looked at.
     Open { product: u64 }
     /// A finger on the [product], or between two of them.
@@ -26,6 +33,13 @@ priv fn recent_footprints(s: Shop) -> Vec<Product> { [s.footprints.products[i].c
 priv fn on_me(mut s: Shop, msg: MeMsg) {
     match msg {
         .OpenOrders { status } => s.open_orders(status)
+        .OpenProfile => s.pages.open(.Profile)
+        .OpenCoupons => open_coupons(mut s)
+        .OpenFootprints => open_footprints(mut s)
+        .OpenChat => open_chat(mut s)
+        .OpenFeedback => s.pages.open(.Feedback)
+        .OpenAbout => s.pages.open(.About)
+        .OpenSettings => open_settings(mut s)
         .OpenAddresses => open_addresses(mut s, false)
         .Open { product } => s.open_product(product)
         .SlideFootprints { product, event } => {
@@ -61,5 +75,5 @@ pub fn Shop.slide_footprints(mut s: Shop, way: f32) {
 }
 
 priv fn draw_me_page(s: Shop, width: f32, mut v: ui.View<Msg>) {
-    draw_me_screen(s.me, s.profile, s.orders, recent_footprints(s), s.photos, tab_screen(s, width), s.glyphs, { msg => Msg.Me { msg } }, mut v)
+    draw_me_screen(s.me, s.profile, s.orders, s.clock, recent_footprints(s), s.photos, tab_screen(s, width), s.glyphs, { msg => Msg.Me { msg } }, mut v)
 }

@@ -21,7 +21,7 @@ priv fn editor_for(app: shop.Shop, field: shop.Field) -> Option<ui.android.Edito
     let line = app.text_sizes.heading
     let editor = ui.android.Editor {
         value: writing.text.clone(), selection: writing.selection, revision: writing.revision
-        size: line.size, line_height: line.height, rgb: rgb_of(app.palette.ink), caret_rgb: .Some(rgb_of(shop.accent_color()))
+        size: line.size, line_height: line.height, rgb: rgb_of(app.palette.ink), caret_rgb: .Some(rgb_of(app.palette.accent))
         hint_rgb: rgb_of(app.palette.secondary)
     }
     .Some(match field {
@@ -35,6 +35,19 @@ priv fn editor_for(app: shop.Shop, field: shop.Field) -> Option<ui.android.Edito
         .Phone => ui.android.Editor { placeholder: shop.PHONE_HINT, action: .Done, ..editor }
         .Street => ui.android.Editor {
             placeholder: shop.STREET_HINT, keyboard: .Message, action: .Newline
+            height: writing.text_height + EDITOR_PAD, max_height: shop.PAST_THE_END, ..editor
+        }
+        .FeedbackText => ui.android.Editor {
+            placeholder: shop.FEEDBACK_HINT, keyboard: .Message, action: .Newline
+            height: writing.text_height + EDITOR_PAD, max_height: shop.PAST_THE_END, ..editor
+        }
+        .Reach => ui.android.Editor { placeholder: shop.REACH_HINT, action: .Done, ..editor }
+        .Chat => ui.android.Editor {
+            placeholder: shop.CHAT_HINT, keyboard: .Message, action: .Newline
+            height: writing.text_height + EDITOR_PAD, max_height: shop.PAST_THE_END, ..editor
+        }
+        .Review => ui.android.Editor {
+            placeholder: shop.REVIEW_HINT, keyboard: .Message, action: .Newline
             height: writing.text_height + EDITOR_PAD, max_height: shop.PAST_THE_END, ..editor
         }
         .LeastPrice => ui.android.Editor { placeholder: shop.LEAST_PRICE_HINT, keyboard: .Number, action: .Done, ..editor }

@@ -1,0 +1,86 @@
+namespace shop
+
+priv fn chat_step(mut app: Shop, msg: ChatMsg) { app.on(Msg.Chat { msg }, mut ui.Cmds.new<Msg>()) }
+
+priv fn chatting_shop() -> Shop {
+    let app = me_shop(0u64)
+    app.clock = 1798329599i64
+    me_step(mut app, .OpenChat)
+    app
+}
+
+/// Writes and sends [text], and returns what the server is asked.
+priv fn say(mut app: Shop, text: str) -> Request {
+    write_in(mut app, .Chat, text)
+    chat_step(mut app, .Send)
+    let requests = app.take_requests()
+    assert requests.len() == 1u64
+    requests[0].clone()
+}
+
+test "a message goes to the server, and its answer stands below it" {
+    let app = chatting_shop()
+    chat_step(mut app, .Send)
+    write_in(mut app, .Chat, " \n ")
+    chat_step(mut app, .Send)
+    assert app.chat.log.messages.is_empty()
+    let request = say(mut app, " Hello ")
+    assert request == .Chat { id: 1u64, text: "Hello" } && app.chat.writing.text.is_empty()
+    // Nobody measures the field again once the keyboard is gone.
+    assert app.chat.writing.text_height == 0.0
+    assert screen_labels(app).contains("Sending") && screen_labels(app).contains("Kim: Hello")
+    assert app.take_answer(Answer { request: request.clone(), outcome: .Reply { text: "Hi!" } })
+    assert screen_labels(app).contains("Customer Service: Hi!") && !screen_labels(app).contains("Sending")
+    // The same answer once more says nothing new.
+    assert !app.take_answer(Answer { request, outcome: .Reply { text: "Hi!" } }) && app.chat.log.messages.len() == 2u64
+}
+
+test "a message that did not arrive can be sent again" {
+    let app = chatting_shop()
+    let request = say(mut app, "Hello")
+    assert app.take_answer(Answer { request: request.clone(), outcome: .Failed { reason: "offline" } })
+    assert screen_labels(app).contains("Not sent. Try Again: Hello")
+    chat_step(mut app, .Retry { id: 1u64 })
+    chat_step(mut app, .Retry { id: 1u64 })
+    assert app.take_requests() == [request] && app.chat.log.messages[0].delivery == .Sending
+}
+
+test "the messages come back from the file, and wrong ones are refused" {
+    let log = ChatLog {}
+    for i in 0i64..=200i64 { let _ = log.add("$i", i % 2i64 == 0i64, i) }
+    assert log.messages.len() == MOST_MESSAGES && log.messages[0].id == 2u64
+    let bytes = log.saved()
+    let .Some(again) = ChatLog.restored(bytes.view_of()) else { assert false; return }
+    assert again.messages.len() == MOST_MESSAGES && again.messages[1].delivery == .Sending && again.messages[0].delivery == .Done
+    let message = ChatMessage { id: 1u64, text: "Hi", is_mine: false, written_at: 1i64, delivery: .Done }
+    let twice = ChatLog { messages: [message.clone(), message.clone()] }
+    let blank = ChatLog { messages: [ChatMessage { text: " ", ..message.clone() }] }
+    let waiting = ChatLog { messages: [ChatMessage { delivery: .Sending, ..message.clone() }] }
+    let last = ChatLog { messages: [ChatMessage { id: std.u64.MAX, ..message.clone() }] }
+    for wrong in [twice.saved(), blank.saved(), waiting.saved(), last.saved(), std.bytes.of_str("garbage")] { assert ChatLog.restored(wrong.view_of()) is .None }
+}
+
+test "a message that was on its way when the app ended is sent again" {
+    let app = chatting_shop()
+    let request = say(mut app, "Hello")
+    let again = new_shop()
+    let _ = again.take_requests()
+    assert again.restore_chat(app.chat.log.saved().view_of()) && again.take_requests() == [request.clone()]
+    let _ = again.take_answer(Answer { request, outcome: .Reply { text: "Hi!" } })
+    assert again.chat.log.messages.len() == 2u64
+}
+
+test "only the messages near the screen are drawn, the last ones first" {
+    let app = chatting_shop()
+    for i in 0u64..100u64 { let _ = app.chat.log.add("Number $i", false, 1798329599i64) }
+    app.pages.scroll(.Chat, PAST_THE_END)
+    let labels = screen_labels(app)
+    assert labels.contains("Customer Service: Number 99") && !labels.contains("Customer Service: Number 0")
+}
+
+test "a half-written message comes back" {
+    let app = chatting_shop()
+    write_in(mut app, .Chat, "Where is")
+    let again = new_shop()
+    assert again.restore(app.saved_state(0.0).view_of()) && again.pages.front() == .Some(.Chat) && again.chat.writing.text == "Where is"
+}

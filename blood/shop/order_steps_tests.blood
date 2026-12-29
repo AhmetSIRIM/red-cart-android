@@ -1,0 +1,191 @@
+namespace shop
+
+/// The details of an order of two products, which was paid at 1000 on the clock.
+priv fn paid_shop() -> Shop {
+    let app = me_shop(0u64)
+    app.clock = 1000i64
+    let order = Order { paid_at: .Some(1000i64), lines: [stub_order_line(1u64, 0u64, 1u64, 300u64), stub_order_line(2u64, 0u64, 1u64, 200u64), stub_order_line(1u64, 1u64, 1u64, 400u64)], ..stub_order(900i64) }
+    app.orders.keep(order)
+    app.open_orders(.All)
+    app.on(Msg.Orders { msg: .Open { ordered_at: 900i64 } }, mut ui.Cmds.new<Msg>())
+    app
+}
+
+priv fn received_shop() -> Shop {
+    let app = paid_shop()
+    app.clock += STEP_SECONDS
+    order_step(mut app, .AskIfReceived)
+    order_step(mut app, .Received)
+    app
+}
+
+test "the clock brings the order on its way" {
+    let app = paid_shop()
+    let early = screen_labels(app)
+    assert early.contains("Pending Shipment") && early.contains("Refund") && !early.contains("View Logistics")
+    // Too early, as from a picture that is older than the state.
+    order_step(mut app, .Track)
+    order_step(mut app, .AskIfReceived)
+    assert app.order is .Some(order) && order.page == .Detail && !order.steps.asks
+    app.clock = 1000i64 + 2i64 * STEP_SECONDS
+    assert screen_labels(app).contains("Pending Receipt")
+    order_step(mut app, .Track)
+    let labels = screen_labels(app)
+    assert labels.contains("Express Company: Post") && labels.contains("Tracking Number: RC19700101001500")
+    assert labels.contains("The order has arrived in Port, 1970-01-01 00:18:40") && labels.contains("The shop is packing the order, 1970-01-01 00:16:40")
+    assert app.orders.orders[0].track(app.clock).len() == 3u64
+    order_step(mut app, .Back)
+    assert app.order is .Some(back) && back.page == .Detail
+}
+
+test "an order is received after a question, and reviewed product by product" {
+    let app = paid_shop()
+    app.clock += STEP_SECONDS
+    order_step(mut app, .Received)
+    assert app.orders.orders[0].received_at is .None
+    order_step(mut app, .AskIfReceived)
+    assert app.sheet_shown() && screen_labels(app).contains("Confirm Receipt: Once confirmed, you cannot request a refund. Has the order arrived?")
+    order_step(mut app, .NotReceived)
+    assert !app.sheet_shown()
+    order_step(mut app, .AskIfReceived)
+    order_step(mut app, .Received)
+    assert app.orders.orders[0].status(app.clock) == .PendingReview
+    order_step(mut app, .Review)
+    assert app.sheet_shown() && screen_labels(app).contains("Select Products to Review")
+    order_step(mut app, .Pick { index: 1u64 })
+    assert app.order is .Some(order) && order.page == .Review && order.steps.product == 3u64
+    order_step(mut app, .SubmitReview)
+    order_step(mut app, .Rate { stars: 9u64 })
+    order_step(mut app, .Rate { stars: 4u64 })
+    order_step(mut app, .SubmitReview)
+    assert app.orders.orders[0].reviews.is_empty() && screen_labels(app).contains("Good")
+    write_in(mut app, .Review, " Fine. ")
+    order_step(mut app, .SubmitReview)
+    assert app.orders.orders[0].reviews.len() == 1u64 && screen_labels(app).contains("Mug 2, 4 of 5 stars, Fine.")
+    // Only one is left, so there is nothing to choose.
+    order_step(mut app, .Review)
+    assert app.order is .Some(last) && last.page == .Review && last.steps.product == 2u64 && last.steps.review.text.is_empty()
+    order_step(mut app, .Rate { stars: 1u64 })
+    write_in(mut app, .Review, "Broke")
+    order_step(mut app, .SubmitReview)
+    assert app.orders.orders[0].status(app.clock) == .Completed && !screen_labels(app).contains("Review Now")
+}
+
+test "the money comes back after a while, and only with a reason" {
+    let app = paid_shop()
+    order_step(mut app, .AskForRefund)
+    order_step(mut app, .SubmitRefund)
+    assert app.orders.orders[0].refund is .None && screen_labels(app).contains("Application Reason: Please Select")
+    order_step(mut app, .ChooseReason)
+    order_step(mut app, .Pick { index: 1u64 })
+    assert screen_labels(app).contains("Application Reason: Not as described")
+    order_step(mut app, .SubmitRefund)
+    let asked = screen_labels(app)
+    assert asked.contains("Refunding") && asked.contains("Refund Status: Applying") && asked.contains("Refund Amount: ¥900.00")
+    app.clock += STEP_SECONDS
+    assert screen_labels(app).contains("Refund Status: Refunded") && app.orders.count(.Refund, app.clock) == 1u64
+    // It never left the shop.
+    assert app.orders.orders[0].steps_ahead(app.clock) == [.BuyAgain]
+}
+
+test "an order that is not paid can be called off" {
+    let app = me_shop(0u64)
+    app.orders.keep(stub_order(900i64))
+    app.open_orders(.PendingPayment)
+    assert app.orders.count(.PendingPayment, app.clock) == 2u64
+    app.on(Msg.Orders { msg: .Step { ordered_at: 900i64, step: .AskToCancel } }, mut ui.Cmds.new<Msg>())
+    assert app.pages.front() == .Some(.Order) && screen_labels(app).contains("Select Cancel Reason")
+    order_step(mut app, .Pick { index: 99u64 })
+    assert app.orders.orders[0].canceled is .None
+    order_step(mut app, .AskToCancel)
+    order_step(mut app, .Pick { index: 0u64 })
+    order_step(mut app, .GoToPay)
+    assert app.order is .Some(order) && order.page == .Detail && order.canceled == .Some(0u64)
+    assert screen_labels(app).contains("Closed") && app.orders.count(.PendingPayment, app.clock) == 1u64
+}
+
+test "buying again leads to the product" {
+    let app = paid_shop()
+    order_step(mut app, .BuyAgain)
+    assert screen_labels(app).contains("Select Products to Buy")
+    order_step(mut app, .Pick { index: 1u64 })
+    assert app.shows(.Product) && app.take_requests().contains(.ProductPage { id: 3u64 })
+}
+
+test "a half-written review comes back, and so does everything that happened to the order" {
+    let app = received_shop()
+    order_step(mut app, .Review)
+    order_step(mut app, .Pick { index: 0u64 })
+    order_step(mut app, .Rate { stars: 5u64 })
+    write_in(mut app, .Review, "Holds a lot")
+    let again = new_shop()
+    assert again.restore(app.saved_state(0.0).view_of())
+    assert again.order is .Some(order) && order.page == .Review && order.steps.stars == 5u64 && order.steps.review.text == "Holds a lot"
+    order_step(mut app, .SubmitReview)
+    let .Some(book) = OrderBook.restored(app.orders.saved().view_of()) else { assert false; return }
+    assert book.orders[0].reviews == app.orders.orders[0].reviews && book.orders[0].received_at == app.orders.orders[0].received_at
+}
+
+test "orders to which impossible things happened are refused" {
+    let paid = Order { paid_at: .Some(9i64), ..stub_order(5i64) }
+    let review = OrderReview { product: 2u64, stars: 5u64, text: "Good", written_at: 99i64 }
+    let received = Order { received_at: .Some(99i64), reviews: [review.clone()], ..paid.clone() }
+    let refund = Refund { reason: 0u64, asked_at: 10i64 }
+    for good in [Order { canceled: .Some(0u64), ..stub_order(5i64) }, received.clone(), Order { refund: .Some(refund), ..paid.clone() }] {
+        assert restored_order(kept(good)?) is .Some(_)
+    }
+    let wrong: Vec<Order> = [
+        Order { canceled: .Some(0u64), ..paid.clone() }
+        Order { canceled: .Some(77u64), ..stub_order(5i64) }
+        Order { refund: .Some(refund), ..stub_order(5i64) }
+        Order { refund: .Some(Refund { reason: 77u64, ..refund }), ..paid.clone() }
+        Order { refund: .Some(refund), ..received.clone() }
+        Order { received_at: .Some(99i64), ..stub_order(5i64) }
+        Order { reviews: [review.clone()], ..paid.clone() }
+        Order { reviews: [OrderReview { stars: 0u64, ..review.clone() }], ..received.clone() }
+        Order { reviews: [OrderReview { product: 77u64, ..review.clone() }], ..received.clone() }
+        Order { reviews: [review.clone(), review.clone()], lines: [stub_order_line(1u64, 0u64, 1u64, 300u64), stub_order_line(1u64, 1u64, 1u64, 300u64)], ..received.clone() }
+        Order { reviews: [OrderReview { text: " ", ..review.clone() }], ..received.clone() }
+        Order { page: .Review, steps: OrderSteps { product: 2u64 }, ..received.clone() }
+        Order { page: .Logistics, ..stub_order(5i64) }
+        Order { page: .Refund, ..received.clone() }
+        Order { page: .Review, ..received.clone() }
+    ]
+    for each in wrong { assert restored_order(kept(each)?) is .None }
+}
+
+test "the second tap of a double tap presses nothing on the page that came up" {
+    let app = me_shop(0u64)
+    app.clock = 1000i64
+    app.orders.keep(stub_order(900i64))
+    app.open_orders(.PendingPayment)
+    app.on(Msg.Orders { msg: .Step { ordered_at: 900i64, step: .GoToPay } }, mut ui.Cmds.new<Msg>())
+    app.on(Msg.Order { msg: .Pay }, mut ui.Cmds.new<Msg>())
+    assert app.orders.orders[0].paid_at is .None
+    order_step(mut app, .Pay)
+    app.on(Msg.Order { msg: .BuyAgain }, mut ui.Cmds.new<Msg>())
+    assert app.orders.orders[0].paid_at is .Some(_) && app.pages.front() == .Some(.Order)
+}
+
+test "the shop waits for each step of an order, once" {
+    let app = paid_shop()
+    let waits: Vec<u64> = []
+    for _i in 0..5 {
+        let cmds = ui.Cmds.new<Msg>()
+        app.on(Msg.TimePassed, mut cmds)
+        // A second reason to wait for the same step.
+        follow_orders(mut app, mut cmds)
+        waits.push(cmds.len())
+        app.clock += STEP_SECONDS
+    }
+    assert waits == [1u64, 1u64, 1u64, 0u64, 0u64]
+}
+
+test "the shop waits again when the clock was set back meanwhile" {
+    let app = paid_shop()
+    app.on(Msg.TimePassed, mut ui.Cmds.new<Msg>())
+    app.clock -= 10i64
+    let cmds = ui.Cmds.new<Msg>()
+    app.on(Msg.TimePassed, mut cmds)
+    assert cmds.len() == 1u64
+}

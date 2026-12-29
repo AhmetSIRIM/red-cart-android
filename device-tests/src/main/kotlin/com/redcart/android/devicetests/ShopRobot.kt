@@ -1,6 +1,7 @@
 package com.redcart.android.devicetests
 
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.Point
 import android.graphics.Rect
 import android.os.Build
@@ -327,6 +328,12 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         val field = By.pkg(app.id).text(label).clickable(true)
         // A page that still slides in has no field yet, and must not be scrolled for that.
         repeat(MAX_SCROLLS) { if (device.wait(Until.findObject(field), APPEARS)?.isInReach() != true) scrollDown() }
+        typeHere(label, text, whole)
+    }
+
+    /** The same for a field that needs no scrolling. */
+    fun typeHere(label: String, text: String, whole: String = text) {
+        val field = By.pkg(app.id).text(label).clickable(true)
         onceStill(label, look = { checkNotNull(device.wait(Until.findObject(field), TIMEOUT)) { "no field is called \"$label\" among ${labels()}" } }) { it.click() }
         waitForKeyboard(shown = true)
         // The tap may have put the caret between two letters.
@@ -460,6 +467,13 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         return pictureAtRest(scale)
     }
 
+    /** From 0 for a black screen to 1 for a white one. */
+    fun brightness(): Double {
+        val picture = pictureAtRest(8)
+        val pixels = IntArray(picture.width * picture.height).also { picture.getPixels(it, 0, picture.width, 0, 0, picture.width, picture.height) }
+        return pixels.map { (Color.red(it) + Color.green(it) + Color.blue(it)) / 765.0 }.average()
+    }
+
     private fun pictureAtRest(scale: Int): Bitmap {
         device.waitForIdle()
         var last = screenshot(scale)
@@ -545,6 +559,20 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
     /** Scrolls down until [label] is in reach, which it may already be on a large screen. */
     fun scrollTo(label: String) {
         repeat(MAX_SCROLLS) { if (!isInReach(label)) scrollDown() }
+        waitFor(label)
+    }
+
+    /** Scrolls up until [label] is in reach. */
+    fun scrollBackTo(label: String) {
+        val x = device.displayWidth / 2
+        val from = Point(x, device.displayHeight * 3 / 10)
+        val to = Point(x, device.displayHeight * 6 / 10)
+        repeat(MAX_SCROLLS) {
+            if (!isInReach(label)) {
+                device.swipe(arrayOf(from, to, to), 30)
+                device.waitForIdle()
+            }
+        }
         waitFor(label)
     }
 
@@ -674,10 +702,49 @@ fun ShopRobot.startOrder() {
     waitFor("Confirm Order")
 }
 
-/** From any tab to the one about the reader. */
+/** From any tab to the top of the one about the reader, which stays where it was scrolled to. */
 fun ShopRobot.openMe() {
     tap("Me")
-    waitFor("My Orders: View All")
+    scrollBackTo("My Orders: View All")
+}
+
+/** From the feed to the coupon of a product called [title], and back. */
+fun ShopRobot.receiveCoupon(title: String) {
+    openJug()
+    tap(app.coupons)
+    tap("Receive: $title")
+    back()
+    waitUntilGone("Receive Coupons")
+    back()
+    waitFor("All Products")
+}
+
+/** From any tab to the settings. */
+fun ShopRobot.openSettings() {
+    openMe()
+    scrollTo("Settings")
+    tap("Settings")
+    waitFor("Privacy & Agreement")
+}
+
+/** From any tab to the customer service. */
+fun ShopRobot.openChat() {
+    openMe()
+    scrollTo("Customer Service")
+    tap("Customer Service")
+    waitFor("Send")
+}
+
+/** From any tab to a new note about the app with everything filled in, which is not submitted. */
+fun ShopRobot.writeFeedback() {
+    openMe()
+    scrollTo("Feedback")
+    tap("Feedback")
+    tap("Submit Feedback")
+    waitFor("Suggestion")
+    tap("Problem")
+    write("Feedback Content", "The red door is hard to find")
+    write("Contact (Optional)", "555 0177")
 }
 
 /** From any tab to the addresses of the reader. */

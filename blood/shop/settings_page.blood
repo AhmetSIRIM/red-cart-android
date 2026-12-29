@@ -1,0 +1,116 @@
+/// The settings and what they lead to: the page about the app, and the two long texts.
+namespace shop
+
+/// What a sheet lets the reader choose.
+@derive(Copy, Eq, bind.Pack)
+pub enum Choice { Mode, Accent }
+
+@derive(Copy)
+pub struct Settings {
+    /// What the sheet is about. It stays while the sheet goes away.
+    pub choice: Choice = .Mode
+    pub sheet: Sheet = Sheet {}
+}
+
+@derive(Copy, Eq)
+pub enum SettingsMsg {
+    Choose { choice: Choice }
+    SetMode { mode: ThemeMode }
+    SetAccent { accent: Accent }
+    Sheet { msg: SheetMsg }
+    OpenLegal { kind: LegalKind }
+    OpenAbout
+}
+
+@derive(Copy, Eq)
+pub enum AboutMsg {
+    OpenLegal { kind: LegalKind }
+    /// Leaves the app for one of the links that `about_links` lists.
+    Follow { index: u64 }
+}
+
+pub struct AboutLink {
+    pub title: str
+    pub hint: str
+    pub address: str
+}
+
+/// Where the page about the app leads to on the web.
+priv fn about_links() -> [AboutLink; 5] {
+    let home = "https://github.com/AhmetSIRIM/red-cart-android"
+    [
+        AboutLink { title: "Source Code", hint: "Red Cart on GitHub", address: home.clone() }
+        AboutLink { title: "Blood", hint: "The language this app is written in", address: "https://github.com/anomalyco/blood" }
+        AboutLink { title: "CoolMall", hint: "The app this one is modeled on", address: "https://github.com/Joker-x-dev/CoolMallKotlin" }
+        AboutLink { title: "Credits", hint: "Everything here that others have made", address: "$home/tree/main/licenses" }
+        AboutLink { title: "Open Source License", hint: "What you may do with the code", address: "$home/blob/main/LICENSE" }
+    ]
+}
+
+/// Takes whether the phone is dark, which counts unless the reader has chosen otherwise.
+pub fn Shop.follow_system(mut s: Shop, dark: bool) {
+    s.system_dark = dark
+    s.palette = s.appearance.palette(dark)
+}
+
+priv fn change_appearance(mut s: Shop, appearance: Appearance) {
+    s.appearance = appearance
+    s.palette = appearance.palette(s.system_dark)
+}
+
+pub fn Shop.is_dark(s: Shop) -> bool { s.appearance.is_dark(s.system_dark) }
+
+/// Takes the choice a host has kept from an earlier run. Returns false when [bytes] are none.
+pub fn Shop.restore_appearance(mut s: Shop, bytes: [u8]) -> bool {
+    let .Some(appearance) = Appearance.restored(bytes) else { return false }
+    change_appearance(mut s, appearance)
+    true
+}
+
+/// The address the reader wants to see in a browser, once.
+pub fn Shop.take_link(mut s: Shop) -> Option<str> { std.mem.replace(mut s.link, .None) }
+
+priv fn open_settings(mut s: Shop) {
+    s.settings = Settings {}
+    s.pages.open(.Settings)
+}
+
+priv fn open_legal(mut s: Shop, kind: LegalKind) {
+    s.legal_kind = kind
+    s.pages.open(.Legal)
+}
+
+priv fn on_settings(mut s: Shop, msg: SettingsMsg) {
+    match msg {
+        .Choose { choice } => {
+            s.settings.choice = choice
+            s.settings.sheet.open()
+        }
+        .SetMode { mode } => {
+            change_appearance(mut s, Appearance { mode, ..s.appearance })
+            s.settings.sheet.close()
+        }
+        .SetAccent { accent } => {
+            change_appearance(mut s, Appearance { accent, ..s.appearance })
+            s.settings.sheet.close()
+        }
+        .Sheet { msg } => s.settings.sheet.on(msg, s.now_ns)
+        .OpenLegal { kind } => open_legal(mut s, kind)
+        .OpenAbout => s.pages.open(.About)
+    }
+}
+
+priv fn on_about(mut s: Shop, msg: AboutMsg) {
+    match msg {
+        .OpenLegal { kind } => open_legal(mut s, kind)
+        .Follow { index } => {
+            let links = about_links()
+            if index < links.len() { s.link = .Some(links[index].address.clone()) }
+        }
+    }
+}
+
+priv fn restore_settings(mut s: Shop, choice: Option<Choice>) {
+    open_settings(mut s)
+    if choice is .Some(choice) { on_settings(mut s, .Choose { choice }) }
+}

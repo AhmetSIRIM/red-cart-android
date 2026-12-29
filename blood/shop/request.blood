@@ -18,6 +18,8 @@ pub enum Request {
     ResultPage { query: ResultQuery, page: u64 }
     /// The types to choose from.
     Types
+    /// A message of the reader to the customer service. The [id] is for the shop alone.
+    Chat { id: u64, text: str }
 }
 
 @derive(Eq, bind.Pack)
@@ -28,6 +30,7 @@ pub enum Outcome {
     CartProduct { product: Product }
     Keywords { keywords: Vec<str> }
     Types { groups: Vec<TypeGroup> }
+    Reply { text: str }
     /// The server does not have it any more.
     Gone
     /// [reason] is for the log.
@@ -62,6 +65,6 @@ pub fn Answer.is_lasting(a: Answer) -> bool {
         .Feed { products, .. } => !products.is_empty() && !(a.request is .ResultPage { .. })
         .Keywords { keywords } => !keywords.is_empty()
         .Types { groups } => !groups.is_empty()
-        .ProductPage { .. } | .CommentPage { .. } | .CartProduct { .. } | .Gone | .Failed { .. } => false
+        .ProductPage { .. } | .CommentPage { .. } | .CartProduct { .. } | .Reply { .. } | .Gone | .Failed { .. } => false
     }
 }

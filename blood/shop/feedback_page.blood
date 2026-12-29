@@ -1,0 +1,63 @@
+/// The page with everything the reader has told us, and the one to write more on.
+namespace shop
+
+/// A note while the reader writes it.
+pub struct FeedbackForm {
+    pub kind: Option<FeedbackKind> = .None
+    pub text: Writing = Writing {}
+    pub contact: Writing = Writing {}
+}
+
+@derive(Copy, Eq)
+pub enum FeedbackMsg {
+    New
+    Choose { kind: FeedbackKind }
+    Submit
+}
+
+@derive(bind.Pack)
+priv struct SavedFeedbackForm { kind: Option<FeedbackKind>, text: str, contact: str }
+
+priv fn open_feedback_form(mut s: Shop, move form: FeedbackForm) {
+    s.feedback_form = move form
+    s.pages.open(.NewFeedback)
+    fit_feedback(mut s)
+}
+
+/// Gives the field as much room as its text takes at this width. Android's editor corrects it once it is open.
+priv fn fit_feedback(mut s: Shop) {
+    if s.feed.width <= 0.0 || !s.shows(.NewFeedback) { return }
+    s.feedback_form.text.text_height = street_text_height(s.feedback_form.text.text, product_screen(s, s.feed.width, 1.0), s.glyphs)
+}
+
+priv fn on_feedback(mut s: Shop, msg: FeedbackMsg, mut cmds: ui.Cmds<Msg>) {
+    match msg {
+        .New => open_feedback_form(mut s, FeedbackForm {})
+        .Choose { kind } => s.feedback_form.kind = .Some(kind)
+        .Submit => {
+            let text = s.feedback_form.text.text.trim().clone()
+            let .Some(kind) = s.feedback_form.kind else { return tell(mut s, .Notice, "Please select feedback type", mut cmds) }
+            if text.is_empty() { return tell(mut s, .Notice, "Please fill in content", mut cmds) }
+            s.feedback.add(Feedback { written_at: s.clock, kind, text, contact: s.feedback_form.contact.text.trim().clone() })
+            s.pages.close_front()
+            s.pages.scroll(.Feedback, 0.0)
+            tell(mut s, .Success, "Thank you! Your feedback stays on this phone", mut cmds)
+        }
+    }
+}
+
+/// Takes the notes a host has kept from an earlier run. Returns false when [bytes] are none.
+pub fn Shop.restore_feedback(mut s: Shop, bytes: [u8]) -> bool {
+    let .Some(feedback) = FeedbackBook.restored(bytes) else { return false }
+    s.feedback = move feedback
+    true
+}
+
+priv fn saved_feedback_form(f: FeedbackForm) -> SavedFeedbackForm { SavedFeedbackForm { kind: f.kind, text: f.text.text.clone(), contact: f.contact.text.clone() } }
+
+/// Opens the page again. Changes nothing and returns false when [saved] makes no sense.
+priv fn restore_feedback_form(mut s: Shop, saved: SavedFeedbackForm) -> bool {
+    if saved.text.len() > MOST_FEEDBACK_BYTES || saved.contact.len() > MOST_REACH_BYTES { return false }
+    open_feedback_form(mut s, FeedbackForm { kind: saved.kind, text: Writing.starting(saved.text.clone()), contact: Writing.starting(saved.contact.clone()) })
+    true
+}

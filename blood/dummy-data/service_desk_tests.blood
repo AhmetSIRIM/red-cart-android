@@ -1,0 +1,8 @@
+namespace dummy_data
+
+test "the customer service has an answer for everything" {
+    assert service_reply("WHEN does it arrive?") == service_reply("delivery") && service_reply("Hello") != service_reply("bye")
+    assert service_reply("Are they blue?") == service_reply("") && service_reply("My card, please.") != service_reply("A cardigan")
+    for advice in advices() { assert !advice.words.is_empty() && advice.reply.len() <= shop.MOST_MESSAGE_BYTES }
+    assert !service_reply("").is_empty() && service_reply("").len() <= shop.MOST_MESSAGE_BYTES
+}

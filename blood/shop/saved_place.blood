@@ -18,6 +18,16 @@ priv enum SavedContent {
     Orders { status: OrderStatus }
     Addresses { list: AddressList }
     Address { form: SavedAddressForm }
+    Coupons
+    Footprints
+    /// With what an open sheet lets the reader choose.
+    Settings { choice: Option<Choice> }
+    About
+    Profile
+    Legal { kind: LegalKind }
+    Feedback
+    NewFeedback { form: SavedFeedbackForm }
+    Chat { text: str }
 }
 
 @derive(bind.Pack)
@@ -65,6 +75,15 @@ priv fn saved_page(s: Shop, page: Page) -> Option<SavedPage> {
         .Cart => SavedContent.Cart
         .Addresses => SavedContent.Addresses { list: s.address_list }
         .Address => SavedContent.Address { form: saved_address_form(s.address_form) }
+        .Coupons => SavedContent.Coupons
+        .Footprints => SavedContent.Footprints
+        .Settings => SavedContent.Settings { choice: if s.settings.sheet.shown { .Some(s.settings.choice) } else { .None } }
+        .About => SavedContent.About
+        .Profile => SavedContent.Profile
+        .Legal => SavedContent.Legal { kind: s.legal_kind }
+        .Feedback => SavedContent.Feedback
+        .Chat => SavedContent.Chat { text: s.chat.writing.text.clone() }
+        .NewFeedback => SavedContent.NewFeedback { form: saved_feedback_form(s.feedback_form) }
         .Orders => SavedContent.Orders { status: s.order_list.status }
         .Order => {
             let .Some(order) = s.order else { return .None }
@@ -110,6 +129,15 @@ priv fn restore_page(mut s: Shop, saved: SavedPage) -> bool {
         .Order { order } => restore_order(mut s, order)
         .Addresses { list } => restore_address_list(mut s, list)
         .Address { form } => restore_address_form(mut s, form)
+        .Coupons => { open_coupons(mut s); true }
+        .Footprints => { open_footprints(mut s); true }
+        .Settings { choice } => { restore_settings(mut s, choice); true }
+        .About => { s.pages.open(.About); true }
+        .Profile => { s.pages.open(.Profile); true }
+        .Legal { kind } => { open_legal(mut s, kind); true }
+        .Feedback => { s.pages.open(.Feedback); true }
+        .Chat { text } => restore_chat_page(mut s, text)
+        .NewFeedback { form } => restore_feedback_form(mut s, form)
         .Orders { status } => { s.open_orders(status); true }
         .Results { results } => restore_results(mut s, results)
     }

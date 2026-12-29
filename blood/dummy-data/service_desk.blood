@@ -1,0 +1,27 @@
+/// What the invented customer service answers.
+namespace dummy_data
+
+priv struct Advice { words: Vec<str>, reply: str }
+
+priv fn advices() -> Vec<Advice> {
+    [
+        Advice { words: ["deliver", "delivery", "delivered", "shipping", "arrive", "arrived"], reply: "Most orders are on their way the day after they are paid, and with you two to four days later." }
+        Advice { words: ["return", "refund", "broken", "damaged"], reply: "I am sorry to hear that. You can send anything back within 30 days, and we pay for the way back." }
+        Advice { words: ["coupon", "coupons", "discount", "cheaper"], reply: "The page of a product shows the coupons that count for it. Receive one there, and choose it when you order." }
+        Advice { words: ["address", "addresses", "move", "moved"], reply: "You can change your addresses under Me, Shipping Address. An order that is paid keeps the address it has." }
+        Advice { words: ["pay", "paid", "payment", "card", "money"], reply: "This shop is an experiment, so no real money ever moves. Paying is one tap." }
+        Advice { words: ["thank", "thanks", "bye"], reply: "You are welcome. Have a nice day!" }
+        Advice { words: ["when"], reply: "Most orders are on their way the day after they are paid, and with you two to four days later." }
+        Advice { words: ["hello", "hi", "hey", "morning"], reply: "Hello! What can I do for you?" }
+    ]
+}
+
+/// The answer to what a reader has [written]. The first advice with a word that fits counts.
+pub fn service_reply(written: str) -> str {
+    let lower = std.text.lower(written)
+    // Only whole words count: there is a "hey" in "they".
+    let words = " $lower "
+    for mark in [".", ",", "?", "!", ":", "\n"] { words = std.text.replace(words, mark, " ") }
+    for advice in advices() { for word in advice.words { if words.contains(" $word ") { return advice.reply.clone() } } }
+    "Thank you for your message. I have passed it on, and a colleague will look into it."
+}

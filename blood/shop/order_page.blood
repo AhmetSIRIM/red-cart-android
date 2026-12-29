@@ -17,19 +17,23 @@ priv fn coupon_offers(s: Shop, order: Order) -> Vec<CouponOffer> {
     let offers: Vec<CouponOffer> = []
     for coupon in s.wallet.usable() {
         let is_used = order.coupon is .Some(used) && used.id == coupon.id
-        offers.push(if is_used { .Used } else if order.goods_total() < coupon.least_total { .TooSmall } else { .Use })
+        offers.push(if is_used { .Used } else if coupon.is_expired(s.clock) { .Expired } else if order.goods_total() < coupon.least_total { .TooSmall } else { .Use })
     }
     offers
 }
 
 /// Every message belongs to one page, because a second tap may arrive after the page has turned.
 priv fn on_order(mut s: Shop, msg: OrderMsg, mut cmds: ui.Cmds<Msg>) {
+    // Each of the main buttons lies where the one before it was, and a double tap must press only one.
+    take_order_msg(mut s, msg, s.now_ns >= s.order_turned_ns + DOUBLE_TAP_NS, mut cmds)
+}
+
+/// [is_deliberate] is false for the second tap of a double tap.
+priv fn take_order_msg(mut s: Shop, msg: OrderMsg, is_deliberate: bool, mut cmds: ui.Cmds<Msg>) {
     let .Some(order) = std.mem.replace(mut s.order, .None) else { return }
     let page = order.page
-    // Each of the main buttons lies where the one before it was, and a double tap must press only one.
-    let is_deliberate = s.now_ns >= s.order_turned_ns + DOUBLE_TAP_NS
     match msg {
-        .Back => { if page == .Pay { order.page = .Detail } else { s.pages.close_front() } }
+        .Back => { if page == .Confirm || page == .Detail { s.pages.close_front() } else { order.page = .Detail } }
         .Coupon { msg } => {
             if page == .Confirm {
                 if msg == .Open && s.wallet.usable().is_empty() {
@@ -47,6 +51,10 @@ priv fn on_order(mut s: Shop, msg: OrderMsg, mut cmds: ui.Cmds<Msg>) {
         .Submit => {
             if page == .Confirm && is_deliberate && order.address is .None {
                 tell(mut s, .Notice, "Please select shipping address", mut cmds)
+            } else if page == .Confirm && is_deliberate && order.coupon is .Some(coupon) && coupon.is_expired(s.clock) {
+                // The reader has to see the new total before the order is made.
+                order.coupon = .None
+                tell(mut s, .Notice, "The coupon has expired", mut cmds)
             } else if page == .Confirm && is_deliberate {
                 order.ordered_at = s.orders.free_time(s.clock)
                 order.page = .Pay
@@ -55,7 +63,7 @@ priv fn on_order(mut s: Shop, msg: OrderMsg, mut cmds: ui.Cmds<Msg>) {
             }
         }
         .ChooseMethod { index } => { if page == .Pay { order.method = index } }
-        .GoToPay => { if page == .Detail && order.paid_at is .None { order.page = .Pay } }
+        .GoToPay => { if page == .Detail && order.status(s.clock) == .PendingPayment { order.page = .Pay } }
         .Pay => {
             if page == .Pay && is_deliberate {
                 order.paid_at = .Some(s.clock)
@@ -63,14 +71,21 @@ priv fn on_order(mut s: Shop, msg: OrderMsg, mut cmds: ui.Cmds<Msg>) {
                 tell(mut s, .Success, "Payment successful", mut cmds)
             }
         }
+        _ => on_order_step(mut s, mut order, msg, is_deliberate, mut cmds)
     }
-    if order.page != .Confirm { s.orders.keep(order) }
+    if order.page != .Confirm {
+        s.orders.keep(order)
+        follow_orders(mut s, mut cmds)
+    }
     if order.page != page {
         s.order_turned_ns = s.now_ns
         s.pages.scroll(.Order, 0.0)
     }
     s.order = .Some(move order)
 }
+
+/// Whether the reader can write a review now.
+priv fn can_write_review(s: Shop) -> bool { s.order is .Some(order) && order.page == .Review }
 
 /// Whether the reader can write a remark now.
 priv fn can_write_remark(s: Shop) -> bool { s.order is .Some(order) && order.page == .Confirm && !order.coupon_sheet.sheet.shown }
@@ -103,6 +118,6 @@ pub fn Shop.restore_orders(mut s: Shop, bytes: [u8]) -> bool {
 
 priv fn draw_order_sheet(s: Shop, width: f32, mut v: ui.View<Msg>) {
     let .Some(order) = s.order else { return }
-    if order.page != .Confirm { return }
+    if order.page != .Confirm { return draw_order_choices(order, product_screen(s, width, 1.0), s.glyphs, { msg => Msg.Order { msg } }, mut v) }
     draw_coupon_sheet("coupon-choice", "Select Coupon", order.coupon_sheet, s.wallet.usable(), coupon_offers(s, order), product_screen(s, width, 1.0), s.glyphs, { msg => Msg.Order { msg: .Coupon { msg } } }, mut v)
 }

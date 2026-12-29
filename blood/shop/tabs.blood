@@ -90,15 +90,16 @@ priv fn on_icon(p: ui.canvas.Pt, scale: f32) -> ui.canvas.Pt { ui.canvas.Pt.new(
 
 /// An outline while the tab is not selected, and a filled face with a line on it once it is. [selected] goes from 0 to 1
 /// meanwhile, and the icon shrinks a little on the way, as in CoolMall's animation.
-priv fn draw_tab_icon<Msg>(tab: Tab, selected: f32, card: ui.Color, mut v: ui.View<Msg>) {
+priv fn draw_tab_icon<Msg>(tab: Tab, selected: f32, palette: Palette, mut v: ui.View<Msg>) {
     let shown = std.num.clamp(selected, 0.0, 1.0)
     let scale = TAB_ICON / 24.0 * (1.0 - 0.8 * selected * (1.0 - selected))
     let outline = rounded(icon_corners(tab))
     let line = icon_line(tab)
     // Opaque, since the parts of the icon lie on each other.
-    let edge = card.over_srgb(accent_color(), 0.7 - 0.2 * shown)
-    let face = card.over_srgb(accent_color(), 0.5 * shown)
-    let ink = card.over_srgb(accent_color(), 0.7 + 0.3 * shown)
+    let card = palette.card
+    let edge = card.over_srgb(palette.accent_ink, 0.7 - 0.2 * shown)
+    let face = card.over_srgb(palette.accent_ink, 0.5 * shown)
+    let ink = card.over_srgb(palette.accent_ink, 0.7 + 0.3 * shown)
     v.canvas("icon", ui.Size { w: TAB_ICON, h: TAB_ICON }) { mut c, _time =>
         let middle = ui.canvas.Pt.new(TAB_ICON / 2.0, TAB_ICON / 2.0)
         for i in 0u64..outline.len() {
@@ -120,12 +121,12 @@ pub fn draw_tab_bar<Msg>(current: Tab, s: ProductScreen, select: |Tab| -> Msg, m
     v.row("tabs", ui.Box { h: .Fixed(height), style: bar }) { mut v =>
         for tab in TABS {
             let is_current = tab == current
-            let color = if is_current { accent_color() } else { s.palette.ink.with_alpha(0.5) }
+            let color = if is_current { s.palette.accent_ink } else { s.palette.ink.with_alpha(0.5) }
             let text = v.style(ui.Style { color: .Some(color), font: ui.Font.aligned(s.sizes.small.size, ui.FACE_REGULAR, .Center) })
             v.stack(tab_key(tab), ui.Box { h: .Fill }) { mut v =>
                 v.col("face", ui.Box { h: .Fill, align: .Center, pad: ui.Insets.xy(0.0, TAB_PAD) }) { mut v =>
                     let selected = v.spring("selected", if is_current { 1.0 } else { 0.0 }, motion.SETTLE)
-                    draw_tab_icon(tab, if is_current { selected } else { 0.0 }, s.palette.card, mut v)
+                    draw_tab_icon(tab, if is_current { selected } else { 0.0 }, s.palette, mut v)
                     v.text_box("text", tab_label(tab), .Fill, .Fixed(s.sizes.small.height), text)
                 }
                 v.decorative()

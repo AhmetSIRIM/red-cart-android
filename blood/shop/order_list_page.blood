@@ -20,37 +20,43 @@ priv fn center_chosen_tab(mut s: Shop) {
     s.order_list.tabs.center(start, end, order_tabs_length(s.text_sizes, s.glyphs), s.feed.width)
 }
 
-priv fn on_order_list(mut s: Shop, msg: OrderListMsg) {
+priv fn on_order_list(mut s: Shop, msg: OrderListMsg, mut cmds: ui.Cmds<Msg>) {
     match msg {
         .Show { status } => { if status != s.order_list.status { show_orders(mut s, status) } }
-        .SlideTabs { status, event } => { if s.order_list.tabs.drag(event, order_tabs_length(s.text_sizes, s.glyphs), s.feed.width, s.now_ns) { on_order_list(mut s, .Show { status }) } }
-        .Open { ordered_at } => open_order(mut s, ordered_at, .Detail)
-        .Pay { ordered_at } => open_order(mut s, ordered_at, .Pay)
+        .SlideTabs { status, event } => { if s.order_list.tabs.drag(event, order_tabs_length(s.text_sizes, s.glyphs), s.feed.width, s.now_ns) { on_order_list(mut s, .Show { status }, mut cmds) } }
+        .Open { ordered_at } => { let _ = open_order(mut s, ordered_at) }
+        .Step { ordered_at, step } => {
+            if !open_order(mut s, ordered_at) { return }
+            take_order_msg(mut s, step, true, mut cmds)
+            s.order_turned_ns = s.now_ns
+        }
     }
 }
 
-priv fn open_order(mut s: Shop, ordered_at: i64, page: OrderPage) {
+/// Returns false when there is no such order.
+priv fn open_order(mut s: Shop, ordered_at: i64) -> bool {
     for order in s.orders.orders {
         if order.ordered_at != ordered_at { continue }
-        s.order = .Some(Order { page, ..order.clone() })
+        s.order = .Some(order.clone())
         s.pages.open(.Order)
         s.order_turned_ns = s.now_ns
-        return
+        return true
     }
+    false
 }
 
 /// Whether other orders are near the screen after a scroll.
 priv fn brings_other_orders(s: Shop, from: f32, to: f32) -> bool {
     let screen = product_screen(s, s.feed.width, 1.0)
-    let cards = lay_out_orders(s.orders.with_status(s.order_list.status), screen, s.glyphs)
+    let cards = lay_out_orders(s.orders.with_status(s.order_list.status, s.clock), s.clock, screen, s.glyphs)
     orders_in_view(cards, from, screen.height) != orders_in_view(cards, to, screen.height)
 }
 
 /// The photos of the orders near the screen, from top to bottom.
 priv fn order_list_photos(s: Shop, limit: u64) -> Vec<Photo> {
     let screen = product_screen(s, s.feed.width, 1.0)
-    let orders = s.orders.with_status(s.order_list.status)
-    let (first, end) = orders_in_view(lay_out_orders(orders, screen, s.glyphs), s.pages.offset_of(.Orders), screen.height)
+    let orders = s.orders.with_status(s.order_list.status, s.clock)
+    let (first, end) = orders_in_view(lay_out_orders(orders, s.clock, screen, s.glyphs), s.pages.offset_of(.Orders), screen.height)
     let photos: Vec<Photo> = []
     for i in first..end { for line in shown_goods(orders[i], screen, s.glyphs) { photos.push(line.spec.photo) } }
     first_photos(photos, limit)

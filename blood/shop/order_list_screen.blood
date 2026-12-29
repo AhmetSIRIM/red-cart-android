@@ -41,16 +41,16 @@ priv struct OrderCard {
 
 priv fn goods_row_height(sizes: TextSizes) -> f32 { std.num.max(GOODS_PHOTO, sizes.heading.height + SMALL_GAP / 2.0 + sizes.small.height) + 2.0 * SCREEN_PAD }
 
-priv fn order_actions_height(order: Order, s: ProductScreen) -> f32 { if order.paid_at is .None { std.num.max(action_face_height(s), TOUCH_SIZE) + SMALL_GAP } else { 0.0 } }
+priv fn order_actions_height(order: Order, now: i64, s: ProductScreen, glyphs: GlyphWidths) -> f32 { steps_height(order.steps_ahead(now), s, glyphs) + SMALL_GAP }
 
-priv fn status_value(order: Order) -> RowValue { .Text { text: order.status().label() } }
+priv fn status_value(order: Order, now: i64) -> RowValue { .Text { text: order.state(now) } }
 
-priv fn lay_out_orders(orders: Vec<Order>, s: ProductScreen, glyphs: GlyphWidths) -> Vec<OrderCard> {
+priv fn lay_out_orders(orders: Vec<Order>, now: i64, s: ProductScreen, glyphs: GlyphWidths) -> Vec<OrderCard> {
     let cards: Vec<OrderCard> = []
     let top = SCREEN_PAD
     for order in orders {
-        let title = lay_out_order_row(order.number(), status_value(order), false, false, s, glyphs)
-        let height = title.height + 0.5 + goods_row_height(s.sizes) + order_actions_height(order, s)
+        let title = lay_out_order_row(order.number(), status_value(order, now), false, false, s, glyphs)
+        let height = title.height + 0.5 + goods_row_height(s.sizes) + order_actions_height(order, now, s, glyphs)
         cards.push(OrderCard { top, height, title })
         top += height + SCREEN_PAD
     }
@@ -91,7 +91,7 @@ priv fn draw_order_tabs<Msg>(list: OrderList, s: ProductScreen, glyphs: GlyphWid
     let length = order_tabs_length(s.sizes, glyphs)
     let gone = drawn_offset("tabs-offset", list.tabs, length, s.width, mut v)
     let bar = v.style(ui.Style { bg: .Some(s.palette.card), clip_children: true })
-    let mark = v.style(ui.Style { bg: .Some(accent_color()) })
+    let mark = v.style(ui.Style { bg: .Some(s.palette.accent) })
     let touch = touch_style(0.0, s.palette.ink.with_alpha(0.08), mut v)
     v.row("tabs", ui.Box { w: .Fixed(s.width), h: .Fixed(height), style: bar }) { mut v =>
         v.row("slot", ui.Box { w: .Fixed(std.num.max(length - gone, 1.0)), h: .Fixed(height), justify: .End }) { mut v =>
@@ -117,13 +117,13 @@ priv fn draw_order_tabs<Msg>(list: OrderList, s: ProductScreen, glyphs: GlyphWid
 }
 
 /// What a screen reader says about [order].
-priv fn spoken_order_card(order: Order) -> str {
+priv fn spoken_order_card(order: Order, now: i64) -> str {
     let goods = ""
     for line in order.lines { goods.push("${line.name}, ") }
-    "Order ${order.number()}, ${order.status().label()}, ${goods}${count_text(order)}, ¥${order.total()}.00"
+    "Order ${order.number()}, ${order.state(now)}, ${goods}${count_text(order)}, ¥${order.total()}.00"
 }
 
-priv fn draw_order_card<Msg>(order: Order, card: OrderCard, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, send: |OrderListMsg| -> Msg, mut v: ui.View<Msg>) {
+priv fn draw_order_card<Msg>(order: Order, card: OrderCard, now: i64, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, send: |OrderListMsg| -> Msg, mut v: ui.View<Msg>) {
     let sizes = s.sizes
     let surface = card_style(s.palette, 0.0, mut v)
     let line = v.style(ui.Style { bg: .Some(s.palette.outline) })
@@ -134,7 +134,7 @@ priv fn draw_order_card<Msg>(order: Order, card: OrderCard, photos: PhotoStore, 
     v.col("${order.ordered_at}", ui.Box { h: .Fixed(card.height), style: surface }) { mut v =>
         v.stack("order", ui.Box { h: .Fixed(card.title.height + 0.5 + goods) }) { mut v =>
             v.col("face", ui.Box { h: .Fill }) { mut v =>
-                draw_order_row("title", .None, order.number(), status_value(order), .None, s, glyphs, mut v)
+                draw_order_row("title", .None, order.number(), status_value(order, now), .None, s, glyphs, mut v)
                 v.rect("line", ui.Box { h: .Fixed(0.5), style: line })
                 v.row("goods", ui.Box { h: .Fixed(goods), align: .Center, justify: .SpaceBetween, pad: ui.Insets.xy(SCREEN_PAD, 0.0) }) { mut v =>
                     v.row("photos", ui.Box { w: .Fixed(goods_room(order, s, glyphs)), h: .Fixed(GOODS_PHOTO), gap: SMALL_GAP }) { mut v =>
@@ -147,43 +147,33 @@ priv fn draw_order_card<Msg>(order: Order, card: OrderCard, photos: PhotoStore, 
                 }
             }
             v.decorative()
-            v.button_box("button", spoken_order_card(order), .Fill, .Fill, touch, send(.Open { ordered_at }))
+            v.button_box("button", spoken_order_card(order, now), .Fill, .Fill, touch, send(.Open { ordered_at }))
         }
-        if order.paid_at is .None {
-            v.row("actions", ui.Box { h: .Fixed(order_actions_height(order, s)), justify: .End, pad: ui.Insets { right: SCREEN_PAD, bottom: SMALL_GAP } }) { mut v =>
-                draw_main_button("Pay Now", .Hug, s, send(.Pay { ordered_at }), mut v)
-            }
+        v.col("actions", ui.Box { h: .Fixed(order_actions_height(order, now, s, glyphs)), pad: ui.Insets { left: SCREEN_PAD, right: SCREEN_PAD, bottom: SMALL_GAP } }) { mut v =>
+            draw_steps(order.steps_ahead(now), s, glyphs, { step => send(.Step { ordered_at, step }) }, mut v)
         }
     }
 }
 
 /// Declares the page with only those [orders] that are near the scroll position [offset].
-pub fn draw_order_list<Msg>(orders: Vec<Order>, list: OrderList, offset: f32, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, move back: Msg, send: |OrderListMsg| -> Msg, mut v: ui.View<Msg>) {
+pub fn draw_order_list<Msg>(orders: Vec<Order>, list: OrderList, now: i64, offset: f32, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, move back: Msg, send: |OrderListMsg| -> Msg, mut v: ui.View<Msg>) {
     let page = v.style(ui.Style { bg: .Some(s.palette.page) })
     v.col("list", ui.Box { h: .Fill, style: page }) { mut v =>
         draw_page_bar("Order List", s, .Some(move back), .None, mut v)
         draw_order_tabs(list, s, glyphs, send, mut v)
         if orders.is_empty() {
-            draw_empty_orders(s, mut v)
+            draw_nothing_here(.Box, "No Orders Here", s, mut v)
         } else {
-            let cards = lay_out_orders(orders, s, glyphs)
+            let cards = lay_out_orders(orders, now, s, glyphs)
             let (first, end) = orders_in_view(cards, offset, s.height)
             v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
                 v.col("cards", ui.Box { gap: SCREEN_PAD, pad: ui.Insets { left: SCREEN_PAD, top: SCREEN_PAD, right: SCREEN_PAD, bottom: SCREEN_PAD + s.safe_area.bottom } }) { mut v =>
                     for i: u64 in 0..orders.len() {
-                        if i >= first && i < end { draw_order_card(orders[i], cards[i], photos, s, glyphs, send, mut v) }
+                        if i >= first && i < end { draw_order_card(orders[i], cards[i], now, photos, s, glyphs, send, mut v) }
                         else { v.rect("${orders[i].ordered_at}", ui.Box { h: .Fixed(cards[i].height) }) }
                     }
                 }
             }
         }
-    }
-}
-
-priv fn draw_empty_orders<Msg>(s: ProductScreen, mut v: ui.View<Msg>) {
-    let text = text_style(s.palette.secondary, s.sizes.heading.size, ui.FACE_REGULAR, mut v)
-    v.col("empty", ui.Box { h: .Fill, gap: SMALL_GAP, align: .Center, justify: .Center, pad: ui.Insets { bottom: s.safe_area.bottom } }) { mut v =>
-        draw_icon(.Box, "icon", ERROR_ICON, s.palette.page.over_srgb(s.palette.ink, 0.2), mut v)
-        v.text("text", "No Orders Here", text)
     }
 }

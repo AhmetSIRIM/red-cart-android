@@ -18,22 +18,35 @@ priv fn star_corner(place: u64) -> ui.canvas.Pt {
     ui.canvas.Pt.new(0.5 + reach * std.f32.cos(turn), 0.53 + reach * std.f32.sin(turn))
 }
 
+priv fn bright_star() -> ui.Color { ui.Color.from_rgb(0xFF6700u32, 1.0) }
+
+priv fn dull_star() -> ui.Color { ui.Color.from_rgb(0xC0C0C0u32, 1.0) }
+
 /// Hidden from a screen reader: whatever holds the stars has to say how many there are.
 priv fn draw_stars<Msg>(stars: u64, size: f32, mut v: ui.View<Msg>) {
-    let bright = ui.Color.from_rgb(0xFF6700u32, 1.0)
-    let dull = ui.Color.from_rgb(0xC0C0C0u32, 1.0)
+    let bright = bright_star()
+    let dull = dull_star()
     v.canvas("stars", ui.Size { w: size * MOST_STARS.to_f32(), h: size }) { mut c, _time =>
         for star: u64 in 0..MOST_STARS {
-            let left = star.to_f32() * size
-            let ink = if star < stars { bright } else { dull }
-            let middle = ui.canvas.Pt.new(left + 0.5 * size, 0.53 * size)
-            for place: u64 in 0..10 {
-                let from = star_corner(place)
-                let to = star_corner((place + 1u64) % 10u64)
-                c.tri_solid(middle, ui.canvas.Pt.new(left + from.x * size, from.y * size), ui.canvas.Pt.new(left + to.x * size, to.y * size), ink, 0u32)
-            }
+            paint_star(star.to_f32() * size, size, if star < stars { bright } else { dull }, mut c)
         }
     }
+    v.decorative()
+}
+
+priv fn paint_star(left: f32, size: f32, ink: ui.Color, mut c: ui.canvas.Ctx) {
+    let middle = ui.canvas.Pt.new(left + 0.5 * size, 0.53 * size)
+    for place: u64 in 0..10 {
+        let from = star_corner(place)
+        let to = star_corner((place + 1u64) % 10u64)
+        c.tri_solid(middle, ui.canvas.Pt.new(left + from.x * size, from.y * size), ui.canvas.Pt.new(left + to.x * size, to.y * size), ink, 0u32)
+    }
+}
+
+/// A single star, hidden from a screen reader as well.
+priv fn draw_star<Msg>(is_bright: bool, size: f32, mut v: ui.View<Msg>) {
+    let ink = if is_bright { bright_star() } else { dull_star() }
+    v.canvas("star", ui.Size { w: size, h: size }) { mut c, _time => paint_star(0.0, size, ink, mut c) }
     v.decorative()
 }
 

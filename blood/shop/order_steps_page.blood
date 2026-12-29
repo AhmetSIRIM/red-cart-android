@@ -1,0 +1,104 @@
+/// The steps of the reader after an order was made: canceling, following, receiving, giving back, reviewing and buying again.
+namespace shop
+
+/// Brings the picture up to date once an order comes a step further. One wait at a time is enough, because its end starts
+/// the next one.
+priv fn follow_orders(mut s: Shop, mut cmds: ui.Cmds<Msg>) {
+    let next: Option<i64> = .None
+    for order in s.orders.orders {
+        if order.next_step(s.clock) is .Some(time) { next = .Some(if next is .Some(earlier) { std.num.min(earlier, time) } else { time }) }
+    }
+    let .Some(next) = next else { return }
+    if s.awaited_step is .Some(awaited) && awaited > s.clock && awaited <= next { return }
+    s.awaited_step = .Some(next)
+    // The clock counts whole seconds, so the wait can end just before the last one does.
+    cmds.after(std.time.seconds(next - s.clock + 1i64), Msg.TimePassed)
+}
+
+/// Everything that can follow for an order that was made.
+priv fn on_order_step(mut s: Shop, mut order: Order, msg: OrderMsg, is_deliberate: bool, mut cmds: ui.Cmds<Msg>) {
+    // A tap can come from a picture that is older than the state, or from a page that has just turned.
+    let steps: Vec<OrderMsg> = if order.page == .Detail && is_deliberate { order.steps_ahead(s.clock) } else { [] }
+    match msg {
+        .AskToCancel => { if steps.contains(msg) { ask_order(mut order, .CancelReason) } }
+        .AskForRefund => {
+            if steps.contains(msg) {
+                order.steps = OrderSteps {}
+                order.page = .Refund
+            }
+        }
+        .ChooseReason => { if order.page == .Refund { ask_order(mut order, .RefundReason) } }
+        .Track => { if steps.contains(msg) { order.page = .Logistics } }
+        .AskIfReceived => { if steps.contains(msg) { order.steps.asks = true } }
+        .NotReceived => order.steps.asks = false
+        .Received => {
+            if !order.steps.asks || !steps.contains(.AskIfReceived) { return }
+            order.steps.asks = false
+            order.received_at = .Some(s.clock)
+            tell(mut s, .Success, "Thank you for your order", mut cmds)
+        }
+        .Review => {
+            let left = order.unreviewed()
+            if !steps.contains(msg) { return }
+            if left.len() == 1u64 { review_product(mut order, left[0].product) } else { ask_order(mut order, .Review) }
+        }
+        .BuyAgain => {
+            if !steps.contains(msg) { return }
+            let products = order.products()
+            if products.len() == 1u64 { s.open_product(products[0].product) } else { ask_order(mut order, .BuyAgain) }
+        }
+        .Pick { index } => pick_for_order(mut s, mut order, index, mut cmds)
+        .Choice { msg } => order.steps.sheet.on(msg, s.now_ns)
+        .SubmitRefund => {
+            if order.page != .Refund || !is_deliberate { return }
+            let .Some(reason) = order.steps.refund_reason else { return tell(mut s, .Notice, "Please select a reason", mut cmds) }
+            order.refund = .Some(Refund { reason, asked_at: s.clock })
+            order.page = .Detail
+            tell(mut s, .Success, "Refund requested", mut cmds)
+        }
+        .Rate { stars } => { if order.page == .Review && stars >= 1u64 && stars <= MOST_STARS { order.steps.stars = stars } }
+        .SubmitReview => {
+            if order.page != .Review || !is_deliberate { return }
+            let text = order.steps.review.text.trim().clone()
+            if order.steps.stars == 0u64 || text.is_empty() { return tell(mut s, .Notice, "Please fill in review content and rating first", mut cmds) }
+            order.reviews.push(OrderReview { product: order.steps.product, stars: order.steps.stars, text, written_at: s.clock })
+            order.page = .Detail
+            tell(mut s, .Success, "Review submitted successfully", mut cmds)
+        }
+        .Back | .Coupon | .Submit | .ChooseAddress | .ChooseMethod | .GoToPay | .Pay => {}
+    }
+}
+
+priv fn ask_order(mut order: Order, choice: OrderChoice) {
+    order.steps.choice = choice
+    order.steps.sheet.open()
+}
+
+priv fn review_product(mut order: Order, product: u64) {
+    // The sheet still goes away, so it goes on being about the same.
+    order.steps = OrderSteps { product, choice: order.steps.choice, sheet: order.steps.sheet }
+    order.page = .Review
+}
+
+/// The products the sheet offers.
+priv fn offered_products(order: Order) -> Vec<OrderLine> { if order.steps.choice == .Review { order.unreviewed() } else { order.products() } }
+
+/// Takes what the reader has chosen in the sheet.
+priv fn pick_for_order(mut s: Shop, mut order: Order, index: u64, mut cmds: ui.Cmds<Msg>) {
+    if !order.steps.sheet.shown { return }
+    order.steps.sheet.close()
+    match order.steps.choice {
+        .CancelReason => {
+            if index >= CANCEL_REASONS.len() || order.status(s.clock) != .PendingPayment { return }
+            order.canceled = .Some(index)
+            tell(mut s, .Success, "The order is canceled", mut cmds)
+        }
+        .RefundReason => { if index < REFUND_REASONS.len() { order.steps.refund_reason = .Some(index) } }
+        .Review | .BuyAgain => {
+            let products = offered_products(order)
+            if index >= products.len() { return }
+            let product = products[index].product
+            if order.steps.choice == .Review { review_product(mut order, product) } else { s.open_product(product) }
+        }
+    }
+}

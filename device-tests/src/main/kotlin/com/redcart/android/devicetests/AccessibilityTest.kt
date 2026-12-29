@@ -142,6 +142,70 @@ class AccessibilityTest {
     }
 
     @Test
+    fun theReceivedCouponsAndTheFootprintsPassGooglesChecks() {
+        assumeTrue("CoolMall asks to log in before it shows any of this", shop.app == TestedApp.RedCart)
+        shop.start()
+        shop.receiveCoupon("For the whole table")
+        shop.openMe()
+        shop.scrollTo("Coupons")
+        shop.tap("Coupons")
+        shop.waitFor("Use Now: For the whole table")
+        assertNoProblems()
+        shop.back()
+        shop.waitUntilGone("Use Now: For the whole table")
+        shop.scrollTo("My Footprint: View All")
+        shop.tap("My Footprint: View All")
+        shop.waitFor("Clear (1)")
+        shop.waitForPhotos()
+        assertNoProblems()
+    }
+
+    @Test
+    fun theSettingsPassGooglesChecks() {
+        assumeTrue("CoolMall has other settings", shop.app == TestedApp.RedCart)
+        shop.start()
+        shop.openSettings()
+        assertNoProblems()
+        shop.tap("Theme Color: Aurora Blue")
+        shop.waitFor("Sunset Orange")
+        assertNoProblems()
+        shop.back()
+        shop.waitUntilGone("Sunset Orange")
+        shop.scrollTo("About App")
+        shop.tap("About App")
+        shop.waitFor("Source Code: Red Cart on GitHub")
+        assertNoProblems()
+        shop.scrollTo("Privacy Policy")
+        shop.tap("Privacy Policy")
+        shop.waitFor("1. What stays on your phone")
+        assertNoProblems()
+    }
+
+    @Test
+    fun theFeedbackPassesGooglesChecks() {
+        assumeTrue("CoolMall asks to log in before it shows any of this", shop.app == TestedApp.RedCart)
+        shop.start()
+        shop.writeFeedback()
+        assertNoProblems()
+        shop.tap("Submit")
+        shop.waitUntilGone("Suggestion")
+        assertNoProblems()
+    }
+
+    @Test
+    fun theChatPassesGooglesChecks() {
+        assumeTrue("CoolMall asks to log in before it shows any of this", shop.app == TestedApp.RedCart)
+        shop.start()
+        shop.openChat()
+        assertNoProblems()
+        shop.server.behave(StubServer.Behavior.FAILS, "/cs/ask")
+        shop.typeHere("Message", "Hello")
+        shop.tap("Send")
+        shop.waitFor("Not sent. Try Again: Hello")
+        assertNoProblems()
+    }
+
+    @Test
     fun theReviewsPassGooglesChecks() {
         shop.start()
         shop.openJug()
@@ -212,6 +276,44 @@ class AccessibilityTest {
         assertNoProblems()
         shop.tap("Pay ¥200")
         shop.waitFor("Pending Shipment")
+        assertNoProblems()
+    }
+
+    @Test
+    fun theStepsOfAnOrderPassGooglesChecks() {
+        assumeTrue("CoolMall asks to log in before it shows any of this", shop.app == TestedApp.RedCart)
+        shop.start()
+        shop.openJug()
+        shop.startOrder()
+        shop.tap("Submit Order")
+        shop.waitFor("Checkout")
+        shop.back()
+        shop.waitUntilGone("Checkout")
+        shop.tap("Cancel Order")
+        shop.waitFor("Select Cancel Reason")
+        assertNoProblems()
+        shop.back()
+        shop.waitUntilGone("Select Cancel Reason")
+        shop.tap("Pay Now")
+        shop.tap("Pay ¥200")
+        shop.waitFor("Pending Receipt", timeout = 90_000)
+        assertNoProblems()
+        shop.tap("View Logistics")
+        shop.waitFor("Logistics Detail")
+        assertNoProblems()
+        shop.back()
+        shop.waitUntilGone("Logistics Detail")
+        shop.tap("Refund")
+        shop.waitFor("Refund Request")
+        assertNoProblems()
+        shop.back()
+        shop.waitUntilGone("Refund Request")
+        shop.tap("Confirm Receipt")
+        shop.waitFor("Cancel")
+        assertNoProblems()
+        shop.tap("Confirm")
+        shop.tap("Review Now")
+        shop.waitFor("Submit Review")
         assertNoProblems()
     }
 
