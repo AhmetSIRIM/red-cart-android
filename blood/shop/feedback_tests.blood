@@ -1,0 +1,50 @@
+namespace shop
+
+priv fn feedback_step(mut app: Shop, msg: FeedbackMsg) { app.on(Msg.Feedback { msg }, mut ui.Cmds.new<Msg>()) }
+
+priv fn write_in(mut app: Shop, field: Field, text: str) { app.write(field, text, ui.doc.Selection {}, 20.0) }
+
+test "a note needs a kind and a text, and then stands at the top of the list" {
+    let app = me_shop(0u64)
+    app.clock = 1798329599i64
+    app.feedback.add(Feedback { written_at: 5i64, kind: .Other, text: "Older", contact: "" })
+    me_step(mut app, .OpenFeedback)
+    feedback_step(mut app, .New)
+    feedback_step(mut app, .Submit)
+    assert app.pages.front() == .Some(.NewFeedback) && screen_labels(app).contains("Please select feedback type")
+    feedback_step(mut app, .Choose { kind: .Problem })
+    write_in(mut app, .FeedbackText, "  \n ")
+    feedback_step(mut app, .Submit)
+    assert app.pages.front() == .Some(.NewFeedback)
+    write_in(mut app, .FeedbackText, " The cart is too small. ")
+    write_in(mut app, .Reach, "kim@example.com")
+    feedback_step(mut app, .Submit)
+    assert app.pages.front() == .Some(.Feedback) && app.feedback.notes.len() == 2u64
+    assert screen_labels(app).contains("Problem · Unprocessed · 2026-12-26 23:59: The cart is too small., Contact: kim@example.com")
+}
+
+test "a half-written note comes back, and too much of a text is cut" {
+    let app = me_shop(0u64)
+    me_step(mut app, .OpenFeedback)
+    feedback_step(mut app, .New)
+    feedback_step(mut app, .Choose { kind: .Suggestion })
+    write_in(mut app, .FeedbackText, "a".repeat(MOST_FEEDBACK_BYTES + 1u64))
+    assert app.feedback_form.text.text.len() == MOST_FEEDBACK_BYTES
+    let again = new_shop()
+    assert again.restore(app.saved_state(0.0).view_of()) && again.pages.shown() == [Page.Feedback, .NewFeedback]
+    assert again.feedback_form.kind == .Some(.Suggestion) && again.feedback_form.text.text == app.feedback_form.text.text
+}
+
+test "notes come back from the file, the oldest are forgotten, and wrong ones are refused" {
+    let book = FeedbackBook {}
+    let note = Feedback { written_at: 1i64, kind: .Other, text: "Hi", contact: "" }
+    for i in 0i64..=50i64 { book.add(Feedback { written_at: i, ..note.clone() }) }
+    assert book.notes.len() == MOST_FEEDBACK && book.notes[0].written_at == 50i64
+    let bytes = book.saved()
+    assert FeedbackBook.restored(bytes.view_of()) is .Some(again) && again.notes == book.notes
+    let blank = FeedbackBook { notes: [Feedback { text: " ", ..note.clone() }] }
+    let late = FeedbackBook { notes: [Feedback { written_at: -1i64, ..note.clone() }] }
+    for wrong in [blank.saved(), late.saved(), std.bytes.of_str("garbage"), bytes.view_of()[0u64..bytes.len() - 1u64].to_vec()] {
+        assert FeedbackBook.restored(wrong.view_of()) is .None
+    }
+}

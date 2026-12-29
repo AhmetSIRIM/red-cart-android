@@ -39,6 +39,7 @@ class MainActivity : Activity() {
                 shop.postEvent(FOOTPRINTS_FILE_EVENT, filesDir.resolve("footprints").path.toByteArray())
                 shop.postEvent(ADDRESSES_FILE_EVENT, filesDir.resolve("addresses").path.toByteArray())
                 shop.postEvent(APPEARANCE_FILE_EVENT, filesDir.resolve("appearance").path.toByteArray())
+                shop.postEvent(FEEDBACK_FILE_EVENT, filesDir.resolve("feedback").path.toByteArray())
                 shop.postEvent(VERSION_EVENT, BuildConfig.VERSION_NAME.toByteArray())
                 connection.attach(shop)
                 shop.postEvent(CONNECTION_EVENT, connection.number.toString().toByteArray())
@@ -94,6 +95,7 @@ class MainActivity : Activity() {
         const val ADDRESSES_FILE_EVENT = -9
         const val APPEARANCE_FILE_EVENT = -10
         const val VERSION_EVENT = -11
+        const val FEEDBACK_FILE_EVENT = -12
         const val CONNECTION = "connection"
         const val PHOTOS = "dummy-data/product-photos"
 

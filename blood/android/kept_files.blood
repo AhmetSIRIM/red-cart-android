@@ -1,4 +1,4 @@
-/// The files that keep the cart, the coupons, the orders, the search history, the footprints and the addresses while the app is closed.
+/// The files that keep what the shop has to remember while the app is closed.
 namespace shop.android
 
 /// A file that keeps something while the app is closed.
@@ -107,6 +107,15 @@ priv fn load_appearance(mut session: Session, path: [u8]) needs { AndroidLog, st
     if !session.app.restore_appearance(bytes.view_of()) {
         AndroidLog.warn("the saved colors are not usable, so the app looks as at first")
         session.appearance_file.refuse(session.app.appearance.saved())
+    }
+    session.surface.inner.window.invalidate()
+}
+
+priv fn load_feedback(mut session: Session, path: [u8]) needs { AndroidLog, std.sys.Fs } {
+    let .Some(bytes) = session.feedback_file.open(path, session.app.feedback.saved()) else { return }
+    if !session.app.restore_feedback(bytes.view_of()) {
+        AndroidLog.warn("the saved feedback is not usable, so there is none")
+        session.feedback_file.refuse(session.app.feedback.saved())
     }
     session.surface.inner.window.invalidate()
 }

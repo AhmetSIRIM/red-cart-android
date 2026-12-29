@@ -707,6 +707,18 @@ fun ShopRobot.openSettings() {
     waitFor("Privacy & Agreement")
 }
 
+/** From any tab to a new note about the app with everything filled in, which is not submitted. */
+fun ShopRobot.writeFeedback() {
+    openMe()
+    scrollTo("Feedback")
+    tap("Feedback")
+    tap("Submit Feedback")
+    waitFor("Suggestion")
+    tap("Problem")
+    write("Feedback Content", "The red door is hard to find")
+    write("Contact (Optional)", "555 0177")
+}
+
 /** From any tab to the addresses of the reader. */
 fun ShopRobot.openAddresses() {
     openMe()

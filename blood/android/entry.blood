@@ -21,6 +21,7 @@ priv struct Session {
     footprints_file: KeptFile = KeptFile { name: "footprints" }
     addresses_file: KeptFile = KeptFile { name: "addresses" }
     appearance_file: KeptFile = KeptFile { name: "appearance" }
+    feedback_file: KeptFile = KeptFile { name: "feedback" }
     /// Whether the bars of Android fit a dark shop. MainActivity makes them fit the phone at first.
     dark_bars: bool = false
     /// The latest frame as TalkBack reads it; empty while no screen reader is on.
@@ -51,6 +52,8 @@ priv const ADDRESSES_FILE_EVENT: i32 = -9
 priv const APPEARANCE_FILE_EVENT: i32 = -10
 /// The version of the app, as a reader sees it.
 priv const VERSION_EVENT: i32 = -11
+/// The path of the file that keeps the feedback of the reader.
+priv const FEEDBACK_FILE_EVENT: i32 = -12
 
 priv fn scaled(curve: [u8], line: shop.LineSize) -> shop.LineSize {
     line.resized(ui.android.scaled_size(curve, line.size))
@@ -278,6 +281,8 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
                 load_addresses(mut session, text)
             } else if ev.a == APPEARANCE_FILE_EVENT {
                 load_appearance(mut session, text)
+            } else if ev.a == FEEDBACK_FILE_EVENT {
+                load_feedback(mut session, text)
             } else if ev.a == VERSION_EVENT {
                 session.app.version = shown_version(text)
             } else if ev.a == CONNECTION_EVENT {
@@ -336,6 +341,7 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
         keep(mut session.footprints_file, session.app.footprints.saved())
         keep(mut session.addresses_file, session.app.addresses.saved())
         keep(mut session.appearance_file, session.app.appearance.saved())
+        keep(mut session.feedback_file, session.app.feedback.saved())
         let state = session.app.saved_state(session.surface.inner.window.scroll_of(shop.feed_scroll()))
         let dirty = state != session.saved_state
         session.saved_state = move state

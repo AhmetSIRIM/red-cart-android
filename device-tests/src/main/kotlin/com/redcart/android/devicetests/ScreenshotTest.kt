@@ -159,6 +159,14 @@ class ScreenshotTest {
         shop.tap("Privacy Policy")
         shop.waitFor("1. What stays on your phone")
         compare("legal")
+        shop.back()
+        shop.waitUntilGone("1. What stays on your phone")
+        shop.back()
+        shop.waitUntilGone("Source Code: Red Cart on GitHub")
+        shop.back()
+        shop.waitUntilGone("Privacy & Agreement")
+        shop.writeFeedback()
+        compare("feedback")
         assertEquals("", changed.joinToString("\n"))
     }
 

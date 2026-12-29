@@ -77,6 +77,9 @@ pub enum Field {
     Contact
     Phone
     Street
+    /// The two on the page to write feedback on.
+    FeedbackText
+    Reach
 }
 
 /// The fields that the reader can write in now.
@@ -88,6 +91,7 @@ pub fn Shop.fields(s: Shop) -> Vec<Field> {
         .Some(.Search) => [Field.Search]
         // They are out of reach behind the sheet.
         .Some(.Address) => if s.address_form.picker.sheet.shown { [] } else { [Field.Contact, Field.Phone, Field.Street] }
+        .Some(.NewFeedback) => [Field.FeedbackText, Field.Reach]
         .Some(_) | .None => []
     }
 }
@@ -102,13 +106,15 @@ pub fn Field.id(field: Field) -> ui.Id {
         .Contact => address_field_in(page_root(.Address), "contact")
         .Phone => address_field_in(page_root(.Address), "phone")
         .Street => address_field_in(page_root(.Address), "street")
+        .FeedbackText => feedback_field_in(page_root(.NewFeedback), "text")
+        .Reach => feedback_field_in(page_root(.NewFeedback), "reach")
     }
 }
 
 /// The button that the special key of the keyboard stands for.
 pub fn Field.submit_button(field: Field) -> Option<ui.Id> {
     match field {
-        .Remark | .LeastPrice | .MostPrice | .Contact | .Phone | .Street => .None
+        .Remark | .LeastPrice | .MostPrice | .Contact | .Phone | .Street | .FeedbackText | .Reach => .None
         .Results => .Some(search_button_in(results_bars_in(page_root(.Results))))
         .Search => .Some(search_button_in(search_screen_in(page_root(.Search))))
     }
@@ -123,6 +129,8 @@ priv fn Field.fitting(field: Field, text: str) -> str {
         .Contact => fitting_line(text, MOST_CONTACT_BYTES)
         .Phone => fitting_line(text, MOST_PHONE_BYTES)
         .Street => fitting_text(text, MOST_STREET_BYTES)
+        .FeedbackText => fitting_text(text, MOST_FEEDBACK_BYTES)
+        .Reach => fitting_line(text, MOST_REACH_BYTES)
     }
 }
 
@@ -137,6 +145,8 @@ pub fn Shop.writing(s: Shop, field: Field) -> Option<Writing> {
         .Contact => .Some(s.address_form.contact.clone())
         .Phone => .Some(s.address_form.phone.clone())
         .Street => .Some(s.address_form.street.clone())
+        .FeedbackText => .Some(s.feedback_form.text.clone())
+        .Reach => .Some(s.feedback_form.contact.clone())
     }
 }
 
@@ -156,6 +166,8 @@ priv fn change_writing(mut s: Shop, field: Field, change: |mut Writing| -> ()) {
         .Contact => change(mut s.address_form.contact)
         .Phone => change(mut s.address_form.phone)
         .Street => change(mut s.address_form.street)
+        .FeedbackText => change(mut s.feedback_form.text)
+        .Reach => change(mut s.feedback_form.contact)
     }
 }
 
@@ -182,6 +194,7 @@ pub fn Shop.field_scroll(s: Shop, field: Field) -> Option<(ui.Id, f32)> {
         // They are at the top of their pages.
         .Results | .Search => .None
         .LeastPrice | .MostPrice => .Some((filter_scroll_in(ui.key("window")), price_fields_offset(product_screen(s, s.feed.width, 1.0))))
+        .FeedbackText | .Reach => .Some((s.page_scroll()?, feedback_field_offset(field, s.feedback_form, product_screen(s, s.feed.width, 1.0), s.glyphs)))
         .Contact | .Phone | .Street => .Some((s.page_scroll()?, address_field_offset(field, s.address_form.area, product_screen(s, s.feed.width, 1.0), s.glyphs)))
     }
 }

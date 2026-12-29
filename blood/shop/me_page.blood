@@ -7,6 +7,7 @@ pub enum MeMsg {
     OpenAddresses
     OpenCoupons
     OpenFootprints
+    OpenFeedback
     OpenAbout
     OpenSettings
     /// A tap on a product the reader has looked at.
@@ -32,6 +33,7 @@ priv fn on_me(mut s: Shop, msg: MeMsg) {
         .OpenOrders { status } => s.open_orders(status)
         .OpenCoupons => open_coupons(mut s)
         .OpenFootprints => open_footprints(mut s)
+        .OpenFeedback => s.pages.open(.Feedback)
         .OpenAbout => s.pages.open(.About)
         .OpenSettings => open_settings(mut s)
         .OpenAddresses => open_addresses(mut s, false)

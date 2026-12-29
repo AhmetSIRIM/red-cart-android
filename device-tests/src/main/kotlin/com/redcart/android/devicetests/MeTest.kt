@@ -6,7 +6,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 
-/** The tab about the reader, and the orders and addresses it leads to. */
+/** The tab about the reader, and the pages it leads to. */
 class MeTest {
     @get:Rule
     val shop = ShopRobot()
@@ -177,6 +177,21 @@ class MeTest {
         shop.scrollTo("Privacy Policy")
         shop.tap("Privacy Policy")
         shop.waitFor("1. What stays on your phone")
+    }
+
+    @Test
+    fun aNoteAboutTheAppIsStillThereAfterTheAppWasKilled() {
+        shop.start()
+        shop.writeFeedback()
+        shop.tap("Submit")
+        shop.waitUntilGone("Suggestion")
+        shop.waitForAll("Problem · Unprocessed", "The red door is hard to find", "555 0177")
+        shop.kill()
+        shop.start()
+        shop.openMe()
+        shop.scrollTo("Feedback")
+        shop.tap("Feedback")
+        shop.waitForAll("Problem · Unprocessed", "The red door is hard to find", "555 0177")
     }
 
     /** From nothing to an order that is not paid. */
