@@ -42,6 +42,7 @@ class MainActivity : Activity() {
                 shop.postEvent(APPEARANCE_FILE_EVENT, filesDir.resolve("appearance").path.toByteArray())
                 shop.postEvent(FEEDBACK_FILE_EVENT, filesDir.resolve("feedback").path.toByteArray())
                 shop.postEvent(CHAT_FILE_EVENT, filesDir.resolve("chat").path.toByteArray())
+                shop.postEvent(GUIDE_FILE_EVENT, filesDir.resolve("guide").path.toByteArray())
                 shop.postEvent(VERSION_EVENT, BuildConfig.VERSION_NAME.toByteArray())
                 connection.attach(shop)
                 shop.postEvent(CONNECTION_EVENT, connection.number.toString().toByteArray())
@@ -100,6 +101,7 @@ class MainActivity : Activity() {
         const val FEEDBACK_FILE_EVENT = -12
         const val CHAT_FILE_EVENT = -13
         const val LANGUAGE_EVENT = -14
+        const val GUIDE_FILE_EVENT = -15
         const val CONNECTION = "connection"
         const val PHOTOS = "dummy-data/product-photos"
 

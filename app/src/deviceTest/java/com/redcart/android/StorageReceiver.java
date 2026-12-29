@@ -13,7 +13,7 @@ import java.nio.file.Files;
 public final class StorageReceiver extends BroadcastReceiver {
     private static final int READY = 1;
     /** What a test can replace, by the name of the file. */
-    private static final String[] FILES = {"cart", "searches"};
+    private static final String[] FILES = {"cart", "searches", "guide"};
 
     @Override public void onReceive(Context context, Intent intent) {
         File folder = context.getFilesDir();

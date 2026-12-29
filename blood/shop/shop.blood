@@ -39,6 +39,7 @@ pub enum Msg {
     Feedback { msg: FeedbackMsg }
     Chat { msg: ChatMsg }
     Me { msg: MeMsg }
+    Guide { msg: GuideMsg }
     /// Asks once more for what did not come.
     RetryFeed
     RetryProduct
@@ -101,6 +102,7 @@ pub struct Shop {
     /// What the phone itself speaks.
     priv system_language: Language
     pub settings: Settings
+    pub guide: Guide
     pub feedback: FeedbackBook
     pub feedback_form: FeedbackForm
     pub chat: Chat
@@ -133,7 +135,7 @@ pub fn Shop.new(move profile: Profile, move addresses: AddressBook, move provinc
     Shop {
         safe_area: ui.Insets.all(0.0), text_sizes: TextSizes {}, palette: Appearance {}.palette(false), glyphs: move glyphs, profile: move profile, addresses: move addresses, provinces: move provinces, photos: PhotoStore.new()
         tab: .Home, feed: Feed.new(), cart_tab: ScrollPlace {}, pages: PageStack.new(), search: Search {}, history: SearchHistory {}, product: .None, arrival: .Here, coupon_sheet: CouponSheet {}, wallet: CouponWallet {}, comment_list: CommentList {}, results: Results.new(ResultQuery {}), types: TypeList {}, category: Category {}
-        cart: Cart {}, unchecked: [], order: .None, orders: OrderBook {}, order_list: OrderList {}, carrier: move carrier, address_list: AddressList {}, address_form: AddressForm {}, footprints: Footprints {}, trail: Feed.shaped(.Tiles), explained_coupons: [], appearance: Appearance {}, system_dark: false, system_language: .English, settings: Settings {}, feedback: FeedbackBook {}, feedback_form: FeedbackForm {}, chat: Chat {}, legal_kind: .Agreement, legal_texts: move legal_texts, version: "", link: .None, me: Me {}, order_turned_ns: 0u64, toast: Toast {}, height: 0.0, clock: 0i64, now_ns: 0u64, wants_stillness: false
+        cart: Cart {}, unchecked: [], order: .None, orders: OrderBook {}, order_list: OrderList {}, carrier: move carrier, address_list: AddressList {}, address_form: AddressForm {}, footprints: Footprints {}, trail: Feed.shaped(.Tiles), explained_coupons: [], appearance: Appearance {}, system_dark: false, system_language: .English, settings: Settings {}, guide: Guide {}, feedback: FeedbackBook {}, feedback_form: FeedbackForm {}, chat: Chat {}, legal_kind: .Agreement, legal_texts: move legal_texts, version: "", link: .None, me: Me {}, order_turned_ns: 0u64, toast: Toast {}, height: 0.0, clock: 0i64, now_ns: 0u64, wants_stillness: false
         restored: .None, is_resumed: false, glyphs_changed: false, outbox: []
     }
 }
@@ -170,6 +172,7 @@ pub fn Shop.page_scroll(s: Shop) -> Option<ui.Id> {
         .About => .Some(about_scroll_in(root))
         .Profile => .Some(profile_scroll_in(root))
         .Legal => .Some(legal_scroll_in(root))
+        .Guide => .Some(guide_scroll_in(root, s.guide))
         .Feedback => if s.feedback.notes.is_empty() { .None } else { .Some(feedback_scroll_in(root)) }
         .NewFeedback => .Some(feedback_form_scroll_in(root))
         .Chat => if s.chat.log.messages.is_empty() { .None } else { .Some(chat_scroll_in(root)) }
@@ -219,7 +222,7 @@ pub fn Shop.page_scrolled(mut s: Shop, offset: f32) -> bool {
     s.pages.scrolled(page, offset)
     match page {
         .Product => bar_opacity(before) != bar_opacity(offset)
-        .Search | .Results | .Comments | .Addresses | .Address | .Coupons | .Footprints | .Settings | .About | .Profile | .Legal | .Feedback | .NewFeedback => false
+        .Search | .Results | .Comments | .Addresses | .Address | .Coupons | .Footprints | .Settings | .About | .Profile | .Legal | .Guide | .Feedback | .NewFeedback => false
         .Chat => brings_other_messages(s, before, offset)
         .Cart => brings_other_lines(s, product_screen(s, s.feed.width, 1.0), before, offset)
         .Orders => brings_other_orders(s, before, offset)
@@ -233,7 +236,7 @@ pub fn Shop.list_end(s: Shop) -> Option<ui.Id> {
     let scroll = s.page_scroll()?
     match s.pages.front()? {
         .Comments => .Some(scroll.child("cards").child("footer"))
-        .Search | .Results | .Product | .Cart | .Orders | .Order | .Addresses | .Address | .Coupons | .Footprints | .Settings | .About | .Profile | .Legal | .Feedback | .NewFeedback | .Chat => .None
+        .Search | .Results | .Product | .Cart | .Orders | .Order | .Addresses | .Address | .Coupons | .Footprints | .Settings | .About | .Profile | .Legal | .Guide | .Feedback | .NewFeedback | .Chat => .None
     }
 }
 
@@ -250,7 +253,7 @@ pub fn Shop.shows_spinner(s: Shop) -> bool {
         .Results => if s.results.filter.shown { s.types.state == .Loading } else { s.results.found.pages.state == .Loading }
         .Product => s.product is .None && !(s.arrival is .Failed { .. })
         .Comments => s.comment_list.pages.state == .Loading
-        .Cart | .Orders | .Order | .Addresses | .Address | .Coupons | .Footprints | .Settings | .About | .Profile | .Legal | .Feedback | .NewFeedback | .Chat => false
+        .Cart | .Orders | .Order | .Addresses | .Address | .Coupons | .Footprints | .Settings | .About | .Profile | .Legal | .Guide | .Feedback | .NewFeedback | .Chat => false
     }
 }
 
@@ -292,7 +295,7 @@ pub fn Shop.sheet_shown(s: Shop) -> bool {
         .Some(.Addresses) => s.address_list.asks
         .Some(.Address) => s.address_form.picker.sheet.shown
         .Some(.Settings) => s.settings.sheet.shown
-        .Some(.Search) | .Some(.Comments) | .Some(.Cart) | .Some(.Orders) | .Some(.Coupons) | .Some(.Footprints) | .Some(.About) | .Some(.Profile) | .Some(.Legal) | .Some(.Feedback) | .Some(.NewFeedback) | .Some(.Chat) | .None => false
+        .Some(.Search) | .Some(.Comments) | .Some(.Cart) | .Some(.Orders) | .Some(.Coupons) | .Some(.Footprints) | .Some(.About) | .Some(.Profile) | .Some(.Legal) | .Some(.Feedback) | .Some(.NewFeedback) | .Some(.Chat) | .Some(.Guide) | .None => false
     }
 }
 
@@ -304,7 +307,8 @@ pub fn Shop.sheet_pulled(s: Shop) -> bool {
 /// The photos to open, the most wanted first, as many as fit in [limit] bytes.
 pub fn Shop.wanted_photos(s: Shop, limit: u64) -> Vec<Photo> {
     match s.pages.front() {
-        .None => tab_photos(s, limit)
+        // The feed gets ready behind the guide.
+        .None | .Some(.Guide) => tab_photos(s, limit)
         .Some(.Search) | .Some(.Addresses) | .Some(.Address) | .Some(.Coupons) | .Some(.Settings) | .Some(.About) | .Some(.Profile) | .Some(.Legal) | .Some(.Feedback) | .Some(.NewFeedback) | .Some(.Chat) => []
         .Some(.Footprints) => s.trail.wanted_photos(limit)
         .Some(.Results) => results_photos(s, limit)
@@ -357,6 +361,7 @@ priv fn draw_page(s: Shop, page: Page, width: f32, slid: f32, mut v: ui.View<Msg
         .Feedback => draw_feedback_list(s.feedback, screen, s.glyphs, Msg.Close { page }, { msg => Msg.Feedback { msg } }, mut v)
         .NewFeedback => draw_feedback_form(s.feedback_form, screen, s.glyphs, Msg.Close { page }, { msg => Msg.Feedback { msg } }, mut v)
         .Settings => draw_settings(s.appearance, screen, s.glyphs, Msg.Close { page }, { msg => Msg.Settings { msg } }, mut v)
+        .Guide => draw_guide(s.guide, screen, s.glyphs, Msg.Close { page }, { msg => Msg.Guide { msg } }, mut v)
         .Profile => draw_profile(s.profile, screen, s.glyphs, Msg.Close { page }, mut v)
         .About => { let links = about_links(); draw_about(s.version, links, screen, s.glyphs, Msg.Close { page }, { msg => Msg.About { msg } }, mut v) }
         .Legal => draw_legal(s.legal_texts.text(s.legal_kind, s.language()), screen, s.glyphs, Msg.Close { page }, mut v)
@@ -377,7 +382,7 @@ priv fn comes_from_front(s: Shop, msg: Msg) -> bool {
         .SelectTab | .Open | .OpenSearch | .RetryFeed | .Category | .Me => .None
         .Close { page } => .Some(page)
         // A finger that is already down goes on moving what it holds.
-        .DragPhotos | .Picker { msg: .Sheet } | .Coupon { msg: .Sheet } | .Order { msg: .Coupon { msg: .Sheet } } | .Order { msg: .Choice } | .Orders { msg: .SlideTabs } | .Address { msg: .Area { msg: .Sheet } } | .Settings { msg: .Sheet } | .Me { msg: .SlideFootprints } => return true
+        .DragPhotos | .Picker { msg: .Sheet } | .Coupon { msg: .Sheet } | .Order { msg: .Coupon { msg: .Sheet } } | .Order { msg: .Choice } | .Orders { msg: .SlideTabs } | .Address { msg: .Area { msg: .Sheet } } | .Settings { msg: .Sheet } | .Me { msg: .SlideFootprints } | .Guide { msg: .Drag } => return true
         // These come from a clock.
         .Cart { msg: .Deleted } | .HideToast | .TimePassed => return true
         .Picker | .Coupon | .OpenComments | .OpenCart | .OpenChat | .RetryProduct => .Some(.Product)
@@ -393,6 +398,7 @@ priv fn comes_from_front(s: Shop, msg: Msg) -> bool {
         .Coupons => .Some(.Coupons)
         .Settings => .Some(.Settings)
         .About => .Some(.About)
+        .Guide => .Some(.Guide)
         .Feedback { msg: .New } => .Some(.Feedback)
         .Feedback => .Some(.NewFeedback)
         .Chat => .Some(.Chat)
@@ -439,7 +445,7 @@ impl ui.App<Msg> for Shop {
                 .Some(.Addresses) => draw_delete_question(s, width, mut v)
                 .Some(.Address) => draw_area_sheet(s, width, mut v)
                 .Some(.Settings) => draw_settings_sheet(s.settings, s.appearance, product_screen(s, width, 1.0), s.glyphs, { msg => Msg.Settings { msg } }, mut v)
-                .Some(.Search) | .Some(.Comments) | .Some(.Cart) | .Some(.Orders) | .Some(.Coupons) | .Some(.Footprints) | .Some(.About) | .Some(.Profile) | .Some(.Legal) | .Some(.Feedback) | .Some(.NewFeedback) | .Some(.Chat) | .None => {}
+                .Some(.Search) | .Some(.Comments) | .Some(.Cart) | .Some(.Orders) | .Some(.Coupons) | .Some(.Footprints) | .Some(.About) | .Some(.Profile) | .Some(.Legal) | .Some(.Feedback) | .Some(.NewFeedback) | .Some(.Chat) | .Some(.Guide) | .None => {}
             }
             draw_toast(s.toast, product_screen(s, width, 1.0), s.glyphs, mut v)
         }
@@ -450,7 +456,7 @@ impl ui.App<Msg> for Shop {
         match msg {
             .SelectTab { tab } => select_tab(mut s, tab)
             .Open { index } => s.open_product(s.feed.cards.view_of()[index].product.id)
-            .Close { page } => { if page == .Order { on_order(mut s, .Back, mut cmds) } else { s.pages.close_front() } }
+            .Close { page } => match page { .Order => on_order(mut s, .Back, mut cmds), .Guide => close_guide(mut s), _ => s.pages.close_front() }
             .DragPhotos { event } => drag_photos(mut s, event)
             .Picker { msg } => on_picker(mut s, msg, mut cmds)
             .Coupon { msg } => on_coupon(mut s, msg, mut cmds)
@@ -473,6 +479,7 @@ impl ui.App<Msg> for Shop {
             .Feedback { msg } => on_feedback(mut s, msg, mut cmds)
             .Chat { msg } => on_chat(mut s, msg)
             .Me { msg } => on_me(mut s, msg)
+            .Guide { msg } => on_guide(mut s, msg)
             .RetryFeed => s.feed.pages.retry()
             .RetryProduct => retry_product(mut s)
             .RetryComments => retry_comments(mut s)

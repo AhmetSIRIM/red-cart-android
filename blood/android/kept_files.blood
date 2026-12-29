@@ -131,3 +131,13 @@ priv fn load_chat(mut session: Session, path: [u8]) needs { AndroidLog, std.sys.
     }
     session.surface.inner.window.invalidate()
 }
+
+/// Without the file this is the first start, which begins with the guide.
+priv fn load_guide(mut session: Session, path: [u8]) needs { AndroidLog, std.sys.Fs } {
+    if session.guide_file.open(path, session.app.guide.saved()) is .Some(bytes) && !session.app.restore_guide(bytes.view_of()) {
+        AndroidLog.warn("it is not known whether the reader has seen the guide, so it opens again")
+        session.guide_file.refuse(session.app.guide.saved())
+    }
+    session.app.introduce()
+    session.surface.inner.window.invalidate()
+}

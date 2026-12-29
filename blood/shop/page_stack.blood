@@ -3,12 +3,12 @@ namespace shop
 
 /// Every page that can lie over the tabs. Each is there at most once.
 @derive(Copy, Eq, Show)
-pub enum Page { Search, Results, Product, Comments, Cart, Orders, Order, Addresses, Address, Coupons, Footprints, Settings, About, Legal, Feedback, NewFeedback, Chat, Profile }
+pub enum Page { Search, Results, Product, Comments, Cart, Orders, Order, Addresses, Address, Coupons, Footprints, Settings, About, Legal, Feedback, NewFeedback, Chat, Profile, Guide }
 
-priv const PAGES: [Page; 18] = [.Search, .Results, .Product, .Comments, .Cart, .Orders, .Order, .Addresses, .Address, .Coupons, .Footprints, .Settings, .About, .Legal, .Feedback, .NewFeedback, .Chat, .Profile]
+priv const PAGES: [Page; 19] = [.Search, .Results, .Product, .Comments, .Cart, .Orders, .Order, .Addresses, .Address, .Coupons, .Footprints, .Settings, .About, .Legal, .Feedback, .NewFeedback, .Chat, .Profile, .Guide]
 
 /// The name of a page among the items on the screen.
-pub fn Page.key(page: Page) -> str { match page { .Search => "search", .Results => "results", .Product => "product", .Comments => "comments", .Cart => "cart", .Orders => "orders", .Order => "order", .Addresses => "addresses", .Address => "address", .Coupons => "coupons", .Footprints => "footprints", .Settings => "settings", .About => "about", .Legal => "legal", .Feedback => "feedback", .NewFeedback => "new-feedback", .Chat => "chat", .Profile => "profile" } }
+pub fn Page.key(page: Page) -> str { match page { .Search => "search", .Results => "results", .Product => "product", .Comments => "comments", .Cart => "cart", .Orders => "orders", .Order => "order", .Addresses => "addresses", .Address => "address", .Coupons => "coupons", .Footprints => "footprints", .Settings => "settings", .About => "about", .Legal => "legal", .Feedback => "feedback", .NewFeedback => "new-feedback", .Chat => "chat", .Profile => "profile", .Guide => "guide" } }
 
 /// The item that holds everything a page draws.
 priv fn page_root(page: Page) -> ui.Id {

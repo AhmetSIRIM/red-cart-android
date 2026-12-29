@@ -47,10 +47,11 @@ priv fn is_content(label: str) -> bool {
 
 test "nothing the app says stays English in Turkish" {
     let left: Vec<str> = []
-    for page in 0u64..23u64 {
+    for page in 0u64..27u64 {
         let app = match page {
             0 => me_shop(3u64), 1 => settings_shop(), 2 => chatting_shop(), 3 => listing_shop(4u64), 4 => paid_shop(), 5 => received_shop(), 6 => ordering_shop()
             7 => shop_with_results(ProductQuery {}), 8 => shop_with_filter(), 9 => searching_shop(), 10 => opened_shop(1u64), 11 => shop_on_cart_tab(2u64), 12 => shop_on_category_tab(), 13 => started_shop(PHONE)
+            23 | 24 | 25 | 26 => introduced_shop()
             _ => me_shop(1u64)
         }
         match page {
@@ -59,6 +60,7 @@ test "nothing the app says stays English in Turkish" {
             20 => { me_step(mut app, .OpenFeedback); feedback_step(mut app, .New) }
             21 => { me_step(mut app, .OpenAddresses); list_tap(mut app, .New) }
             22 => { me_step(mut app, .OpenAddresses); list_tap(mut app, .AskToDelete { id: 1u64 }) }
+            24 | 25 | 26 => { for _ in 23u64..page { guide_step(mut app, .Next) } }
             _ => {}
         }
         let english = screen_labels(app)

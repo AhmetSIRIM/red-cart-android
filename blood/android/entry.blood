@@ -23,6 +23,7 @@ priv struct Session {
     appearance_file: KeptFile = KeptFile { name: "appearance" }
     feedback_file: KeptFile = KeptFile { name: "feedback" }
     chat_file: KeptFile = KeptFile { name: "chat" }
+    guide_file: KeptFile = KeptFile { name: "guide" }
     /// Whether the bars of Android fit a dark shop. MainActivity makes them fit the phone at first.
     dark_bars: bool = false
     /// The latest frame as TalkBack reads it; empty while no screen reader is on.
@@ -57,9 +58,10 @@ priv const VERSION_EVENT: i32 = -11
 priv const FEEDBACK_FILE_EVENT: i32 = -12
 /// The path of the file that keeps the talk with the customer service.
 priv const CHAT_FILE_EVENT: i32 = -13
-
 /// The language of the phone, in the two letters that Android gives it.
 priv const LANGUAGE_EVENT: i32 = -14
+/// The path of the file that keeps whether the reader has seen the guide.
+priv const GUIDE_FILE_EVENT: i32 = -15
 
 priv fn scaled(curve: [u8], line: shop.LineSize) -> shop.LineSize {
     line.resized(ui.android.scaled_size(curve, line.size))
@@ -294,6 +296,8 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
                 load_feedback(mut session, text)
             } else if ev.a == CHAT_FILE_EVENT {
                 load_chat(mut session, text)
+            } else if ev.a == GUIDE_FILE_EVENT {
+                load_guide(mut session, text)
             } else if ev.a == VERSION_EVENT {
                 session.app.version = shown_version(text)
             } else if ev.a == CONNECTION_EVENT {
@@ -311,7 +315,7 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
             // Android reads the tree right after the wait, without a frame in between.
             if !session.screen_reader_on { session.reader_tree.clear() } else if !session.reader_waits { show_reader(mut session) }
         } else if kind == ui.android.EV_ACCESS_ACTION {
-            if !turn_photo(mut session, ev, text) && !slide_products(mut session, ev, text) && !replace_writing(mut session, ev, text) { let _ = session.surface.scroll_page(ev) }
+            if !turn_photo(mut session, ev, text) && !turn_guide(mut session, ev, text) && !slide_products(mut session, ev, text) && !replace_writing(mut session, ev, text) { let _ = session.surface.scroll_page(ev) }
         } else if take_edit(mut session, ev, text) {
         } else if kind == ui.android.EV_EDITOR_READY {
             // From now on `Surface.overlay` leaves out the text below the editor.
@@ -357,6 +361,7 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
         keep(mut session.appearance_file, session.app.appearance.saved())
         keep(mut session.feedback_file, session.app.feedback.saved())
         keep(mut session.chat_file, session.app.chat.log.saved())
+        keep(mut session.guide_file, session.app.guide.saved())
         let state = session.app.saved_state(session.surface.inner.window.scroll_of(shop.feed_scroll()))
         let dirty = state != session.saved_state
         session.saved_state = move state

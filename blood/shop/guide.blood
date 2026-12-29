@@ -1,0 +1,194 @@
+/// The pages that introduce the app, laid out as CoolMall's `GuideScreen`: see `licenses/CoolMall.txt`.
+namespace shop
+
+@derive(Copy)
+pub struct Guide {
+    priv place: Gallery = Gallery {}
+    /// Whether the reader has closed it once. Until then every start opens it.
+    pub seen: bool = false
+}
+
+@derive(Copy, Eq)
+pub enum GuideMsg {
+    Drag { event: ui.DragEvent }
+    Next
+}
+
+priv struct GuidePage {
+    icon: Icon
+    title: str
+    text: str
+}
+
+priv const GUIDE_LENGTH: u64 = 4u64
+
+priv fn guide_pages() -> [GuidePage; 4] {
+    [
+        GuidePage { icon: .Cart, title: "Red Cart, an Experiment", text: "A shop app for Android, written in Blood. Open source, for everyone to read and to try." }
+        GuidePage { icon: .Pencil, title: "Every Pixel by Blood", text: "No Compose and no Android widgets. Blood draws the pages itself, down to the last button." }
+        GuidePage { icon: .Truck, title: "A Whole Order, Step by Step", text: "Search, cart, coupons, payment and delivery. None of it is real, so buy whatever you like." }
+        GuidePage { icon: .Tiles, title: "Two Apps to Compare", text: "Modeled on CoolMall, which is written in Kotlin. The same pages in both show what Blood can do." }
+    ]
+}
+
+priv const SAVED_GUIDE: str = "guide"
+
+/// Whether it was seen, as a file, for `Shop.restore_guide`.
+pub fn Guide.saved(g: Guide) -> Vec<u8> { pack_saved(SAVED_GUIDE, g.seen) }
+
+/// Takes what a host has kept from an earlier run. Returns false when [bytes] are not that.
+pub fn Shop.restore_guide(mut s: Shop, bytes: [u8]) -> bool {
+    let saved: Option<bool> = unpack_saved(SAVED_GUIDE, bytes)
+    let .Some(seen) = saved else { return false }
+    s.guide.seen = seen
+    true
+}
+
+/// Opens the guide for a reader who has not seen it. One that came back with the screen stays where it is.
+pub fn Shop.introduce(mut s: Shop) { if !s.guide.seen && !s.shows(.Guide) { open_guide(mut s) } }
+
+priv fn open_guide(mut s: Shop) {
+    s.guide.place = Gallery {}
+    s.pages.open(.Guide)
+}
+
+priv fn restore_guide_page(mut s: Shop, page: u64) -> bool {
+    if page >= GUIDE_LENGTH { return false }
+    open_guide(mut s)
+    s.guide.place = Gallery { page }
+    true
+}
+
+priv fn close_guide(mut s: Shop) {
+    s.guide.seen = true
+    s.pages.close_front()
+}
+
+/// The item that says which page of the guide is shown, for a screen reader to turn them with.
+pub fn Shop.guide_item(s: Shop) -> Option<ui.Id> { if s.pages.front() == .Some(.Guide) { .Some(page_root(.Guide).child("guide").child("bottom").child("marks").child("spoken")) } else { .None } }
+
+/// The page of the guide after the shown one, or before it.
+pub fn Shop.guide_page_beside(s: Shop, turn: Turn) -> Option<u64> {
+    let page = s.guide.place.page
+    match turn {
+        .Next => if page + 1u64 < GUIDE_LENGTH { .Some(page + 1u64) } else { .None }
+        .Previous => if page > 0u64 { .Some(page - 1u64) } else { .None }
+    }
+}
+
+pub fn Shop.show_guide_page(mut s: Shop, page: u64) { s.guide.place = Gallery { page } }
+
+priv fn on_guide(mut s: Shop, msg: GuideMsg) {
+    match msg {
+        .Drag { event } => s.guide.place.drag(event, s.feed.width, GUIDE_LENGTH, s.now_ns)
+        .Next => if s.guide_page_beside(.Next) is .Some(page) { s.show_guide_page(page) } else { close_guide(mut s) }
+    }
+}
+
+priv const GUIDE_PICTURE: f32 = 240.0
+/// The picture shrinks to this on a low screen before the page has to scroll.
+priv const LEAST_GUIDE_PICTURE: f32 = 80.0
+priv const GUIDE_MARK: f32 = 8.0
+/// How much wider the mark of the shown page is.
+priv const GUIDE_MARK_GROWTH: f32 = 16.0
+priv const GUIDE_BUTTON: f32 = 120.0
+priv const LAST_GUIDE_BUTTON: f32 = 160.0
+
+priv fn guide_scroll_in(screen: ui.Id, g: Guide) -> ui.Id { screen.child("guide").child("pages").child("page-${g.place.page}").child("scroll") }
+
+priv fn guide_top(s: ProductScreen) -> f32 { s.safe_area.top + std.num.max(TOUCH_SIZE, s.sizes.heading.height) + SCREEN_PAD }
+
+priv fn guide_bottom(s: ProductScreen) -> f32 { GUIDE_MARK + std.num.max(action_face_height(s), TOUCH_SIZE) + 3.0 * SCREEN_PAD + s.safe_area.bottom }
+
+/// Declares one page in the middle of [height], which it scrolls in when it is taller.
+priv fn draw_guide_page<Msg>(page: GuidePage, height: f32, s: ProductScreen, glyphs: GlyphWidths, drag: |ui.DragEvent| -> Msg, mut v: ui.View<Msg>) {
+    let (title, text) = (s.say(page.title), s.say(page.text))
+    let (big, small) = (s.sizes.large_price, s.sizes.name)
+    let width = std.num.max(s.width - 4.0 * SCREEN_PAD, 1.0)
+    let title_lines = break_lines(title, big.size, 700u16, width, 0u16, glyphs)
+    let text_lines = break_lines(text, small.size, 400u16, width, 0u16, glyphs)
+    let words = title_lines.len().to_f32() * big.height + text_lines.len().to_f32() * small.height + 5.0 * SCREEN_PAD
+    let side = std.num.clamp(height - words, LEAST_GUIDE_PICTURE, GUIDE_PICTURE)
+    let disc = v.style(ui.Style { corners: .Circle, bg: .Some(s.palette.accent.with_alpha(TINT)) })
+    let title_style = v.style(ui.Style { color: .Some(s.palette.ink), font: ui.Font.aligned(big.size, ui.FACE_BOLD, .Center) })
+    let text_style = v.style(ui.Style { color: .Some(s.palette.secondary), font: ui.Font.aligned(small.size, ui.FACE_REGULAR, .Center) })
+    let spoken = spoken_style(mut v)
+    v.scroll("scroll", ui.Box { w: .Fixed(s.width), h: .Fill }) { mut v =>
+        v.col("page", ui.Box { min_h: height, align: .Center, justify: .Center, pad: ui.Insets.xy(2.0 * SCREEN_PAD, SCREEN_PAD) }) { mut v =>
+            v.row("picture", ui.Box { w: .Fixed(side), h: .Fixed(side), align: .Center, justify: .Center, style: disc }) { mut v => draw_icon(page.icon, "icon", side / 2.0, s.palette.accent_ink, mut v) }
+            v.decorative()
+            v.rect("space", ui.Box { h: .Fixed(2.0 * SCREEN_PAD) })
+            v.stack("title", ui.Box { h: .Fixed(title_lines.len().to_f32() * big.height) }) { mut v =>
+                draw_lines(title_lines, "lines", big.height, .Fill, title_style, mut v)
+                v.decorative()
+                v.text_box("spoken", title, .Fill, .Fill, spoken)
+            }
+            v.rect("gap", ui.Box { h: .Fixed(SCREEN_PAD) })
+            v.stack("text", ui.Box { h: .Fixed(text_lines.len().to_f32() * small.height) }) { mut v =>
+                draw_lines(text_lines, "lines", small.height, .Fill, text_style, mut v)
+                v.decorative()
+                v.text_box("spoken", text, .Fill, .Fill, spoken)
+            }
+        }
+        v.on_drag({ event => .Some(drag(event)) })
+    }
+}
+
+/// A mark for every page. The one at [place] is wider and stronger, and passes that on to its neighbor as the pages move.
+priv fn draw_guide_marks<Msg>(page: u64, place: f32, s: ProductScreen, mut v: ui.View<Msg>) {
+    v.stack("marks", ui.Box { h: .Fixed(GUIDE_MARK) }) { mut v =>
+        v.row("row", ui.Box { h: .Fill, gap: SMALL_GAP, justify: .Center }) { mut v =>
+            for i in 0u64..GUIDE_LENGTH {
+                let share = std.num.max(1.0 - std.f32.abs(place - i.to_f32()), 0.0)
+                let mark = v.style(ui.Style { radius: GUIDE_MARK / 2.0, bg: .Some(s.palette.accent.with_alpha(0.4 + 0.6 * share)) })
+                v.rect("mark-$i", ui.Box { w: .Fixed(GUIDE_MARK + GUIDE_MARK_GROWTH * share), h: .Fixed(GUIDE_MARK), style: mark })
+            }
+        }
+        v.decorative()
+        v.text_box("spoken", s.say("Page"), .Fill, .Fill, spoken_style(mut v))
+        v.describe(0u8, s.say_with("{0} of {1}", ["${page + 1u64}", "$GUIDE_LENGTH"]))
+    }
+}
+
+pub fn draw_guide<Msg>(guide: Guide, s: ProductScreen, glyphs: GlyphWidths, move skip: Msg, send: |GuideMsg| -> Msg, mut v: ui.View<Msg>) {
+    let pages = guide_pages()
+    let shown = guide.place
+    let slid = v.spring("guide-place", shown.position(s.width, GUIDE_LENGTH), if shown.finger.down { motion.INSTANT } else { motion.SETTLE })
+    let place = std.num.clamp(slid, 0.0, (GUIDE_LENGTH - 1u64).to_f32())
+    let first = place.floor()
+    let gone = (place - first) * s.width
+    let left = first.to_u64()
+    let is_last = shown.page + 1u64 == GUIDE_LENGTH
+    let height = std.num.max(s.height - guide_top(s) - guide_bottom(s), 1.0)
+    let back = v.style(ui.Style { bg: .Some(s.palette.page), pad: ui.Insets { top: s.safe_area.top, bottom: s.safe_area.bottom } })
+    let stage = v.style(ui.Style { clip_children: true })
+    let skip_text = text_style(s.palette.secondary, s.sizes.heading.size, ui.FACE_REGULAR, mut v)
+    let touch = touch_style(TOUCH_SIZE / 2.0, s.palette.ink.with_alpha(0.08), mut v)
+    let top_height = guide_top(s) - s.safe_area.top
+    v.col("guide", ui.Box { h: .Fill, style: back }) { mut v =>
+        v.row("top", ui.Box { h: .Fixed(top_height), align: .End, justify: .End, pad: ui.Insets { right: SMALL_GAP } }) { mut v =>
+            v.stack("skip", ui.Box { w: .Hug, h: .Fixed(top_height - SCREEN_PAD) }) { mut v =>
+                v.row("face", ui.Box { w: .Hug, min_w: TOUCH_SIZE, h: .Fill, align: .Center, justify: .Center, pad: ui.Insets.xy(ACTION_PAD, 0.0) }) { mut v => v.text("text", s.say("Skip"), skip_text) }
+                v.decorative()
+                v.button_box("button", s.say("Skip"), .Fill, .Fill, touch, move skip)
+            }
+        }
+        v.row("pages", ui.Box { h: .Fixed(height), style: stage }) { mut v =>
+            v.row("page-$left", ui.Box { w: .Fixed(s.width - gone), h: .Fill, justify: .End }) { mut v =>
+                draw_guide_page(pages[left], height, s, glyphs, { event => send(.Drag { event }) }, mut v)
+            }
+            if gone > 0.0 && left + 1u64 < GUIDE_LENGTH {
+                v.row("page-${left + 1u64}", ui.Box { w: .Fixed(gone), h: .Fill }) { mut v =>
+                    draw_guide_page(pages[left + 1u64], height, s, glyphs, { event => send(.Drag { event }) }, mut v)
+                }
+            }
+        }
+        v.col("bottom", ui.Box { gap: SCREEN_PAD, align: .Center, pad: ui.Insets.xy(0.0, SCREEN_PAD) }) { mut v =>
+            draw_guide_marks(shown.page, place, s, mut v)
+            let label = s.say(if is_last { "Get Started" } else { "Continue" })
+            let least = line_width(label, s.sizes.heading.size, 700u16, glyphs) + 4.0 * GAP
+            let width = std.num.max(v.spring("guide-button", if is_last { LAST_GUIDE_BUTTON } else { GUIDE_BUTTON }, motion.SETTLE), least)
+            draw_main_button(label, .Fixed(std.num.min(width, s.width - 2.0 * SCREEN_PAD)), s, send(.Next), mut v)
+        }
+    }
+}
