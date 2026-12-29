@@ -86,6 +86,7 @@ class MeTest {
     fun anOrderThatIsNotPaidCanBeCalledOff() {
         orderAJug()
         shop.back()
+        shop.waitUntilGone("Pay ¥200")
         shop.tap("Cancel Order")
         shop.waitFor("Select Cancel Reason")
         shop.back()

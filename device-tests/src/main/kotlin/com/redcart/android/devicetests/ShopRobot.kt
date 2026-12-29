@@ -562,6 +562,20 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         waitFor(label)
     }
 
+    /** Scrolls up until [label] is in reach. */
+    fun scrollBackTo(label: String) {
+        val x = device.displayWidth / 2
+        val from = Point(x, device.displayHeight * 3 / 10)
+        val to = Point(x, device.displayHeight * 6 / 10)
+        repeat(MAX_SCROLLS) {
+            if (!isInReach(label)) {
+                device.swipe(arrayOf(from, to, to), 30)
+                device.waitForIdle()
+            }
+        }
+        waitFor(label)
+    }
+
     /** Android also finds what lies behind the bar at the bottom of a page, where a tap would hit the bar. */
     private fun isInReach(label: String): Boolean {
         repeat(3) {
@@ -688,10 +702,10 @@ fun ShopRobot.startOrder() {
     waitFor("Confirm Order")
 }
 
-/** From any tab to the one about the reader. */
+/** From any tab to the top of the one about the reader, which stays where it was scrolled to. */
 fun ShopRobot.openMe() {
     tap("Me")
-    waitFor("My Orders: View All")
+    scrollBackTo("My Orders: View All")
 }
 
 /** From the feed to the coupon of a product called [title], and back. */
