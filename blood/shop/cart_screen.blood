@@ -296,7 +296,7 @@ pub fn draw_cart_screen<Msg>(cart: Cart, offset: f32, photos: PhotoStore, s: Pro
     let page = v.style(ui.Style { bg: .Some(s.palette.page) })
     v.col("cart", ui.Box { h: .Fill, style: page }) { mut v =>
         let mode: Option<BarAction<Msg>> = if cart.is_empty() { .None } else {
-            .Some(BarAction { label: if cart.deleting { "Done" } else { "Edit" }, pressed: send(.SwitchMode) })
+            .Some(BarAction.new("Cart", if cart.deleting { "Done" } else { "Edit" }, s, glyphs, send(.SwitchMode)))
         }
         draw_page_bar("Cart", s, move back, move mode, mut v)
         if cart.is_empty() { draw_empty_cart(s, mut v); return }

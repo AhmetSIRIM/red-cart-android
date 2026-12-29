@@ -44,7 +44,7 @@ priv fn draw_footprint_page(s: Shop, width: f32, mut v: ui.View<Msg>) {
     let screen = product_screen(s, width, 1.0)
     let page = v.style(ui.Style { bg: .Some(s.palette.page) })
     let count = s.footprints.products.len()
-    let clear: Option<BarAction<Msg>> = if count == 0u64 { .None } else { .Some(BarAction { label: "Clear ($count)", pressed: Msg.Footprints { msg: .Clear } }) }
+    let clear: Option<BarAction<Msg>> = if count == 0u64 { .None } else { .Some(BarAction.new("My Footprint", "Clear ($count)", screen, s.glyphs, Msg.Footprints { msg: .Clear })) }
     v.col("footprints", ui.Box { h: .Fill, style: page }) { mut v =>
         draw_page_bar("My Footprint", screen, .Some(Msg.Close { page: .Footprints }), move clear, mut v)
         if count == 0u64 {

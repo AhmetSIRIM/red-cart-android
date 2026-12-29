@@ -46,3 +46,11 @@ test "the page shows every product, the latest first, until the reader clears it
     footprint_tap(mut app, .Clear)
     assert screen_labels(app).contains("No Footprints Here") && app.footprints.products.is_empty()
 }
+
+test "a title in the middle leaves room for the button beside it, once the two would meet" {
+    let app = me_shop(1u64)
+    let screen = product_screen(app, 411.0, 1.0)
+    assert BarAction.new("Title", "Clear", screen, app.glyphs, 0u64).room == 0.0
+    let long = BarAction.new("A title as long as the whole screen is wide, or longer", "Clear", screen, app.glyphs, 0u64)
+    assert long.room >= TOUCH_SIZE
+}

@@ -1,11 +1,21 @@
 namespace shop
 
 priv const PAGE_BAR_HEIGHT: f32 = 64.0
+priv const BAR_PAD: f32 = 4.0
+priv const ACTION_PAD: f32 = 12.0
 
 /// A button at the end of the bar, and what it sends.
 pub struct BarAction<Msg> {
-    pub label: str
-    pub pressed: Msg
+    label: str
+    pressed: Msg
+    /// What a title in the middle of the bar has to leave free to its right, or 0 when it does not reach that far.
+    room: f32
+}
+
+pub fn BarAction.new<Msg>(title: str, move label: str, s: ProductScreen, glyphs: GlyphWidths, move pressed: Msg) -> BarAction<Msg> {
+    let room = std.num.max(line_width(label, s.sizes.heading.size, 400u16, glyphs) + 2.0 * ACTION_PAD, TOUCH_SIZE)
+    let reach = (s.width + line_width(title, s.sizes.title.size, 700u16, glyphs)) / 2.0
+    BarAction { label: move label, pressed: move pressed, room: if reach + room > s.width - BAR_PAD { room } else { 0.0 } }
 }
 
 pub fn page_bar_height(s: ProductScreen) -> f32 { s.safe_area.top + std.num.max(PAGE_BAR_HEIGHT, s.sizes.title.height + 16.0) }
@@ -33,17 +43,19 @@ priv fn draw_bar_button<Msg>(move button: BarButton<Msg>, ink: ui.Color, mut v: 
 /// The top of a page. When it lies over another one, an arrow sends [back].
 pub fn draw_page_bar<Msg>(title: str, s: ProductScreen, move back: Option<Msg>, move action: Option<BarAction<Msg>>, mut v: ui.View<Msg>) {
     let palette = s.palette
-    let bar = v.style(ui.Style { bg: .Some(palette.card), pad: ui.Insets { left: 4.0, top: s.safe_area.top, right: 4.0 } })
+    let bar = v.style(ui.Style { bg: .Some(palette.card), pad: ui.Insets { left: BAR_PAD, top: s.safe_area.top, right: BAR_PAD } })
     let title_style = v.style(ui.Style { color: .Some(palette.ink), font: ui.Font.aligned(s.sizes.title.size, ui.FACE_BOLD, .Center) })
     let action_style = text_style(palette.ink, s.sizes.heading.size, ui.FACE_REGULAR, mut v)
     let touch = touch_style(24.0, palette.ink.with_alpha(0.08), mut v)
+    let room = if action is .Some(action) { action.room } else { 0.0 }
+    let title_pad = if room > 0.0 { ui.Insets { left: TOUCH_SIZE, right: room } } else { ui.Insets {} }
     v.stack("top", ui.Box { h: .Fixed(page_bar_height(s)), style: bar }) { mut v =>
-        v.col("title-place", ui.Box { h: .Fill, justify: .Center }) { mut v => v.text_box("title", title, .Fill, .Fixed(s.sizes.title.height), title_style) }
+        v.col("title-place", ui.Box { h: .Fill, justify: .Center, pad: title_pad }) { mut v => v.text_box("title", title, .Fill, .Fixed(s.sizes.title.height), title_style) }
         v.row("buttons", ui.Box { h: .Fill, align: .Center, justify: .SpaceBetween }) { mut v =>
             if move back is .Some(back) { draw_bar_button(back_button(move back), palette.ink, mut v) } else { v.rect("back", ui.Box { w: .Fixed(TOUCH_SIZE) }) }
             if move action is .Some(action) {
                 v.stack("action", ui.Box { w: .Hug, h: .Fixed(TOUCH_SIZE) }) { mut v =>
-                    v.row("face", ui.Box { w: .Hug, min_w: TOUCH_SIZE, h: .Fixed(TOUCH_SIZE), align: .Center, justify: .Center, pad: ui.Insets.xy(12.0, 0.0) }) { mut v => v.text("text", action.label, action_style) }
+                    v.row("face", ui.Box { w: .Hug, min_w: TOUCH_SIZE, h: .Fixed(TOUCH_SIZE), align: .Center, justify: .Center, pad: ui.Insets.xy(ACTION_PAD, 0.0) }) { mut v => v.text("text", action.label, action_style) }
                     v.decorative()
                     v.button_box("button", action.label, .Fill, .Fill, touch, move action.pressed)
                 }
