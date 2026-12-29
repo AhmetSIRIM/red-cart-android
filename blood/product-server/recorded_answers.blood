@@ -36,6 +36,7 @@ priv fn recorded_answers() -> str needs { http.App } fails { std.Malformed } {
         for page: u64 in 1..=2 { lines.push(recorded_line(.CommentPage { product, page })?) }
     }
     lines.push(recorded_line(.Types)?)
+    for text in ["Hello", "When does my order arrive?"] { lines.push(recorded_line(.Chat { id: 1u64, text: text.clone() })?) }
     let lamps = shop.ProductQuery { types: [LAMPS] }
     let found_queries: Vec<shop.ResultQuery> = [
         shop.ResultQuery { wanted: lamps.clone() }

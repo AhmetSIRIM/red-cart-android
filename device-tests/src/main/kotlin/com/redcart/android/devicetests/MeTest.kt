@@ -194,6 +194,21 @@ class MeTest {
         shop.waitForAll("Problem · Unprocessed", "The red door is hard to find", "555 0177")
     }
 
+    @Test
+    fun theTalkWithTheCustomerServiceIsStillThereAfterTheAppWasKilled() {
+        shop.start()
+        shop.openChat()
+        shop.typeHere("Message", "Hello")
+        shop.tap("Send")
+        shop.waitFor("Robin Vale: Hello")
+        shop.waitFor("Customer Service: Hello! What can I do for you?")
+        shop.kill()
+        shop.start()
+        shop.openChat()
+        shop.waitFor("Robin Vale: Hello")
+        shop.waitFor("Customer Service: Hello! What can I do for you?")
+    }
+
     /** From nothing to an order that is not paid. */
     private fun orderAJug() {
         shop.start()

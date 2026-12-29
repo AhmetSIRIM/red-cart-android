@@ -20,6 +20,7 @@ pub fn question_of(request: shop.Request) -> Question {
         .ProductPage { id } => Question { target: "$DETAIL_PATH?goodsId=$id" }
         .CommentPage { product, page } => Question { target: COMMENTS_PATH, body: std.json.encode(CommentRequest { goodsId: "$product", page }) }
         .ResultPage { query, page } => Question { target: FEED_PATH, body: std.json.encode(PageRequest.of(query, page)) }
+        .Chat { text, .. } => Question { target: CHAT_PATH, body: std.json.encode(ChatText { text: text.clone() }) }
         // CoolMall sends nothing with it, and only a question with a body is a POST.
         .Types => Question { target: TYPES_PATH, body: "{}" }
         .CartProduct { id } => Question { target: "$PRODUCT_PATH?id=$id" }
@@ -167,6 +168,11 @@ priv fn read(request: shop.Request, response: http.ClientResponse) -> shop.Outco
         }
         .Types => .Types { groups: groups_of(data_of<Vec<GoodsType>>(response)?)? }
         .CartProduct { .. } => .CartProduct { product: data_of<Goods>(response)?.product()? }
+        .Chat { .. } => {
+            let text = shop.fitting_text(data_of<ChatText>(response)?.text.trim(), shop.MOST_MESSAGE_BYTES)
+            if text.is_empty() { fail Unusable { what: "an empty message" } }
+            .Reply { text }
+        }
         .Keywords => .Keywords { keywords: names_of(data_of<Vec<SearchKeyword>>(response)?) }
     }
 }

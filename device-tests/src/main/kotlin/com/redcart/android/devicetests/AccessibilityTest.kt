@@ -193,6 +193,19 @@ class AccessibilityTest {
     }
 
     @Test
+    fun theChatPassesGooglesChecks() {
+        assumeTrue("CoolMall asks to log in before it shows any of this", shop.app == TestedApp.RedCart)
+        shop.start()
+        shop.openChat()
+        assertNoProblems()
+        shop.server.behave(StubServer.Behavior.FAILS, "/cs/ask")
+        shop.typeHere("Message", "Hello")
+        shop.tap("Send")
+        shop.waitFor("Not sent. Try Again: Hello")
+        assertNoProblems()
+    }
+
+    @Test
     fun theReviewsPassGooglesChecks() {
         shop.start()
         shop.openJug()

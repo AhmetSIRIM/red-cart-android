@@ -14,8 +14,8 @@ pub fn legal_texts() -> shop.LegalTexts {
             part("6. No warranty", "The app is offered as it is. It may contain mistakes, and it may change or stop working at any time.")
         ] }
         policy: shop.LegalText { title: "Privacy Policy", parts: [
-            part("1. What stays on your phone", "Your cart, coupons, orders, addresses, searches, settings, feedback and the products you have looked at are kept in the private files of this app. Nobody else gets them.")
-            part("2. What the server learns", "The app asks a server for products, reviews and keywords. The server learns which of them you look at and what you search for, but not who you are.")
+            part("1. What stays on your phone", "Your cart, coupons, orders, addresses, searches, settings, messages, feedback and the products you have looked at are kept in the private files of this app. Nobody else gets them.")
+            part("2. What the server learns", "The app asks a server for products, reviews and keywords. The server learns which of them you look at, what you search for and what you write to the customer service, but not who you are.")
             part("3. What we do not do", "There are no accounts, no advertising, no analytics and no tracking of any kind.")
             part("4. How to delete everything", "Clear the storage of the app in the settings of your phone, or remove the app. Nothing remains anywhere else.")
             part("5. Links", "Some links open in your browser. What happens there is up to the site you visit.")

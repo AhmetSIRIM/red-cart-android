@@ -69,6 +69,21 @@ class LoadingTest {
     }
 
     @Test
+    fun aMessageThatDidNotArriveCanBeSentAgain() {
+        shop.start()
+        shop.openJug()
+        shop.tap("Customer Service")
+        shop.server.behave(Behavior.FAILS, "/cs/ask")
+        shop.typeHere("Message", "Hello")
+        shop.tap("Send")
+        shop.waitFor("Not sent. Try Again: Hello")
+        shop.server.behave(Behavior.ANSWERS)
+        shop.tap("Not sent. Try Again: Hello")
+        shop.waitFor("Customer Service: Hello! What can I do for you?")
+        shop.waitUntilGone("Not sent. Try Again: Hello")
+    }
+
+    @Test
     fun theCartSurvivesAStartWithoutAServer() {
         shop.replaceSavedCart(savedCart(Triple(2, 1, 2)))
         shop.server.behave(Behavior.FAILS)

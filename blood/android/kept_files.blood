@@ -119,3 +119,12 @@ priv fn load_feedback(mut session: Session, path: [u8]) needs { AndroidLog, std.
     }
     session.surface.inner.window.invalidate()
 }
+
+priv fn load_chat(mut session: Session, path: [u8]) needs { AndroidLog, std.sys.Fs } {
+    let .Some(bytes) = session.chat_file.open(path, session.app.chat.log.saved()) else { return }
+    if !session.app.restore_chat(bytes.view_of()) {
+        AndroidLog.warn("the saved messages are not usable, so there are none")
+        session.chat_file.refuse(session.app.chat.log.saved())
+    }
+    session.surface.inner.window.invalidate()
+}

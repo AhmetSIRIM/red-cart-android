@@ -153,6 +153,8 @@ priv fn draw_menu<Msg>(s: ProductScreen, glyphs: GlyphWidths, send: |MeMsg| -> M
         v.rect("line", ui.Box { h: .Fixed(0.5), style: line })
         draw_order_row("addresses", .Some(.Pin), "Shipping Address", .Text { text: "" }, .Some(send(.OpenAddresses)), s, glyphs, mut v)
         v.rect("line-1", ui.Box { h: .Fixed(0.5), style: line })
+        draw_order_row("chat", .Some(.Headset), "Customer Service", .Text { text: "" }, .Some(send(.OpenChat)), s, glyphs, mut v)
+        v.rect("line-chat", ui.Box { h: .Fixed(0.5), style: line })
         draw_order_row("feedback", .Some(.Pencil), "Feedback", .Text { text: "" }, .Some(send(.OpenFeedback)), s, glyphs, mut v)
         v.rect("line-2", ui.Box { h: .Fixed(0.5), style: line })
         draw_order_row("about", .Some(.Info), "About App", .Text { text: "" }, .Some(send(.OpenAbout)), s, glyphs, mut v)

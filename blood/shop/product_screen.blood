@@ -198,7 +198,7 @@ priv fn draw_touch<Msg>(label: str, height: f32, move pressed: Msg, mut v: ui.Vi
     v.button_box("button", label, .Fill, .Fixed(height), touch, move pressed)
 }
 
-priv fn draw_action_bar<Msg>(s: ProductScreen, glyphs: GlyphWidths, pick: || -> Msg, move open_cart: Msg, mut v: ui.View<Msg>) {
+priv fn draw_action_bar<Msg>(s: ProductScreen, glyphs: GlyphWidths, pick: || -> Msg, move open_cart: Msg, move open_chat: Msg, mut v: ui.View<Msg>) {
     let share = action_text_share(s.width, s.sizes, glyphs)
     let small = s.sizes.small.resized(s.sizes.small.size * share)
     let body = s.sizes.body.resized(s.sizes.body.size * share)
@@ -220,7 +220,12 @@ priv fn draw_action_bar<Msg>(s: ProductScreen, glyphs: GlyphWidths, pick: || -> 
         v.col("slot", ui.Box { h: .Fixed(full * std.num.clamp(s.entered, 0.0, 1.0)) }) { mut v =>
             v.row("actions", ui.Box { h: .Fixed(full), align: .Center, justify: .SpaceBetween, style: bar }) { mut v =>
                 v.row("shortcuts", ui.Box { w: .Hug }) { mut v =>
-                    draw_shortcut("service", .Headset, "Service", small.size, s.palette, mut v)
+                    v.stack("service", ui.Box { w: .Hug }) { mut v =>
+                        draw_shortcut("face", .Headset, "Service", small.size, s.palette, mut v)
+                        v.decorative()
+                        let touch = touch_style(8.0, s.palette.ink.with_alpha(0.08), mut v)
+                        v.button_box("button", "Customer Service", .Fill, .Fill, touch, move open_chat)
+                    }
                     v.stack("cart", ui.Box { w: .Hug }) { mut v =>
                         draw_shortcut("face", .Cart, "Cart", small.size, s.palette, mut v)
                         v.decorative()
@@ -253,7 +258,7 @@ pub fn product_scroll_in(screen: ui.Id) -> ui.Id { screen.child("product").child
 /// Declares the whole screen, scrolled to [offset]. A tap on the arrow sends [back], a finger on the photos sends
 /// [drag], whatever opens the choice of versions sends [pick], the coupons send [receive], the comments send [read], and the cart button
 /// [open_cart].
-pub fn draw_product_screen<Msg>(open: OpenProduct, offset: f32, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, move back: Msg, drag: |ui.DragEvent| -> Msg, pick: || -> Msg, move receive: Msg, read: || -> Msg, move open_cart: Msg, mut v: ui.View<Msg>) {
+pub fn draw_product_screen<Msg>(open: OpenProduct, offset: f32, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, move back: Msg, drag: |ui.DragEvent| -> Msg, pick: || -> Msg, move receive: Msg, read: || -> Msg, move open_cart: Msg, move open_chat: Msg, mut v: ui.View<Msg>) {
     let product = open.product
     let ratio = product.photo.ratio()
     let wide = std.num.max(s.width - 2.0 * SCREEN_PAD, 1.0)
@@ -278,6 +283,6 @@ pub fn draw_product_screen<Msg>(open: OpenProduct, offset: f32, photos: PhotoSto
         // Keeps the clock and the battery readable over any photo.
         v.rect("status-bar-shade", ui.Box { h: .Fixed(s.safe_area.top * 1.5), style: shade })
         draw_top_bar(s, offset, move back, mut v)
-        draw_action_bar(s, glyphs, pick, move open_cart, mut v)
+        draw_action_bar(s, glyphs, pick, move open_cart, move open_chat, mut v)
     }
 }

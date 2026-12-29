@@ -328,6 +328,12 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         val field = By.pkg(app.id).text(label).clickable(true)
         // A page that still slides in has no field yet, and must not be scrolled for that.
         repeat(MAX_SCROLLS) { if (device.wait(Until.findObject(field), APPEARS)?.isInReach() != true) scrollDown() }
+        typeHere(label, text, whole)
+    }
+
+    /** The same for a field that needs no scrolling. */
+    fun typeHere(label: String, text: String, whole: String = text) {
+        val field = By.pkg(app.id).text(label).clickable(true)
         onceStill(label, look = { checkNotNull(device.wait(Until.findObject(field), TIMEOUT)) { "no field is called \"$label\" among ${labels()}" } }) { it.click() }
         waitForKeyboard(shown = true)
         // The tap may have put the caret between two letters.
@@ -705,6 +711,14 @@ fun ShopRobot.openSettings() {
     scrollTo("Settings")
     tap("Settings")
     waitFor("Privacy & Agreement")
+}
+
+/** From any tab to the customer service. */
+fun ShopRobot.openChat() {
+    openMe()
+    scrollTo("Customer Service")
+    tap("Customer Service")
+    waitFor("Send")
 }
 
 /** From any tab to a new note about the app with everything filled in, which is not submitted. */

@@ -26,6 +26,7 @@ priv enum SavedContent {
     Legal { kind: LegalKind }
     Feedback
     NewFeedback { form: SavedFeedbackForm }
+    Chat { text: str }
 }
 
 @derive(bind.Pack)
@@ -79,6 +80,7 @@ priv fn saved_page(s: Shop, page: Page) -> Option<SavedPage> {
         .About => SavedContent.About
         .Legal => SavedContent.Legal { kind: s.legal_kind }
         .Feedback => SavedContent.Feedback
+        .Chat => SavedContent.Chat { text: s.chat.writing.text.clone() }
         .NewFeedback => SavedContent.NewFeedback { form: saved_feedback_form(s.feedback_form) }
         .Orders => SavedContent.Orders { status: s.order_list.status }
         .Order => {
@@ -131,6 +133,7 @@ priv fn restore_page(mut s: Shop, saved: SavedPage) -> bool {
         .About => { s.pages.open(.About); true }
         .Legal { kind } => { open_legal(mut s, kind); true }
         .Feedback => { s.pages.open(.Feedback); true }
+        .Chat { text } => restore_chat_page(mut s, text)
         .NewFeedback { form } => restore_feedback_form(mut s, form)
         .Orders { status } => { s.open_orders(status); true }
         .Results { results } => restore_results(mut s, results)

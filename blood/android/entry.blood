@@ -22,6 +22,7 @@ priv struct Session {
     addresses_file: KeptFile = KeptFile { name: "addresses" }
     appearance_file: KeptFile = KeptFile { name: "appearance" }
     feedback_file: KeptFile = KeptFile { name: "feedback" }
+    chat_file: KeptFile = KeptFile { name: "chat" }
     /// Whether the bars of Android fit a dark shop. MainActivity makes them fit the phone at first.
     dark_bars: bool = false
     /// The latest frame as TalkBack reads it; empty while no screen reader is on.
@@ -54,6 +55,8 @@ priv const APPEARANCE_FILE_EVENT: i32 = -10
 priv const VERSION_EVENT: i32 = -11
 /// The path of the file that keeps the feedback of the reader.
 priv const FEEDBACK_FILE_EVENT: i32 = -12
+/// The path of the file that keeps the talk with the customer service.
+priv const CHAT_FILE_EVENT: i32 = -13
 
 priv fn scaled(curve: [u8], line: shop.LineSize) -> shop.LineSize {
     line.resized(ui.android.scaled_size(curve, line.size))
@@ -261,8 +264,8 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
             session.app.text_sizes = scaled_text_sizes(text)
             session.surface.inner.window.invalidate()
         } else if kind == ui.android.EV_EXTERNAL {
-            // MainActivity sends the system theme, the version, the paths of the files to keep, the connection to the server, and each
-            // photo file with its number. The connection sends the answers.
+            // MainActivity sends the system theme, the version, the paths of the files to keep, the connection to the server,
+            // and each photo file with its number. The connection sends the answers.
             if ev.a == DARK_MODE_EVENT {
                 session.dark_bars = text == [1u8]
                 session.app.follow_system(session.dark_bars)
@@ -283,6 +286,8 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
                 load_appearance(mut session, text)
             } else if ev.a == FEEDBACK_FILE_EVENT {
                 load_feedback(mut session, text)
+            } else if ev.a == CHAT_FILE_EVENT {
+                load_chat(mut session, text)
             } else if ev.a == VERSION_EVENT {
                 session.app.version = shown_version(text)
             } else if ev.a == CONNECTION_EVENT {
@@ -342,6 +347,7 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
         keep(mut session.addresses_file, session.app.addresses.saved())
         keep(mut session.appearance_file, session.app.appearance.saved())
         keep(mut session.feedback_file, session.app.feedback.saved())
+        keep(mut session.chat_file, session.app.chat.log.saved())
         let state = session.app.saved_state(session.surface.inner.window.scroll_of(shop.feed_scroll()))
         let dirty = state != session.saved_state
         session.saved_state = move state

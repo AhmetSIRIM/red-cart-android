@@ -1,0 +1,182 @@
+/// The page to talk to the customer service on, laid out as CoolMall's `ChatScreen`: see `licenses/CoolMall.txt`.
+namespace shop
+
+pub const CHAT_HINT: str = "Send a message..."
+priv const SERVICE_NAME: str = "Customer Service"
+priv const CHAT_AVATAR: f32 = 36.0
+priv const BUBBLE_ROUND: f32 = 18.0
+priv const BUBBLE_SHARP: f32 = 4.0
+/// Messages that are further apart than this have the time above them.
+priv const PAUSE_SECONDS: i64 = 300
+/// The field shows at most this many lines at once.
+priv const MOST_CHAT_LINES: f32 = 4.0
+
+pub fn chat_scroll_in(screen: ui.Id) -> ui.Id { screen.child("chat").child("scroll") }
+
+priv fn chat_field_in(screen: ui.Id) -> ui.Id { screen.child("chat").child("bar").child("field") }
+
+/// A message and its place in the scroll.
+priv struct ChatRow {
+    top: f32
+    height: f32
+    /// Empty when the message follows the one before soon.
+    time: str
+    name: str
+    lines: Vec<str>
+    width: f32
+}
+
+/// The width the name and the bubble can have at most.
+priv fn bubble_room(s: ProductScreen) -> f32 { std.num.max(s.width - 2.0 * SCREEN_PAD - 2.0 * (CHAT_AVATAR + SMALL_GAP), 1.0) }
+
+priv fn time_height(s: ProductScreen) -> f32 { s.sizes.small.height + 2.0 * SCREEN_PAD }
+
+priv fn lay_out_chat(log: ChatLog, profile: Profile, s: ProductScreen, glyphs: GlyphWidths) -> Vec<ChatRow> {
+    let size = s.sizes.heading
+    let room = bubble_room(s)
+    let rows: Vec<ChatRow> = []
+    let top = SMALL_GAP
+    for i in 0..log.messages.len() {
+        let message = log.messages[i]
+        let has_time = i == 0u64 || message.written_at - log.messages[i - 1u64].written_at >= PAUSE_SECONDS
+        let time = if has_time { shown_time(message.written_at, "%Y-%m-%d %H:%M") } else { "" }
+        let name = break_lines(if message.is_mine { profile.name } else { SERVICE_NAME }, s.sizes.body.size, 400u16, room, 1u16, glyphs)[0].clone()
+        let lines = break_lines(message.text, size.size, 400u16, std.num.max(room - 2.0 * GAP, 1.0), 0u16, glyphs)
+        let widest: f32 = 1.0
+        for line in lines { widest = std.num.max(widest, line_width(line, size.size, 400u16, glyphs)) }
+        let bubble = lines.len().to_f32() * size.height + 2.0 * SCREEN_PAD
+        let below = match message.delivery { .Done => 0.0, .Sending => s.sizes.small.height + SMALL_GAP / 2.0, .Failed => std.num.max(TOUCH_SIZE, s.sizes.small.height) }
+        let height = (if has_time { time_height(s) } else { 0.0 }) + std.num.max(s.sizes.body.height + SMALL_GAP / 2.0 + bubble, CHAT_AVATAR) + below + 2.0 * SMALL_GAP
+        rows.push(ChatRow { top, height, time, name, lines, width: std.num.min(widest + 1.0, std.num.max(room - 2.0 * GAP, 1.0)) + 2.0 * GAP })
+        top += height
+    }
+    rows
+}
+
+/// How far the messages can be scrolled.
+priv fn chat_end(rows: Vec<ChatRow>, writing: Writing, s: ProductScreen) -> f32 {
+    if rows.is_empty() { return 0.0 }
+    let last = rows[rows.len() - 1u64]
+    std.num.max(last.top + last.height + SMALL_GAP - (s.height - chat_top(s) - chat_bar_height(writing, s)), 0.0)
+}
+
+priv fn chat_top(s: ProductScreen) -> f32 { if free_height(s) < CROWDED_HEIGHT { s.safe_area.top } else { page_bar_height(s) } }
+
+/// Which messages to draw at a scroll position, as the first one and the one after the last.
+priv fn messages_in_view(rows: Vec<ChatRow>, offset: f32, end: f32, height: f32) -> (u64, u64) {
+    let place = std.num.clamp(offset, 0.0, end)
+    let first: u64 = 0u64
+    while first < rows.len() && rows[first].top + rows[first].height < place - CART_OVERDRAW { first += 1u64 }
+    let last = first
+    while last < rows.len() && rows[last].top < place + height + CART_OVERDRAW { last += 1u64 }
+    (first, last)
+}
+
+priv fn draw_chat_avatar<Msg>(is_mine: bool, s: ProductScreen, mut v: ui.View<Msg>) {
+    let face = v.style(ui.Style { corners: .Capsule, bg: .Some(s.palette.inset) })
+    v.row("avatar", ui.Box { w: .Fixed(CHAT_AVATAR), h: .Fixed(CHAT_AVATAR), align: .Center, justify: .Center, style: face }) { mut v =>
+        draw_icon(if is_mine { .Person } else { .Headset }, "icon", CHAT_AVATAR * 0.6, s.palette.ink.with_alpha(0.5), mut v)
+    }
+}
+
+priv fn draw_bubble<Msg>(message: ChatMessage, row: ChatRow, s: ProductScreen, mut v: ui.View<Msg>) {
+    let is_mine = message.is_mine
+    let radii = if is_mine { ui.CornerRadii.new(BUBBLE_ROUND, BUBBLE_SHARP, BUBBLE_ROUND, BUBBLE_ROUND) } else { ui.CornerRadii.new(BUBBLE_SHARP, BUBBLE_ROUND, BUBBLE_ROUND, BUBBLE_ROUND) }
+    let bubble = v.style(ui.Style { radii: .Some(radii), bg: .Some(if is_mine { s.palette.accent } else { s.palette.card }), pad: ui.Insets.xy(GAP, SCREEN_PAD) })
+    let name = text_style(s.palette.ink, s.sizes.body.size, ui.FACE_REGULAR, mut v)
+    let text = text_style(if is_mine { s.palette.on_accent } else { s.palette.ink }, s.sizes.heading.size, ui.FACE_REGULAR, mut v)
+    v.col("texts", ui.Box { w: .Fixed(bubble_room(s)), gap: SMALL_GAP / 2.0, align: if is_mine { .End } else { .Start } }) { mut v =>
+        v.text_box("name", row.name, .Hug, .Fixed(s.sizes.body.height), name)
+        v.col("bubble", ui.Box { w: .Fixed(row.width), style: bubble }) { mut v => draw_lines(row.lines, "text", s.sizes.heading.height, .Fill, text, mut v) }
+    }
+}
+
+priv fn draw_message<Msg>(message: ChatMessage, row: ChatRow, is_last: bool, s: ProductScreen, send: |ChatMsg| -> Msg, mut v: ui.View<Msg>) {
+    let id = message.id
+    let is_mine = message.is_mine
+    let faint = text_style(s.palette.secondary, s.sizes.small.size, ui.FACE_REGULAR, mut v)
+    let alarm = text_style(s.palette.ink, s.sizes.small.size, ui.FACE_MEDIUM, mut v)
+    let touch = touch_style(8.0, s.palette.ink.with_alpha(0.08), mut v)
+    v.col("$id", ui.Box { h: .Fixed(row.height), pad: ui.Insets { top: SMALL_GAP } }) { mut v =>
+        if !row.time.is_empty() {
+            v.row("time", ui.Box { h: .Fixed(time_height(s)), align: .Center, justify: .Center }) { mut v => v.text("text", row.time, faint) }
+        }
+        v.stack("message", ui.Box { h: .Hug }) { mut v =>
+            v.row("face", ui.Box { gap: SMALL_GAP, align: .Start, justify: if is_mine { .End } else { .Start } }) { mut v =>
+                if !is_mine { draw_chat_avatar(false, s, mut v) }
+                draw_bubble(message, row, s, mut v)
+                if is_mine { draw_chat_avatar(true, s, mut v) }
+            }
+            v.decorative()
+            v.text_box("spoken", "${row.name}: ${message.text}", .Fill, .Fill, spoken_style(mut v))
+            // A screen reader reads an answer out when it comes.
+            if is_last && !is_mine { v.describe_live_polite() }
+        }
+        match message.delivery {
+            .Done => {}
+            .Sending => v.row("sending", ui.Box { h: .Fixed(s.sizes.small.height + SMALL_GAP / 2.0), align: .End, justify: .End, pad: ui.Insets { right: CHAT_AVATAR + SMALL_GAP } }) { mut v => v.text("text", "Sending", faint) }
+            .Failed => v.row("failed", ui.Box { h: .Fixed(std.num.max(TOUCH_SIZE, s.sizes.small.height)), justify: .End, pad: ui.Insets { right: CHAT_AVATAR + SMALL_GAP } }) { mut v =>
+                v.stack("retry", ui.Box { w: .Hug, h: .Fill }) { mut v =>
+                    // The button is as wide as its label for a screen reader, which has the whole message in it.
+                    v.row("face", ui.Box { h: .Fill, align: .Center, justify: .End }) { mut v => v.text("text", "Not sent. Try Again", alarm) }
+                    v.decorative()
+                    v.button_box("button", "Not sent. Try Again: ${message.text}", .Fill, .Fill, touch, send(.Retry { id }))
+                    // The reader has gone on meanwhile, and would not notice.
+                    if is_last { v.describe_live_polite() }
+                }
+            }
+        }
+    }
+}
+
+/// How high the field is, which grows with the text for a while.
+priv fn chat_field_height(writing: Writing, s: ProductScreen) -> f32 {
+    let line = s.sizes.heading.height
+    let most = if free_height(s) < CROWDED_HEIGHT { 1.0 } else { MOST_CHAT_LINES }
+    std.num.max(std.num.clamp(writing.text_height, line, most * line) + 2.0 * SCREEN_PAD, TOUCH_SIZE)
+}
+
+priv fn chat_bar_height(writing: Writing, s: ProductScreen) -> f32 { chat_field_height(writing, s) + 2.0 * SMALL_GAP + s.safe_area.bottom }
+
+priv fn draw_chat_bar<Msg>(writing: Writing, s: ProductScreen, move submit: Msg, mut v: ui.View<Msg>) {
+    let bar = v.style(ui.Style { bg: .Some(s.palette.card), shadow_blur: 8.0, shadow_alpha: 0.12, pad: ui.Insets { left: SCREEN_PAD, top: SMALL_GAP, right: SCREEN_PAD, bottom: SMALL_GAP + s.safe_area.bottom } })
+    let height = chat_field_height(writing, s)
+    let top_pad = std.num.max((height - std.num.max(writing.text_height, s.sizes.heading.height)) / 2.0, SCREEN_PAD)
+    let field = v.style(ui.Style {
+        radius: 8.0, color: .Some(s.palette.ink.with_alpha(if writing.text.is_empty() { 0.6 } else { 1.0 })), font: written_font(s.sizes.heading)
+        bg: .Some(s.palette.inset), hover_bg: .Some(s.palette.inset), pressed_bg: .Some(s.palette.inset), pad: ui.Insets.xy(SCREEN_PAD, top_pad)
+    })
+    v.row("bar", ui.Box { h: .Fixed(chat_bar_height(writing, s)), gap: SMALL_GAP, align: .End, style: bar }) { mut v =>
+        v.platform_field_with_hint("field", "Message", CHAT_HINT, writing.text, writing.selection, writing.revision, true, ui.FieldSpec { h: .Fixed(height), style: field })
+        draw_main_button("Send", .Hug, s, move submit, mut v)
+    }
+}
+
+/// Declares the page with only those messages that are near the scroll position [offset].
+pub fn draw_chat<Msg>(chat: Chat, profile: Profile, offset: f32, s: ProductScreen, glyphs: GlyphWidths, move back: Msg, send: |ChatMsg| -> Msg, mut v: ui.View<Msg>) {
+    let page = v.style(ui.Style { bg: .Some(s.palette.page) })
+    let status_bar = v.style(ui.Style { bg: .Some(s.palette.card) })
+    let messages = chat.log.messages
+    v.col("chat", ui.Box { h: .Fill, style: page }) { mut v =>
+        if free_height(s) < CROWDED_HEIGHT {
+            v.rect("status-bar", ui.Box { h: .Fixed(s.safe_area.top), style: status_bar })
+        } else {
+            draw_page_bar(SERVICE_NAME, s, .Some(move back), .None, mut v)
+        }
+        if messages.is_empty() {
+            draw_nothing_here(.Headset, "How can we help you?", s, mut v)
+        } else {
+            let rows = lay_out_chat(chat.log, profile, s, glyphs)
+            let (first, last) = messages_in_view(rows, offset, chat_end(rows, chat.writing, s), s.height)
+            v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
+                v.col("messages", ui.Box { pad: ui.Insets { left: SCREEN_PAD, top: SMALL_GAP, right: SCREEN_PAD, bottom: SMALL_GAP } }) { mut v =>
+                    for i in 0..messages.len() {
+                        if i >= first && i < last { draw_message(messages[i], rows[i], i + 1u64 == messages.len(), s, send, mut v) }
+                        else { v.rect("${messages[i].id}", ui.Box { h: .Fixed(rows[i].height) }) }
+                    }
+                }
+            }
+        }
+        draw_chat_bar(chat.writing, s, send(.Send), mut v)
+    }
+}

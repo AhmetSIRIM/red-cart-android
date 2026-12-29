@@ -71,6 +71,7 @@ priv fn stub_answer(request: Request) -> Answer {
         .ResultPage { query, page } => stub_results(query, page)
         .Types => .Types { groups: [stub_group(i) for i: u64 in 1..=STUB_GROUPS] }
         .CartProduct { id } => .CartProduct { product: stub_product(id - 1u64) }
+        .Chat { text, .. } => .Reply { text: "You wrote: $text" }
         .Keywords => .Keywords { keywords: ["Mug", "Jug", "Lamp"] }
     }
     Answer { request: request.clone(), outcome }
