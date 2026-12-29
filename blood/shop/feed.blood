@@ -197,7 +197,7 @@ pub fn Feed.wanted_photos(f: Feed, limit: u64) -> Vec<Photo> {
 
 /// A title behind a short upright bar.
 pub fn draw_title<Msg>(title: str, height: f32, sizes: TextSizes, palette: Palette, mut v: ui.View<Msg>) {
-    let bar = v.style(ui.Style { radius: 2.0, bg: .Some(accent_color()) })
+    let bar = v.style(ui.Style { radius: 2.0, bg: .Some(palette.accent) })
     let text = v.style(ui.Style {
         color: .Some(palette.ink), font: ui.Font.sized(sizes.heading.size, ui.FACE_BOLD)
     })

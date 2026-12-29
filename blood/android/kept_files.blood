@@ -101,3 +101,12 @@ priv fn load_addresses(mut session: Session, path: [u8]) needs { AndroidLog, std
     }
     session.surface.inner.window.invalidate()
 }
+
+priv fn load_appearance(mut session: Session, path: [u8]) needs { AndroidLog, std.sys.Fs } {
+    let .Some(bytes) = session.appearance_file.open(path, session.app.appearance.saved()) else { return }
+    if !session.app.restore_appearance(bytes.view_of()) {
+        AndroidLog.warn("the saved colors are not usable, so the app looks as at first")
+        session.appearance_file.refuse(session.app.appearance.saved())
+    }
+    session.surface.inner.window.invalidate()
+}

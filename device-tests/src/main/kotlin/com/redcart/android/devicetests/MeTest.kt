@@ -1,5 +1,6 @@
 package com.redcart.android.devicetests
 
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
@@ -138,6 +139,44 @@ class MeTest {
         shop.back()
         shop.waitUntilGone("No Footprints Here")
         shop.waitUntilGone("My Footprint: View All")
+    }
+
+    @Test
+    fun theChosenThemeAndColorAreStillThereAfterTheAppWasKilled() {
+        shop.start()
+        shop.openSettings()
+        val light = shop.brightness()
+        shop.tap("Theme: Follow System")
+        shop.tap("Dark Mode")
+        shop.waitFor("Theme: Dark Mode")
+        shop.waitUntilGone("Light Mode")
+        shop.tap("Theme Color: Aurora Blue")
+        shop.tap("Fresh Green")
+        shop.waitFor("Theme Color: Fresh Green")
+        assertTrue("the page is not dark", shop.brightness() < light / 2)
+        shop.kill()
+        shop.start()
+        shop.openSettings()
+        shop.waitFor("Theme: Dark Mode")
+        shop.waitFor("Theme Color: Fresh Green")
+        assertTrue("the page is light again", shop.brightness() < light / 2)
+    }
+
+    @Test
+    fun thePageAboutTheAppLeadsToTheLongTexts() {
+        shop.start()
+        shop.openMe()
+        shop.scrollTo("About App")
+        shop.tap("About App")
+        shop.waitFor("Source Code: Red Cart on GitHub")
+        shop.scrollTo("User Agreement")
+        shop.tap("User Agreement")
+        shop.waitFor("1. What this app is")
+        shop.back()
+        shop.waitUntilGone("1. What this app is")
+        shop.scrollTo("Privacy Policy")
+        shop.tap("Privacy Policy")
+        shop.waitFor("1. What stays on your phone")
     }
 
     /** From nothing to an order that is not paid. */

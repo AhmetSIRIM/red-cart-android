@@ -23,7 +23,7 @@ test "a page that is already open comes to the front by closing what lies over i
     pages.open(.Product)
     assert pages.shown() == [Page.Product]
     // The cart and the order are still above the product while they slide away.
-    assert [layer.page for layer in pages.layers] == [Page.Search, Page.Results, Page.Comments, Page.Orders, Page.Addresses, Page.Address, Page.Coupons, Page.Footprints, Page.Product, Page.Cart, Page.Order]
+    assert [layer.page for layer in pages.layers] == [Page.Search, Page.Results, Page.Comments, Page.Orders, Page.Addresses, Page.Address, Page.Coupons, Page.Footprints, Page.Settings, Page.About, Page.Legal, Page.Product, Page.Cart, Page.Order]
 }
 
 test "a page that opens again while it slides away comes back over all others, at its start" {

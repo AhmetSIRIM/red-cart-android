@@ -1,0 +1,27 @@
+namespace shop
+
+pub struct LegalPart {
+    pub heading: str
+    pub text: str
+}
+
+/// A long text about rights and duties.
+pub struct LegalText {
+    pub title: str
+    pub parts: Vec<LegalPart>
+}
+
+pub struct LegalTexts {
+    pub agreement: LegalText
+    pub policy: LegalText
+}
+
+@derive(Copy, Eq, bind.Pack)
+pub enum LegalKind { Agreement, Policy }
+
+pub fn LegalTexts.of(t: LegalTexts, kind: LegalKind) -> LegalText {
+    match kind {
+        .Agreement => t.agreement.clone()
+        .Policy => t.policy.clone()
+    }
+}

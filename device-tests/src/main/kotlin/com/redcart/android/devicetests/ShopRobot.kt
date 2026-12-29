@@ -1,6 +1,7 @@
 package com.redcart.android.devicetests
 
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.Point
 import android.graphics.Rect
 import android.os.Build
@@ -460,6 +461,13 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         return pictureAtRest(scale)
     }
 
+    /** From 0 for a black screen to 1 for a white one. */
+    fun brightness(): Double {
+        val picture = pictureAtRest(8)
+        val pixels = IntArray(picture.width * picture.height).also { picture.getPixels(it, 0, picture.width, 0, 0, picture.width, picture.height) }
+        return pixels.map { (Color.red(it) + Color.green(it) + Color.blue(it)) / 765.0 }.average()
+    }
+
     private fun pictureAtRest(scale: Int): Bitmap {
         device.waitForIdle()
         var last = screenshot(scale)
@@ -689,6 +697,14 @@ fun ShopRobot.receiveCoupon(title: String) {
     waitUntilGone("Receive Coupons")
     back()
     waitFor("All Products")
+}
+
+/** From any tab to the settings. */
+fun ShopRobot.openSettings() {
+    openMe()
+    scrollTo("Settings")
+    tap("Settings")
+    waitFor("Privacy & Agreement")
 }
 
 /** From any tab to the addresses of the reader. */

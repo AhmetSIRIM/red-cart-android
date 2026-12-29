@@ -161,6 +161,27 @@ class AccessibilityTest {
     }
 
     @Test
+    fun theSettingsPassGooglesChecks() {
+        assumeTrue("CoolMall has other settings", shop.app == TestedApp.RedCart)
+        shop.start()
+        shop.openSettings()
+        assertNoProblems()
+        shop.tap("Theme Color: Aurora Blue")
+        shop.waitFor("Sunset Orange")
+        assertNoProblems()
+        shop.back()
+        shop.waitUntilGone("Sunset Orange")
+        shop.scrollTo("About App")
+        shop.tap("About App")
+        shop.waitFor("Source Code: Red Cart on GitHub")
+        assertNoProblems()
+        shop.scrollTo("Privacy Policy")
+        shop.tap("Privacy Policy")
+        shop.waitFor("1. What stays on your phone")
+        assertNoProblems()
+    }
+
+    @Test
     fun theReviewsPassGooglesChecks() {
         shop.start()
         shop.openJug()

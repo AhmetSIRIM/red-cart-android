@@ -1,0 +1,24 @@
+/// Two texts of the kind every shop has. They are true for this app, which sells nothing.
+namespace dummy_data
+
+priv fn part(move heading: str, move text: str) -> shop.LegalPart { shop.LegalPart { heading, text } }
+
+pub fn legal_texts() -> shop.LegalTexts {
+    shop.LegalTexts {
+        agreement: shop.LegalText { title: "User Agreement", parts: [
+            part("1. What this app is", "Red Cart is an experiment. It shows what a shop could look like, and every product, price, review and coupon in it is invented.")
+            part("2. Orders", "An order in this app is not a contract. No money is paid, whatever way of paying you choose, and nothing is ever sent to you.")
+            part("3. Coupons", "Coupons lower the price of an order in this app only. Each one can be received once, used once, and not after its last day.")
+            part("4. What you write", "Names, addresses and remarks are only needed to try the app. You are welcome to invent them.")
+            part("5. The code", "The source code is open. What you may do with it is said in its license, to which the page about the app leads.")
+            part("6. No warranty", "The app is offered as it is. It may contain mistakes, and it may change or stop working at any time.")
+        ] }
+        policy: shop.LegalText { title: "Privacy Policy", parts: [
+            part("1. What stays on your phone", "Your cart, coupons, orders, addresses, searches, settings and the products you have looked at are kept in the private files of this app. Nobody else gets them.")
+            part("2. What the server learns", "The app asks a server for products, reviews and keywords. The server learns which of them you look at and what you search for, but not who you are.")
+            part("3. What we do not do", "There are no accounts, no advertising, no analytics and no tracking of any kind.")
+            part("4. How to delete everything", "Clear the storage of the app in the settings of your phone, or remove the app. Nothing remains anywhere else.")
+            part("5. Links", "Some links open in your browser. What happens there is up to the site you visit.")
+        ] }
+    }
+}

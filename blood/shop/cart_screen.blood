@@ -110,7 +110,7 @@ priv fn draw_mark<Msg>(label: str, selected: bool, width: f32, height: f32, left
     let touch = touch_style(8.0, palette.ink.with_alpha(0.08), mut v)
     v.stack("mark", ui.Box { w: .Fixed(width), h: .Fixed(height) }) { mut v =>
         v.row("picture", ui.Box { h: .Fixed(height), align: .Center, pad: ui.Insets { left } }) { mut v =>
-            draw_icon(if selected { .CheckedCircle } else { .Circle }, "icon", MARK_SIZE, if selected { accent_color() } else { palette.ink.with_alpha(0.6) }, mut v)
+            draw_icon(if selected { .CheckedCircle } else { .Circle }, "icon", MARK_SIZE, if selected { palette.accent_ink } else { palette.ink.with_alpha(0.6) }, mut v)
         }
         v.decorative()
         v.button_box("button", label, .Fill, .Fill, touch, move tapped)
@@ -232,11 +232,11 @@ priv fn draw_cart_bottom<Msg>(cart: Cart, s: ProductScreen, glyphs: GlyphWidths,
     let share = std.num.clamp((s.width - spaces) / texts, 0.1, 1.0)
     let size = body.size * share
     let strength = if count == 0u64 { 0.5 } else { 1.0 }
-    let color = if cart.deleting { price_color() } else { accent_color() }
+    let color = if cart.deleting { price_color() } else { s.palette.accent }
     let bar = v.style(ui.Style { bg: .Some(palette.card), shadow_blur: 8.0, shadow_alpha: 0.12 })
     let plain = text_style(palette.ink, size, ui.FACE_REGULAR, mut v)
     let button = v.style(ui.Style { radius: height / 2.0, bg: .Some(color.with_alpha(strength)), pad: ui.Insets.xy(16.0, 0.0) })
-    let button_text = text_style(ui.Color.from_rgb(0xFFFFFFu32, 1.0), size, ui.FACE_MEDIUM, mut v)
+    let button_text = text_style(if cart.deleting { ui.Color.from_rgb(0xFFFFFFu32, 1.0) } else { s.palette.on_accent }, size, ui.FACE_MEDIUM, mut v)
     let touch = touch_style(height / 2.0, ui.Color.from_rgb(0u32, if count == 0u64 { 0.0 } else { 0.12 }), mut v)
     let all = touch_style(8.0, palette.ink.with_alpha(0.08), mut v)
     let spoken = spoken_style(mut v)
@@ -245,7 +245,7 @@ priv fn draw_cart_bottom<Msg>(cart: Cart, s: ProductScreen, glyphs: GlyphWidths,
         v.row("row", ui.Box { h: .Fixed(touch_height), align: .Center, justify: .SpaceBetween }) { mut v =>
             v.stack("all", ui.Box { w: .Hug, h: .Fixed(touch_height) }) { mut v =>
                 v.row("face", ui.Box { w: .Hug, h: .Fixed(touch_height), gap: SMALL_GAP, align: .Center }) { mut v =>
-                    draw_icon(if selected { .CheckedCircle } else { .Circle }, "icon", MARK_SIZE, if selected { accent_color() } else { palette.ink.with_alpha(0.6) }, mut v)
+                    draw_icon(if selected { .CheckedCircle } else { .Circle }, "icon", MARK_SIZE, if selected { s.palette.accent_ink } else { palette.ink.with_alpha(0.6) }, mut v)
                     v.text("text", "Select All", plain)
                 }
                 v.decorative()

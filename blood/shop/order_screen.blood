@@ -322,8 +322,8 @@ priv fn action_face_height(s: ProductScreen) -> f32 { std.num.max(BUTTON_HEIGHT,
 priv fn draw_main_button<Msg>(label: str, w: ui.Sizing, s: ProductScreen, move pressed: Msg, mut v: ui.View<Msg>) {
     let height = action_face_height(s)
     let touch_height = std.num.max(height, TOUCH_SIZE)
-    let face = v.style(ui.Style { radius: 8.0, gradient: .Some(ui.Gradient { from: accent_start_color(), to: accent_end_color() }), pad: ui.Insets.xy(2.0 * GAP, 0.0) })
-    let text = text_style(ui.Color.from_rgb(0xFFFFFFu32, 1.0), s.sizes.heading.size, ui.FACE_BOLD, mut v)
+    let face = v.style(ui.Style { radius: 8.0, gradient: .Some(ui.Gradient { from: s.palette.accent_start, to: s.palette.accent_end }), pad: ui.Insets.xy(2.0 * GAP, 0.0) })
+    let text = text_style(s.palette.on_accent, s.sizes.heading.size, ui.FACE_BOLD, mut v)
     let touch = touch_style(8.0, ui.Color.from_rgb(0u32, 0.12), mut v)
     v.stack("main", ui.Box { w, h: .Fixed(touch_height) }) { mut v =>
         v.row("picture", ui.Box { w, h: .Fixed(touch_height), align: .Center }) { mut v =>
@@ -388,7 +388,7 @@ priv fn draw_pay_methods<Msg>(chosen: u64, total: u64, s: ProductScreen, glyphs:
             v.stack("$i", ui.Box { h: .Fixed(height) }) { mut v =>
                 v.row("face", ui.Box { h: .Fixed(height), align: .Center, justify: .SpaceBetween, pad: ui.Insets.xy(SCREEN_PAD, 0.0) }) { mut v =>
                     v.text("name", PAY_METHODS[i], ink)
-                    draw_icon(if is_chosen { .CheckedCircle } else { .Circle }, "mark", 22.0, if is_chosen { accent_color() } else { s.palette.ink.with_alpha(0.6) }, mut v)
+                    draw_icon(if is_chosen { .CheckedCircle } else { .Circle }, "mark", 22.0, if is_chosen { s.palette.accent_ink } else { s.palette.ink.with_alpha(0.6) }, mut v)
                 }
                 v.decorative()
                 v.button_box("button", PAY_METHODS[i], .Fill, .Fill, touch, send(.ChooseMethod { index: i }))

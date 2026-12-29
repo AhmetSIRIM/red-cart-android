@@ -31,6 +31,9 @@ Package {
             "red_cart_server_ask"
             "red_cart_server_fetch"
             "red_cart_server_answer"
+            "red_cart_activity_register"
+            "red_cart_activity_fit_bars"
+            "red_cart_activity_open_link"
             "JNI_OnLoad"
         ]
         common: Link {
@@ -42,6 +45,7 @@ Package {
                 "native/android/host/text_atlas_android.c"
                 "native/red_cart_log.c"
                 "native/red_cart_server.c"
+                "native/red_cart_activity.c"
             ]
             include_dirs: ["native/android"]
             c_flags: ["-std=c23", "-DBLOOD_ANDROID_VIEW"]

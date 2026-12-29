@@ -64,8 +64,8 @@ priv fn draw_info<Msg>(product: Product, coupons: Vec<Coupon>, chosen: Option<u6
     let palette = s.palette
     let inner = std.num.max(s.width - 4.0 * SCREEN_PAD, 1.0)
     let card = card_style(palette, SCREEN_PAD, mut v)
-    let tag = v.style(ui.Style { corners: .Capsule, bg: .Some(accent_color()), pad: ui.Insets.xy(8.0, 4.0) })
-    let tag_text = text_style(ui.Color.from_rgb(0xFFFFFFu32, 1.0), sizes.small.size, ui.FACE_MEDIUM, mut v)
+    let tag = v.style(ui.Style { corners: .Capsule, bg: .Some(s.palette.accent), pad: ui.Insets.xy(8.0, 4.0) })
+    let tag_text = text_style(s.palette.on_accent, sizes.small.size, ui.FACE_MEDIUM, mut v)
     let choice = v.style(ui.Style { radius: 8.0, border_w: 1.2, border: .Some(palette.outline), pad: ui.Insets.all(SCREEN_PAD) })
     let choice_text = text_style(palette.ink.with_alpha(0.8), sizes.body.size, ui.FACE_REGULAR, mut v)
     let spoken = spoken_style(mut v)
@@ -211,10 +211,10 @@ priv fn draw_action_bar<Msg>(s: ProductScreen, glyphs: GlyphWidths, pick: || -> 
     let touch_height = std.num.max(height, TOUCH_SIZE)
     let full = std.num.max(touch_height, small.height + 20.0) + 8.0 + s.safe_area.bottom
     let pad = ui.Insets.xy(16.0, 0.0)
-    let bordered = v.style(ui.Style { radius: 8.0, border_w: 1.0, border: .Some(accent_color()), pad })
-    let filled = v.style(ui.Style { radius: 8.0, gradient: .Some(ui.Gradient { from: accent_start_color(), to: accent_end_color() }), pad })
-    let bordered_text = text_style(accent_color(), body.size, ui.FACE_REGULAR, mut v)
-    let filled_text = text_style(ui.Color.from_rgb(0xFFFFFFu32, 1.0), heading.size, ui.FACE_BOLD, mut v)
+    let bordered = v.style(ui.Style { radius: 8.0, border_w: 1.0, border: .Some(s.palette.accent_ink), pad })
+    let filled = v.style(ui.Style { radius: 8.0, gradient: .Some(ui.Gradient { from: s.palette.accent_start, to: s.palette.accent_end }), pad })
+    let bordered_text = text_style(s.palette.accent_ink, body.size, ui.FACE_REGULAR, mut v)
+    let filled_text = text_style(s.palette.on_accent, heading.size, ui.FACE_BOLD, mut v)
     v.col("bottom", ui.Box { h: .Fill, justify: .End }) { mut v =>
         // The slot grows to the bar's height, and until then the bar hangs out of it, below the screen.
         v.col("slot", ui.Box { h: .Fixed(full * std.num.clamp(s.entered, 0.0, 1.0)) }) { mut v =>
@@ -263,7 +263,7 @@ pub fn draw_product_screen<Msg>(open: OpenProduct, offset: f32, photos: PhotoSto
     })
     v.stack("product", ui.Box { h: .Fill }) { mut v =>
         v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
-            draw_gallery(open, photos, s.width, drag, mut v)
+            draw_gallery(open, photos, s.width, s.palette.accent, drag, mut v)
             v.col("cards", ui.Box { gap: SCREEN_PAD, pad: ui.Insets.all(SCREEN_PAD) }) { mut v =>
                 draw_info(product, open.coupons, open.picker.chosen, s, glyphs, move receive, pick(), mut v)
                 draw_delivery(s, glyphs, mut v)

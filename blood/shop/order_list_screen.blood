@@ -91,7 +91,7 @@ priv fn draw_order_tabs<Msg>(list: OrderList, s: ProductScreen, glyphs: GlyphWid
     let length = order_tabs_length(s.sizes, glyphs)
     let gone = drawn_offset("tabs-offset", list.tabs, length, s.width, mut v)
     let bar = v.style(ui.Style { bg: .Some(s.palette.card), clip_children: true })
-    let mark = v.style(ui.Style { bg: .Some(accent_color()) })
+    let mark = v.style(ui.Style { bg: .Some(s.palette.accent) })
     let touch = touch_style(0.0, s.palette.ink.with_alpha(0.08), mut v)
     v.row("tabs", ui.Box { w: .Fixed(s.width), h: .Fixed(height), style: bar }) { mut v =>
         v.row("slot", ui.Box { w: .Fixed(std.num.max(length - gone, 1.0)), h: .Fixed(height), justify: .End }) { mut v =>

@@ -20,6 +20,10 @@ priv enum SavedContent {
     Address { form: SavedAddressForm }
     Coupons
     Footprints
+    /// With what an open sheet lets the reader choose.
+    Settings { choice: Option<Choice> }
+    About
+    Legal { kind: LegalKind }
 }
 
 @derive(bind.Pack)
@@ -69,6 +73,9 @@ priv fn saved_page(s: Shop, page: Page) -> Option<SavedPage> {
         .Address => SavedContent.Address { form: saved_address_form(s.address_form) }
         .Coupons => SavedContent.Coupons
         .Footprints => SavedContent.Footprints
+        .Settings => SavedContent.Settings { choice: if s.settings.sheet.shown { .Some(s.settings.choice) } else { .None } }
+        .About => SavedContent.About
+        .Legal => SavedContent.Legal { kind: s.legal_kind }
         .Orders => SavedContent.Orders { status: s.order_list.status }
         .Order => {
             let .Some(order) = s.order else { return .None }
@@ -116,6 +123,9 @@ priv fn restore_page(mut s: Shop, saved: SavedPage) -> bool {
         .Address { form } => restore_address_form(mut s, form)
         .Coupons => { open_coupons(mut s); true }
         .Footprints => { open_footprints(mut s); true }
+        .Settings { choice } => { restore_settings(mut s, choice); true }
+        .About => { s.pages.open(.About); true }
+        .Legal { kind } => { open_legal(mut s, kind); true }
         .Orders { status } => { s.open_orders(status); true }
         .Results { results } => restore_results(mut s, results)
     }

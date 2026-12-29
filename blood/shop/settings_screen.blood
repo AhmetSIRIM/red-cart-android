@@ -1,0 +1,172 @@
+/// The settings, the page about the app and the long texts, laid out as CoolMall's `SettingsScreen`, `AboutScreen` and
+/// `UserAgreementScreen`: see `licenses/CoolMall.txt`.
+namespace shop
+
+priv const COLOR_DOT: f32 = 20.0
+priv const LOGO: f32 = 96.0
+
+pub fn settings_scroll_in(screen: ui.Id) -> ui.Id { screen.child("settings").child("scroll") }
+
+pub fn about_scroll_in(screen: ui.Id) -> ui.Id { screen.child("about").child("scroll") }
+
+pub fn legal_scroll_in(screen: ui.Id) -> ui.Id { screen.child("legal").child("scroll") }
+
+/// A card for rows that reach its edges.
+priv fn rows_card_style<Msg>(palette: Palette, mut v: ui.View<Msg>) -> ui.StyleId { v.style(ui.Style { radius: 12.0, clip_children: true, bg: .Some(palette.card) }) }
+
+priv fn draw_section<Msg>(title: str, s: ProductScreen, mut v: ui.View<Msg>) {
+    let text = text_style(s.palette.secondary, s.sizes.body.size, ui.FACE_REGULAR, mut v)
+    let line = v.style(ui.Style { bg: .Some(s.palette.divider) })
+    v.row(title, ui.Box { gap: SMALL_GAP, align: .Center, pad: ui.Insets.xy(SCREEN_PAD, 0.0) }) { mut v =>
+        v.rect("left", ui.Box { h: .Fixed(0.5), style: line })
+        v.text("text", title, text)
+        v.rect("right", ui.Box { h: .Fixed(0.5), style: line })
+    }
+}
+
+/// Declares a page that scrolls, with a gap between the [cards].
+@inline
+priv fn draw_card_page<Msg>(key: str, title: str, s: ProductScreen, move back: Msg, cards: |mut ui.View<Msg>| -> (), mut v: ui.View<Msg>) {
+    let page = v.style(ui.Style { bg: .Some(s.palette.page) })
+    v.col(key, ui.Box { h: .Fill, style: page }) { mut v =>
+        draw_page_bar(title, s, .Some(move back), .None, mut v)
+        v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
+            v.col("cards", ui.Box { gap: SCREEN_PAD, pad: ui.Insets { left: SCREEN_PAD, top: SCREEN_PAD, right: SCREEN_PAD, bottom: SCREEN_PAD + s.safe_area.bottom } }) { mut v => cards(mut v) }
+        }
+    }
+}
+
+priv fn draw_line_between<Msg>(key: str, s: ProductScreen, mut v: ui.View<Msg>) {
+    let line = v.style(ui.Style { bg: .Some(s.palette.outline) })
+    v.rect(key, ui.Box { h: .Fixed(0.5), style: line })
+}
+
+pub fn draw_settings<Msg>(appearance: Appearance, s: ProductScreen, glyphs: GlyphWidths, move back: Msg, send: |SettingsMsg| -> Msg, mut v: ui.View<Msg>) {
+    let card = rows_card_style(s.palette, mut v)
+    draw_card_page("settings", "Settings", s, move back, { mut v =>
+        draw_section("Appearance", s, mut v)
+        v.col("appearance", ui.Box { style: card }) { mut v =>
+            draw_order_row("mode", .None, "Theme", .Text { text: appearance.mode.label() }, .Some(send(.Choose { choice: .Mode })), s, glyphs, mut v)
+            draw_line_between("line", s, mut v)
+            draw_order_row("accent", .None, "Theme Color", .Text { text: appearance.accent.label() }, .Some(send(.Choose { choice: .Accent })), s, glyphs, mut v)
+        }
+        draw_section("Privacy & Agreement", s, mut v)
+        v.col("legal", ui.Box { style: card }) { mut v =>
+            draw_order_row("policy", .None, "Privacy Policy", .Text { text: "" }, .Some(send(.OpenLegal { kind: .Policy })), s, glyphs, mut v)
+            draw_line_between("line", s, mut v)
+            draw_order_row("agreement", .None, "User Agreement", .Text { text: "" }, .Some(send(.OpenLegal { kind: .Agreement })), s, glyphs, mut v)
+        }
+        draw_section("General", s, mut v)
+        v.col("general", ui.Box { style: card }) { mut v =>
+            draw_order_row("about", .None, "About App", .Text { text: "" }, .Some(send(.OpenAbout)), s, glyphs, mut v)
+        }
+    }, mut v)
+}
+
+/// A row to choose, with a dot of its [color] when it stands for one.
+priv fn draw_setting<Msg>(label: str, color: Option<ui.Color>, is_chosen: bool, s: ProductScreen, glyphs: GlyphWidths, move pressed: Msg, mut v: ui.View<Msg>) {
+    let size = s.sizes.heading
+    let ends = 22.0 + SMALL_GAP + (if color is .Some(_) { COLOR_DOT + GAP } else { 0.0 })
+    let lines = break_lines(label, size.size, 400u16, std.num.max(sheet_inner_width(s) - 2.0 * SCREEN_PAD - ends, 1.0), 0u16, glyphs)
+    let height = std.num.max(lines.len().to_f32() * size.height + 2.0 * SMALL_GAP, TOUCH_SIZE)
+    let ink = text_style(s.palette.ink, size.size, ui.FACE_REGULAR, mut v)
+    let touch = touch_style(0.0, s.palette.ink.with_alpha(0.08), mut v)
+    v.stack(label, ui.Box { h: .Fixed(height) }) { mut v =>
+        v.row("face", ui.Box { h: .Fill, align: .Center, justify: .SpaceBetween, pad: ui.Insets.xy(SCREEN_PAD, 0.0) }) { mut v =>
+            draw_lines(lines, "name", size.height, .Hug, ink, mut v)
+            v.row("ends", ui.Box { w: .Hug, gap: GAP, align: .Center }) { mut v =>
+                if color is .Some(color) {
+                    let dot = v.style(ui.Style { corners: .Circle, bg: .Some(color) })
+                    v.rect("dot", ui.Box { w: .Fixed(COLOR_DOT), h: .Fixed(COLOR_DOT), style: dot })
+                }
+                draw_icon(if is_chosen { .CheckedCircle } else { .Circle }, "mark", 22.0, if is_chosen { s.palette.accent_ink } else { s.palette.ink.with_alpha(0.6) }, mut v)
+            }
+        }
+        v.decorative()
+        v.button_box("button", label, .Fill, .Fill, touch, move pressed)
+        v.describe(if is_chosen { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
+    }
+}
+
+pub fn draw_settings_sheet<Msg: std.Clone>(settings: Settings, appearance: Appearance, s: ProductScreen, glyphs: GlyphWidths, send: |SettingsMsg| -> Msg, mut v: ui.View<Msg>) {
+    let card = rows_card_style(s.palette, mut v)
+    let title = match settings.choice { .Mode => "Theme", .Accent => "Theme Color" }
+    let frame = SheetFrame { title, back: s.palette.page, handle: s.palette.ink.with_alpha(0.1), end_height: SCREEN_PAD }
+    draw_sheet("settings-choice", settings.sheet, frame, s, send(.Sheet { msg: .Close }), { mut v =>
+        v.on_drag({ event => .Some(send(.Sheet { msg: .Drag { event } })) })
+    }, { mut v =>
+        v.col("choices", ui.Box { style: card }) { mut v =>
+            match settings.choice {
+                .Mode => {
+                    let modes: [ThemeMode; 3] = [.System, .Light, .Dark]
+                    for i in 0..modes.len() {
+                        if i > 0 { draw_line_between("line-$i", s, mut v) }
+                        draw_setting(modes[i].label(), .None, modes[i] == appearance.mode, s, glyphs, send(.SetMode { mode: modes[i] }), mut v)
+                    }
+                }
+                .Accent => {
+                    let accents: [Accent; 5] = [.Blue, .Purple, .Green, .Orange, .Red]
+                    for i in 0..accents.len() {
+                        if i > 0 { draw_line_between("line-$i", s, mut v) }
+                        draw_setting(accents[i].label(), .Some(accents[i].color()), accents[i] == appearance.accent, s, glyphs, send(.SetAccent { accent: accents[i] }), mut v)
+                    }
+                }
+            }
+        }
+    }, { mut v => v.rect("space", ui.Box { h: .Fixed(1.0) }) }, mut v)
+}
+
+priv fn draw_about_cards<Msg>(version: str, links: [AboutLink], s: ProductScreen, glyphs: GlyphWidths, send: |AboutMsg| -> Msg, mut v: ui.View<Msg>) {
+    let sizes = s.sizes
+    let card = rows_card_style(s.palette, mut v)
+    let tile = v.style(ui.Style { radius: 24.0, gradient: .Some(ui.Gradient { from: s.palette.accent_start, to: s.palette.accent_end, vertical: true }) })
+    let name = v.style(ui.Style { color: .Some(s.palette.ink), font: ui.Font.aligned(sizes.large_price.size, ui.FACE_BOLD, .Center) })
+    v.col("app", ui.Box { gap: SCREEN_PAD, align: .Center, pad: ui.Insets.xy(0.0, 2.0 * SCREEN_PAD) }) { mut v =>
+        v.row("logo", ui.Box { w: .Fixed(LOGO), h: .Fixed(LOGO), align: .Center, justify: .Center, style: tile }) { mut v => draw_icon(.Cart, "icon", 56.0, s.palette.on_accent, mut v) }
+        v.text_box("name", "Red Cart", .Fill, .Fixed(sizes.large_price.height), name)
+    }
+    v.col("version", ui.Box { style: card }) { mut v => draw_order_row("row", .None, "Version", .Text { text: version.clone() }, .None, s, glyphs, mut v) }
+    draw_section("Project", s, mut v)
+    v.col("links", ui.Box { style: card }) { mut v =>
+        for i: u64 in 0..links.len() {
+            if i > 0u64 { draw_line_between("line-$i", s, mut v) }
+            draw_order_row("link-$i", .None, links[i].title, .Text { text: links[i].hint.clone() }, .Some(send(.Follow { index: i })), s, glyphs, mut v)
+        }
+    }
+    draw_section("Other", s, mut v)
+    v.col("legal", ui.Box { style: card }) { mut v =>
+        draw_order_row("agreement", .None, "User Agreement", .Text { text: "" }, .Some(send(.OpenLegal { kind: .Agreement })), s, glyphs, mut v)
+        draw_line_between("line", s, mut v)
+        draw_order_row("policy", .None, "Privacy Policy", .Text { text: "" }, .Some(send(.OpenLegal { kind: .Policy })), s, glyphs, mut v)
+    }
+}
+
+/// Declares the page about the app, of which this is the [version].
+pub fn draw_about<Msg>(version: str, links: [AboutLink], s: ProductScreen, glyphs: GlyphWidths, move back: Msg, send: |AboutMsg| -> Msg, mut v: ui.View<Msg>) {
+    draw_card_page("about", "About App", s, move back, { mut v => draw_about_cards(version, links, s, glyphs, send, mut v) }, mut v)
+}
+
+/// A text of any length. A screen reader hears it as one.
+priv fn draw_long_text<Msg>(key: str, text: str, line: LineSize, weight: u16, face: u8, color: ui.Color, width: f32, glyphs: GlyphWidths, mut v: ui.View<Msg>) {
+    let lines = break_lines(text, line.size, weight, width, 0u16, glyphs)
+    let height = lines.len().to_f32() * line.height
+    let style = text_style(color, line.size, face, mut v)
+    v.stack(key, ui.Box { h: .Fixed(height) }) { mut v =>
+        draw_lines(lines, "lines", line.height, .Fill, style, mut v)
+        v.decorative()
+        v.text_box("spoken", text, .Fill, .Fixed(height), spoken_style(mut v))
+    }
+}
+
+pub fn draw_legal<Msg>(text: LegalText, s: ProductScreen, glyphs: GlyphWidths, move back: Msg, mut v: ui.View<Msg>) {
+    let card = card_style(s.palette, SCREEN_PAD, mut v)
+    let width = std.num.max(s.width - 4.0 * SCREEN_PAD, 1.0)
+    draw_card_page("legal", text.title, s, move back, { mut v =>
+        v.col("text", ui.Box { gap: GAP, style: card }) { mut v =>
+            for i in 0..text.parts.len() {
+                draw_long_text("heading-$i", text.parts[i].heading, s.sizes.heading, 700u16, ui.FACE_BOLD, s.palette.ink, width, glyphs, mut v)
+                draw_long_text("text-$i", text.parts[i].text, s.sizes.body, 400u16, ui.FACE_REGULAR, s.palette.secondary, width, glyphs, mut v)
+            }
+        }
+    }, mut v)
+}

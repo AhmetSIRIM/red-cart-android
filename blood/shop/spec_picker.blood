@@ -123,7 +123,7 @@ priv fn draw_choice<Msg>(spec: Spec, chosen: bool, height: f32, pressed: ui.Colo
 }
 
 priv fn choice_style<Msg>(chosen: bool, palette: Palette, mut v: ui.View<Msg>) -> ui.StyleId {
-    let accent = accent_color()
+    let accent = palette.accent_ink
     v.style(ui.Style {
         radius: 8.0, clip_children: true, border_w: 1.0
         border: .Some(if chosen { accent } else { palette.outline })
@@ -145,7 +145,7 @@ priv fn draw_tiles<Msg>(specs: Vec<Spec>, chosen: Option<u64>, photos: PhotoStor
                     let is_chosen = chosen == .Some(i)
                     let frame = choice_style(is_chosen, s.palette, mut v)
                     let text = v.style(ui.Style {
-                        color: .Some(if is_chosen { accent_color() } else { s.palette.ink })
+                        color: .Some(if is_chosen { s.palette.accent_ink } else { s.palette.ink })
                         font: ui.Font.aligned(body.size, ui.FACE_REGULAR, .Center)
                     })
                     let lines = break_lines(spec.name, body.size, 400u16, std.num.max(tile - 2.0 * SMALL_GAP, 1.0), 2u16, glyphs)
@@ -174,7 +174,7 @@ priv fn draw_list<Msg>(specs: Vec<Spec>, chosen: Option<u64>, photos: PhotoStore
             let spec = specs[i]
             let is_chosen = chosen == .Some(i)
             let frame = choice_style(is_chosen, s.palette, mut v)
-            let text = text_style(if is_chosen { accent_color() } else { s.palette.ink }, body.size, ui.FACE_REGULAR, mut v)
+            let text = text_style(if is_chosen { s.palette.accent_ink } else { s.palette.ink }, body.size, ui.FACE_REGULAR, mut v)
             let lines = break_lines(spec.name, body.size, 400u16, texts, 2u16, glyphs)
             let text_height = lines.len().to_f32() * body.height + 4.0 + s.sizes.heading.height
             let height = std.num.max(text_height + 2.0 * SMALL_GAP, LINE_PHOTO_SIZE) + 2.0 * SMALL_GAP
@@ -216,12 +216,11 @@ priv fn draw_stepper<Msg>(quantity: u64, most: u64, of_what: str, s: ProductScre
     let number = "${quantity}"
     let width = std.num.max(line_width(number, size.size, 400u16, glyphs) + 4.0, MIN_QUANTITY_WIDTH)
     let text = v.style(ui.Style { color: .Some(palette.ink), font: ui.Font.aligned(size.size, ui.FACE_REGULAR, .Center) })
-    let white = ui.Color.from_rgb(0xFFFFFFu32, 1.0)
     let can_grow = quantity < most
     v.row("stepper", ui.Box { w: .Hug, align: .Center }) { mut v =>
         draw_step("fewer", .Minus, "One fewer${of_what}", quantity, quantity > 1u64, palette.inset, palette.ink.with_alpha(if quantity > 1u64 { 0.9 } else { 0.3 }), move fewer, mut v)
         v.text_box("number", number, .Fixed(width), .Fixed(size.height), text)
-        draw_step("more", .Plus, "One more${of_what}", quantity, can_grow, accent_color().with_alpha(if can_grow { 1.0 } else { 0.5 }), white, move more, mut v)
+        draw_step("more", .Plus, "One more${of_what}", quantity, can_grow, s.palette.accent.with_alpha(if can_grow { 1.0 } else { 0.5 }), s.palette.on_accent, move more, mut v)
     }
 }
 
@@ -235,15 +234,15 @@ priv fn draw_quantity<Msg>(quantity: u64, most: u64, s: ProductScreen, glyphs: G
 /// The two buttons at the end of the sheet, pale while there is nothing to buy.
 priv fn draw_buy_row<Msg>(enabled: bool, s: ProductScreen, send: |PickerMsg| -> Msg, mut v: ui.View<Msg>) {
     let strength = if enabled { 1.0 } else { 0.5 }
-    let accent = accent_color().with_alpha(strength)
+    let accent = s.palette.accent_ink.with_alpha(strength)
     let size = s.sizes.heading
     let height = std.num.max(BUTTON_HEIGHT, size.height + 8.0)
     let touch_height = std.num.max(height, TOUCH_SIZE)
     let radius = height / 2.0
     let bordered = v.style(ui.Style { radius, border_w: 1.0, border: .Some(accent) })
-    let filled = v.style(ui.Style { radius, gradient: .Some(ui.Gradient { from: accent_start_color().with_alpha(strength), to: accent_end_color().with_alpha(strength) }) })
+    let filled = v.style(ui.Style { radius, gradient: .Some(ui.Gradient { from: s.palette.accent_start.with_alpha(strength), to: s.palette.accent_end.with_alpha(strength) }) })
     let bordered_text = text_style(accent, size.size, ui.FACE_REGULAR, mut v)
-    let filled_text = text_style(ui.Color.from_rgb(0xFFFFFFu32, 1.0), size.size, ui.FACE_REGULAR, mut v)
+    let filled_text = text_style(s.palette.on_accent, size.size, ui.FACE_REGULAR, mut v)
     let flags = if enabled { 0u8 } else { ui.DISABLED }
     let touch = touch_style(radius, ui.Color.from_rgb(0u32, if enabled { 0.12 } else { 0.0 }), mut v)
     v.row("buy", ui.Box { gap: GAP }) { mut v =>

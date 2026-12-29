@@ -13,8 +13,18 @@ pub struct Palette {
     pub inset: ui.Color
     /// Behind the buttons over a photo, once the photo has scrolled away.
     pub bar: ui.Color
+    /// Of buttons and marks.
+    pub accent: ui.Color = ui.Color.clear()
+    /// The same for text and small marks on a card or the page, changed as little as it takes to be read there.
+    pub accent_ink: ui.Color = ui.Color.clear()
+    /// The gradient of a main button.
+    pub accent_start: ui.Color = ui.Color.clear()
+    pub accent_end: ui.Color = ui.Color.clear()
+    /// For text and icons on the accent color.
+    pub on_accent: ui.Color = ui.Color.clear()
 }
 
+/// The colors that do not depend on the accent. `Appearance.palette` adds the others.
 pub fn Palette.light() -> Palette {
     Palette {
         page: ui.Color.from_rgb(0xF1F4FAu32, 1.0)
@@ -28,6 +38,7 @@ pub fn Palette.light() -> Palette {
     }
 }
 
+/// See `Palette.light`.
 pub fn Palette.dark() -> Palette {
     Palette {
         page: ui.Color.from_rgb(0x111111u32, 1.0)
@@ -40,14 +51,6 @@ pub fn Palette.dark() -> Palette {
         bar: ui.Color.from_rgb(0x000000u32, 1.0)
     }
 }
-
-/// The same in both themes.
-pub fn accent_color() -> ui.Color { ui.Color.from_rgb(0x465CFFu32, 1.0) }
-
-/// The gradient of a main button: the accent color, 15 percent closer to white and then to black.
-pub fn accent_start_color() -> ui.Color { ui.Color.from_rgb(0x5C79FFu32, 1.0) }
-
-pub fn accent_end_color() -> ui.Color { ui.Color.from_rgb(0x3749CEu32, 1.0) }
 
 /// The same in both themes.
 pub fn price_color() -> ui.Color { ui.Color.from_rgb(0xFF2B2Bu32, 1.0) }

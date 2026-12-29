@@ -1,0 +1,80 @@
+namespace shop
+
+priv fn settings_step(mut app: Shop, msg: SettingsMsg) { app.on(Msg.Settings { msg }, mut ui.Cmds.new<Msg>()) }
+
+priv fn settings_shop() -> Shop {
+    let app = me_shop(0u64)
+    me_step(mut app, .OpenSettings)
+    app
+}
+
+test "the app follows the phone until the reader chooses otherwise" {
+    let app = settings_shop()
+    assert !app.is_dark() && app.palette.page == Palette.light().page
+    app.follow_system(true)
+    assert app.is_dark() && app.palette.page == Palette.dark().page
+    settings_step(mut app, .Choose { choice: .Mode })
+    assert app.sheet_shown() && screen_labels(app).contains("Follow System")
+    settings_step(mut app, .SetMode { mode: .Light })
+    assert !app.sheet_shown() && !app.is_dark() && app.palette.page == Palette.light().page
+    app.follow_system(true)
+    assert !app.is_dark() && screen_labels(app).contains("Theme: Light Mode")
+}
+
+test "a chosen color stays in both themes and comes back from the file" {
+    let app = settings_shop()
+    let first = app.palette.accent
+    settings_step(mut app, .Choose { choice: .Accent })
+    assert screen_labels(app).contains("Sunset Orange")
+    settings_step(mut app, .SetAccent { accent: .Orange })
+    assert app.palette.accent == Accent.Orange.color() && app.palette.accent != first
+    app.follow_system(true)
+    assert app.palette.accent == Accent.Orange.color()
+    let bytes = app.appearance.saved()
+    let again = new_shop()
+    assert again.restore_appearance(bytes.view_of()) && again.appearance == app.appearance && again.palette.accent == app.palette.accent
+    assert !again.restore_appearance(bytes.view_of()[0u64..bytes.len() - 1u64]) && again.appearance == app.appearance
+}
+
+test "text on a button and in the color itself can be read in every color" {
+    for accent in [Accent.Blue, .Purple, .Green, .Orange, .Red] {
+        let palette = Appearance { accent, ..Appearance {} }.palette(false)
+        let contrast = contrast_between(palette.accent, palette.on_accent)
+        // Google asks for this much between large text and what lies behind it.
+        assert contrast >= 3.0
+        for ground in [palette, Appearance { accent, ..Appearance {} }.palette(true)] {
+            assert contrast_between(ground.accent_ink, ground.card) >= 4.49 && contrast_between(ground.accent_ink, ground.page) >= 4.49
+        }
+    }
+}
+
+/// As the Web Content Accessibility Guidelines define it. The parts of a color are linear already.
+priv fn contrast_between(a: ui.Color, b: ui.Color) -> f32 {
+    let (one, other) = (light_of(a) + 0.05, light_of(b) + 0.05)
+    if one > other { one / other } else { other / one }
+}
+
+test "the settings, the page about the app and the long texts come back with their sheet" {
+    let app = settings_shop()
+    settings_step(mut app, .Choose { choice: .Accent })
+    let turned = new_shop()
+    assert turned.restore(app.saved_state(0.0).view_of()) && turned.sheet_shown() && turned.settings.choice == .Accent
+    settings_step(mut app, .Sheet { msg: .Close })
+    settings_step(mut app, .OpenAbout)
+    app.on(Msg.About { msg: .OpenLegal { kind: .Agreement } }, mut ui.Cmds.new<Msg>())
+    let labels = screen_labels(app)
+    assert labels.contains("Rules") && labels.contains("Be kind.")
+    let again = new_shop()
+    assert again.restore(app.saved_state(0.0).view_of()) && again.pages.shown() == [Page.Settings, .About, .Legal] && again.legal_kind == .Agreement
+}
+
+test "a link is handed out once" {
+    let app = me_shop(0u64)
+    me_step(mut app, .OpenAbout)
+    assert app.take_link() is .None
+    app.on(Msg.About { msg: .Follow { index: 99u64 } }, mut ui.Cmds.new<Msg>())
+    assert app.take_link() is .None
+    app.on(Msg.About { msg: .Follow { index: 0u64 } }, mut ui.Cmds.new<Msg>())
+    assert app.take_link() is .Some(link) && link.starts_with("https://github.com/")
+    assert app.take_link() is .None
+}

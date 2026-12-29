@@ -95,7 +95,7 @@ pub fn draw_coupon_tags<Msg>(coupons: Vec<Coupon>, width: f32, s: ProductScreen,
 priv fn draw_offer<Msg>(coupon: Coupon, width: f32, s: ProductScreen, glyphs: GlyphWidths, mut v: ui.View<Msg>) {
     let sizes = s.sizes
     let palette = s.palette
-    let accent = accent_color()
+    let accent = s.palette.accent
     let least = "Min ¥${coupon.least_total}"
     let until = "Valid until ${coupon.valid_until}"
     let price_width = line_width("¥", sizes.body.size, 400u16, glyphs) + 1.0 + line_width("${coupon.amount}", sizes.price.size, 700u16, glyphs) + line_width(".00", sizes.body.size, 400u16, glyphs)
@@ -111,7 +111,7 @@ priv fn draw_offer<Msg>(coupon: Coupon, width: f32, s: ProductScreen, glyphs: Gl
     v.stack("offer", ui.Box {}) { mut v =>
         v.row("face", ui.Box { gap: GAP, align: .Center, pad: ui.Insets.all(GAP) }) { mut v =>
             v.row("tile", ui.Box { w: .Fixed(COUPON_ICON), h: .Fixed(COUPON_ICON), align: .Center, justify: .Center, style: tile }) { mut v =>
-                draw_icon(.Coupon, "icon", 24.0, ui.Color.from_rgb(0xFFFFFFu32, 1.0), mut v)
+                draw_icon(.Coupon, "icon", 24.0, s.palette.on_accent, mut v)
             }
             v.col("texts", ui.Box { w: .Fixed(texts), gap: 4.0 }) { mut v =>
                 draw_lines(title, "title", sizes.heading.height, .Fill, bold, mut v)
@@ -133,7 +133,7 @@ priv fn draw_coupon_action<Msg>(coupon: Coupon, offer: CouponOffer, s: ProductSc
     let heading = s.sizes.heading
     let word = match offer { .Receive => "Receive", .Received => "Received", .Use => "Select", .Used => "Selected", .TooSmall => "Insufficient", .UseNow => "Use Now", .Spent => "Used", .Expired => "Expired" }
     if offer != .Receive && offer != .Use && offer != .UseNow {
-        let color = if offer == .Used { accent_color() } else { s.palette.ink.with_alpha(0.6) }
+        let color = if offer == .Used { s.palette.accent_ink } else { s.palette.ink.with_alpha(0.6) }
         let faint = text_style(color, body.size, ui.FACE_REGULAR, mut v)
         v.stack("word", ui.Box { w: .Hug }) { mut v =>
             v.text("text", word, faint)
@@ -144,8 +144,8 @@ priv fn draw_coupon_action<Msg>(coupon: Coupon, offer: CouponOffer, s: ProductSc
     }
     let height = std.num.max(RECEIVE_HEIGHT, heading.height + 8.0)
     let touch_height = std.num.max(height, TOUCH_SIZE)
-    let face = v.style(ui.Style { radius: height / 2.0, bg: .Some(accent_color()), pad: ui.Insets.xy(2.0 * GAP, 0.0) })
-    let text = text_style(ui.Color.from_rgb(0xFFFFFFu32, 1.0), heading.size, ui.FACE_BOLD, mut v)
+    let face = v.style(ui.Style { radius: height / 2.0, bg: .Some(s.palette.accent), pad: ui.Insets.xy(2.0 * GAP, 0.0) })
+    let text = text_style(s.palette.on_accent, heading.size, ui.FACE_BOLD, mut v)
     let touch = touch_style(height / 2.0, ui.Color.from_rgb(0u32, 0.12), mut v)
     v.stack("act", ui.Box { w: .Hug, h: .Fixed(touch_height) }) { mut v =>
         v.row("picture", ui.Box { w: .Hug, h: .Fixed(touch_height), align: .Center }) { mut v =>

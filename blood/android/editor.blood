@@ -21,7 +21,7 @@ priv fn editor_for(app: shop.Shop, field: shop.Field) -> Option<ui.android.Edito
     let line = app.text_sizes.heading
     let editor = ui.android.Editor {
         value: writing.text.clone(), selection: writing.selection, revision: writing.revision
-        size: line.size, line_height: line.height, rgb: rgb_of(app.palette.ink), caret_rgb: .Some(rgb_of(shop.accent_color()))
+        size: line.size, line_height: line.height, rgb: rgb_of(app.palette.ink), caret_rgb: .Some(rgb_of(app.palette.accent))
         hint_rgb: rgb_of(app.palette.secondary)
     }
     .Some(match field {

@@ -152,6 +152,10 @@ priv fn draw_menu<Msg>(s: ProductScreen, glyphs: GlyphWidths, send: |MeMsg| -> M
         draw_order_row("coupons", .Some(.Coupon), "Coupons", .Text { text: "" }, .Some(send(.OpenCoupons)), s, glyphs, mut v)
         v.rect("line", ui.Box { h: .Fixed(0.5), style: line })
         draw_order_row("addresses", .Some(.Pin), "Shipping Address", .Text { text: "" }, .Some(send(.OpenAddresses)), s, glyphs, mut v)
+        v.rect("line-2", ui.Box { h: .Fixed(0.5), style: line })
+        draw_order_row("about", .Some(.Info), "About App", .Text { text: "" }, .Some(send(.OpenAbout)), s, glyphs, mut v)
+        v.rect("line-3", ui.Box { h: .Fixed(0.5), style: line })
+        draw_order_row("settings", .Some(.Gear), "Settings", .Text { text: "" }, .Some(send(.OpenSettings)), s, glyphs, mut v)
     }
 }
 
