@@ -1,7 +1,7 @@
 /// An invented reader and an invented country. The number is one of those set aside for films and books.
 namespace dummy_data
 
-pub fn profile() -> shop.Profile { shop.Profile { name: "Robin Vale", phone: "555 0142" } }
+pub fn profile() -> shop.Profile { shop.Profile { name: "Robin Vale", phone: "555 0142", account: 1024u64 } }
 
 pub fn addresses() -> shop.AddressBook {
     let area = shop.Area { province: "Westmark", city: "Port Marlow", district: "Harbor Quarter" }

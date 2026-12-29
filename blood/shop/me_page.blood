@@ -3,6 +3,7 @@ namespace shop
 
 @derive(Copy, Eq)
 pub enum MeMsg {
+    OpenProfile
     OpenOrders { status: OrderStatus }
     OpenAddresses
     OpenCoupons
@@ -32,6 +33,7 @@ priv fn recent_footprints(s: Shop) -> Vec<Product> { [s.footprints.products[i].c
 priv fn on_me(mut s: Shop, msg: MeMsg) {
     match msg {
         .OpenOrders { status } => s.open_orders(status)
+        .OpenProfile => s.pages.open(.Profile)
         .OpenCoupons => open_coupons(mut s)
         .OpenFootprints => open_footprints(mut s)
         .OpenChat => open_chat(mut s)

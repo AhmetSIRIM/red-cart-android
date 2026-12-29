@@ -23,6 +23,7 @@ priv enum SavedContent {
     /// With what an open sheet lets the reader choose.
     Settings { choice: Option<Choice> }
     About
+    Profile
     Legal { kind: LegalKind }
     Feedback
     NewFeedback { form: SavedFeedbackForm }
@@ -78,6 +79,7 @@ priv fn saved_page(s: Shop, page: Page) -> Option<SavedPage> {
         .Footprints => SavedContent.Footprints
         .Settings => SavedContent.Settings { choice: if s.settings.sheet.shown { .Some(s.settings.choice) } else { .None } }
         .About => SavedContent.About
+        .Profile => SavedContent.Profile
         .Legal => SavedContent.Legal { kind: s.legal_kind }
         .Feedback => SavedContent.Feedback
         .Chat => SavedContent.Chat { text: s.chat.writing.text.clone() }
@@ -131,6 +133,7 @@ priv fn restore_page(mut s: Shop, saved: SavedPage) -> bool {
         .Footprints => { open_footprints(mut s); true }
         .Settings { choice } => { restore_settings(mut s, choice); true }
         .About => { s.pages.open(.About); true }
+        .Profile => { s.pages.open(.Profile); true }
         .Legal { kind } => { open_legal(mut s, kind); true }
         .Feedback => { s.pages.open(.Feedback); true }
         .Chat { text } => restore_chat_page(mut s, text)

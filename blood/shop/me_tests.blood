@@ -72,3 +72,13 @@ test "the tab comes back where it was scrolled to" {
     let _ = again.show(PHONE, 0.0)
     assert again.tab == .Me && again.take_page_start() == .Some(40.0)
 }
+
+test "a tap on the reader leads to what the shop knows about them, and the page comes back" {
+    let app = me_shop(0u64)
+    assert screen_labels(app).contains("Kim, phone 555 0100")
+    me_step(mut app, .OpenProfile)
+    let labels = screen_labels(app)
+    for label in ["Nickname: Kim", "Phone: 555 0100", "Account: 1024"] { assert labels.contains(label) }
+    let again = new_shop()
+    assert again.restore(app.saved_state(0.0).view_of()) && again.pages.front() == .Some(.Profile)
+}
