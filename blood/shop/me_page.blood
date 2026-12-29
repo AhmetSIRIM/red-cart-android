@@ -73,5 +73,5 @@ pub fn Shop.slide_footprints(mut s: Shop, way: f32) {
 }
 
 priv fn draw_me_page(s: Shop, width: f32, mut v: ui.View<Msg>) {
-    draw_me_screen(s.me, s.profile, s.orders, recent_footprints(s), s.photos, tab_screen(s, width), s.glyphs, { msg => Msg.Me { msg } }, mut v)
+    draw_me_screen(s.me, s.profile, s.orders, s.clock, recent_footprints(s), s.photos, tab_screen(s, width), s.glyphs, { msg => Msg.Me { msg } }, mut v)
 }

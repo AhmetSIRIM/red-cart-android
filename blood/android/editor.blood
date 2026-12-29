@@ -46,6 +46,10 @@ priv fn editor_for(app: shop.Shop, field: shop.Field) -> Option<ui.android.Edito
             placeholder: shop.CHAT_HINT, keyboard: .Message, action: .Newline
             height: writing.text_height + EDITOR_PAD, max_height: shop.PAST_THE_END, ..editor
         }
+        .Review => ui.android.Editor {
+            placeholder: shop.REVIEW_HINT, keyboard: .Message, action: .Newline
+            height: writing.text_height + EDITOR_PAD, max_height: shop.PAST_THE_END, ..editor
+        }
         .LeastPrice => ui.android.Editor { placeholder: shop.LEAST_PRICE_HINT, keyboard: .Number, action: .Done, ..editor }
         .MostPrice => ui.android.Editor { placeholder: shop.MOST_PRICE_HINT, keyboard: .Number, action: .Done, ..editor }
     })

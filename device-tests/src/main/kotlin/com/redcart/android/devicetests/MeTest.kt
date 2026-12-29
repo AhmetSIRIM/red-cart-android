@@ -38,6 +38,66 @@ class MeTest {
     }
 
     @Test
+    fun aPaidOrderIsFollowedReceivedAndReviewed() {
+        orderAJug()
+        shop.tap("Pay ¥200")
+        // The shop packs the order for a minute.
+        shop.waitFor("Pending Receipt", timeout = 90_000)
+        shop.tap("View Logistics")
+        shop.waitFor("Logistics Detail")
+        shop.waitForAll("The carrier has picked up the order")
+        shop.back()
+        shop.waitUntilGone("Logistics Detail")
+        shop.tap("Confirm Receipt")
+        shop.tap("Confirm")
+        shop.tap("Review Now")
+        shop.tap("4 stars")
+        shop.waitFor("Good")
+        shop.write("Product Review", "Holds a lot")
+        shop.tap("Submit Review")
+        shop.waitFor("Completed")
+        shop.kill()
+        shop.start()
+        shop.openMe()
+        shop.tap("My Orders: View All")
+        shop.waitForAll("Order 2", "Completed")
+        shop.tap(shop.labels().first { it.startsWith("Order 2") })
+        shop.scrollTo("Your Reviews")
+        shop.waitForAll("Copper Amber Jug", "4 of 5 stars", "Holds a lot")
+    }
+
+    @Test
+    fun theMoneyIsAskedBackWithAReason() {
+        orderAJug()
+        shop.tap("Pay ¥200")
+        shop.waitFor("Pending Shipment")
+        shop.tap("Refund")
+        shop.tap("Submit")
+        shop.waitFor("Please select a reason")
+        shop.tap("Application Reason: Please Select")
+        shop.tap("Wrong product")
+        shop.waitFor("Application Reason: Wrong product")
+        shop.tap("Submit")
+        shop.waitFor("Refunding")
+        shop.scrollTo("Refund Status: Applying")
+    }
+
+    @Test
+    fun anOrderThatIsNotPaidCanBeCalledOff() {
+        orderAJug()
+        shop.back()
+        shop.tap("Cancel Order")
+        shop.waitFor("Select Cancel Reason")
+        shop.back()
+        shop.waitUntilGone("Select Cancel Reason")
+        shop.tap("Cancel Order")
+        shop.tap("Wrong address")
+        shop.waitFor("Closed")
+        shop.tap("Buy Again")
+        shop.waitFor("Add to Cart")
+    }
+
+    @Test
     fun theTabsOfTheOrdersFollowAFingerAndTakeATap() {
         shop.start()
         shop.openMe()

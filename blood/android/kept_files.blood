@@ -75,12 +75,15 @@ priv fn load_history(mut session: Session, path: [u8]) needs { AndroidLog, std.s
     session.surface.inner.window.invalidate()
 }
 
-priv fn load_orders(mut session: Session, path: [u8]) needs { AndroidLog, std.sys.Fs } {
+priv fn load_orders(mut session: Session, path: [u8]) needs { AndroidLog, std.sys.Clock, std.sys.Fs } {
     let .Some(bytes) = session.orders_file.open(path, session.app.orders.saved()) else { return }
     if !session.app.restore_orders(bytes.view_of()) {
         AndroidLog.warn("the saved orders are not usable, so there are none")
         session.orders_file.refuse(session.app.orders.saved())
     }
+    session.app.clock = local_seconds()
+    // Whatever waited for the orders to come further is gone with the last screen.
+    ui.dispatch(mut session.surface.inner.window, mut session.app, shop.Msg.TimePassed)
     session.surface.inner.window.invalidate()
 }
 

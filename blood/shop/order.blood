@@ -1,9 +1,9 @@
-/// An order from the moment the reader looks it over until it is paid.
+/// An order. What happens to it after it was made is in `order_steps.blood`.
 namespace shop
 
-/// The pages of an order, in the order the reader sees them.
+/// The pages of an order. The last three lie behind its details.
 @derive(Copy, Eq, bind.Pack)
-pub enum OrderPage { Confirm, Pay, Detail }
+pub enum OrderPage { Confirm, Pay, Detail, Logistics, Refund, Review }
 
 @derive(Copy, Eq)
 pub enum OrderMsg {
@@ -17,6 +17,22 @@ pub enum OrderMsg {
     /// From an order that is not paid to the page that pays it.
     GoToPay
     Pay
+    /// Something on the sheet with reasons or products.
+    Choice { msg: SheetMsg }
+    Pick { index: u64 }
+    AskToCancel
+    Track
+    AskIfReceived
+    Received
+    NotReceived
+    /// Leads to the page that asks for the money back.
+    AskForRefund
+    ChooseReason
+    SubmitRefund
+    Review
+    Rate { stars: u64 }
+    SubmitReview
+    BuyAgain
 }
 
 /// Where an order began. Lines from the cart leave it once the order is made.
@@ -51,6 +67,12 @@ pub struct Order {
     /// Seconds since 1970 on the reader's clock.
     pub ordered_at: i64 = 0i64
     pub paid_at: Option<i64> = .None
+    /// Why the reader has called the order off: a place in `CANCEL_REASONS`.
+    pub canceled: Option<u64> = .None
+    pub refund: Option<Refund> = .None
+    pub received_at: Option<i64> = .None
+    pub reviews: Vec<OrderReview> = []
+    pub steps: OrderSteps = OrderSteps {}
 }
 
 pub const PAY_METHODS: [str; 3] = ["Alipay", "WeChat Pay", "QQ Pay"]
@@ -83,7 +105,7 @@ priv const MOST_SAVED_LINES: u64 = 1000u64
 /// The end of the year 2099.
 priv const LATEST_TIME: i64 = 4102444799i64
 
-/// An order as it is saved. The sheet with the coupons is not part of it.
+/// An order as it is saved. Its sheets are not part of it.
 @derive(bind.Pack)
 priv struct SavedOrder {
     page: OrderPage
@@ -96,6 +118,16 @@ priv struct SavedOrder {
     method: u64
     ordered_at: i64
     paid_at: Option<i64>
+    canceled: Option<u64>
+    refund: Option<Refund>
+    received_at: Option<i64>
+    reviews: Vec<OrderReview>
+    /// What the reader is writing on the pages of a refund and a review.
+    refund_reason: Option<u64>
+    product: u64
+    stars: u64
+    review: str
+    review_height: f32
 }
 
 /// None when the order is too long to be kept.
@@ -104,6 +136,8 @@ priv fn saved_order(o: Order) -> Option<SavedOrder> {
     .Some(SavedOrder {
         page: o.page, lines: o.lines.clone(), source: o.source, address: o.address.clone(), coupon: o.coupon.clone(), remark: o.remark.text.clone()
         text_height: o.remark.text_height, method: o.method, ordered_at: o.ordered_at, paid_at: o.paid_at
+        canceled: o.canceled, refund: o.refund, received_at: o.received_at, reviews: o.reviews.clone(), refund_reason: o.steps.refund_reason
+        product: o.steps.product, stars: o.steps.stars, review: o.steps.review.text.clone(), review_height: o.steps.review.text_height
     })
 }
 
@@ -115,7 +149,8 @@ priv fn is_length(length: f32) -> bool { length >= 0.0 && std.f32.is_finite(leng
 /// None when [saved] is not an order the shop could have made.
 priv fn restored_order(saved: SavedOrder) -> Option<Order> {
     if !is_order_time(saved.ordered_at) || saved.method >= PAY_METHODS.len() { return .None }
-    if saved.paid_at is .Some(time) && (!is_order_time(time) || saved.page != .Detail) { return .None }
+    if saved.paid_at is .Some(time) && !is_order_time(time) { return .None }
+    if !is_possible_order(saved) || !is_length(saved.review_height) { return .None }
     if !is_length(saved.text_height) || saved.remark.len() > MOST_REMARK_BYTES { return .None }
     if match saved.address { .Some(address) => !address.is_sound(), .None => saved.page != .Confirm } { return .None }
     if saved.lines.is_empty() || saved.lines.len() > MOST_SAVED_LINES { return .None }
@@ -126,5 +161,7 @@ priv fn restored_order(saved: SavedOrder) -> Option<Order> {
         page: saved.page, lines: saved.lines.clone(), source: saved.source, address: saved.address.clone(), coupon: saved.coupon.clone()
         method: saved.method, ordered_at: saved.ordered_at, paid_at: saved.paid_at
         remark: Writing { text_height: saved.text_height, ..Writing.starting(saved.remark.clone()) }
+        canceled: saved.canceled, refund: saved.refund, received_at: saved.received_at, reviews: saved.reviews.clone()
+        steps: OrderSteps { refund_reason: saved.refund_reason, product: saved.product, stars: saved.stars, review: Writing { text_height: saved.review_height, ..Writing.starting(saved.review.clone()) } }
     })
 }

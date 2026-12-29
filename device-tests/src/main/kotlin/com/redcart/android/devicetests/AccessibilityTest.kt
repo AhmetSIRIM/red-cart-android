@@ -279,6 +279,39 @@ class AccessibilityTest {
         assertNoProblems()
     }
 
+    @Test
+    fun theStepsOfAnOrderPassGooglesChecks() {
+        shop.start()
+        shop.openJug()
+        shop.startOrder()
+        shop.tap("Submit Order")
+        shop.waitFor("Checkout")
+        shop.back()
+        shop.tap("Cancel Order")
+        shop.waitFor("Select Cancel Reason")
+        assertNoProblems()
+        shop.back()
+        shop.tap("Pay Now")
+        shop.tap("Pay ¥200")
+        shop.waitFor("Pending Receipt", timeout = 90_000)
+        assertNoProblems()
+        shop.tap("View Logistics")
+        shop.waitFor("Logistics Detail")
+        assertNoProblems()
+        shop.back()
+        shop.tap("Refund")
+        shop.waitFor("Refund Request")
+        assertNoProblems()
+        shop.back()
+        shop.tap("Confirm Receipt")
+        shop.waitFor("Cancel")
+        assertNoProblems()
+        shop.tap("Confirm")
+        shop.tap("Review Now")
+        shop.waitFor("Submit Review")
+        assertNoProblems()
+    }
+
     /** Voice control sends a whole text instead of typing it. */
     @Test
     fun aRemarkCanBeSetByAService() {

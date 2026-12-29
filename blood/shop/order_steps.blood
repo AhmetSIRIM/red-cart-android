@@ -1,0 +1,160 @@
+/// What happens to an order after it was made. No server knows of it, so the clock moves it along.
+namespace shop
+
+/// How long everything takes that a real shop would do meanwhile: packing, each part of the way, and paying back.
+pub const STEP_SECONDS: i64 = 60
+
+pub const CANCEL_REASONS: [str; 5] = ["Ordered by mistake", "Wrong address", "Found it cheaper", "Takes too long", "Other"]
+pub const REFUND_REASONS: [str; 5] = ["Damaged", "Not as described", "Wrong product", "Do not need it any more", "Other"]
+
+/// Who brings the orders.
+pub struct Carrier { pub name: str, pub courier: str, pub phone: str }
+
+@derive(Copy, Eq, bind.Pack)
+pub struct Refund {
+    /// A place in `REFUND_REASONS`.
+    pub reason: u64
+    pub asked_at: i64
+}
+
+pub const MOST_REVIEW_BYTES: u64 = 1000u64
+
+/// What the reader thinks of a product they have received.
+@derive(Eq, bind.Pack)
+pub struct OrderReview {
+    pub product: u64
+    pub stars: u64
+    pub text: str
+    pub written_at: i64
+}
+
+/// What a sheet over an order lets the reader choose.
+@derive(Copy, Eq)
+pub enum OrderChoice { CancelReason, RefundReason, Review, BuyAgain }
+
+/// What the reader is about to do with an order. None of it counts before it is submitted.
+pub struct OrderSteps {
+    /// What the sheet is about. It stays while the sheet goes away.
+    pub choice: OrderChoice = .CancelReason
+    pub sheet: Sheet = Sheet {}
+    /// Whether the reader is asked if the order has really arrived.
+    pub asks: bool = false
+    pub refund_reason: Option<u64> = .None
+    /// The id of the product to review, and what the reader says about it. Without stars it says nothing yet.
+    pub product: u64 = 0u64
+    pub stars: u64 = 0u64
+    pub review: Writing = Writing {}
+}
+
+pub fn Order.status(o: Order, now: i64) -> OrderStatus {
+    if o.canceled is .Some(_) { return .Closed }
+    if o.refund is .Some(_) { return .Refund }
+    let .Some(paid_at) = o.paid_at else { return .PendingPayment }
+    if o.received_at is .None { return if now < paid_at + STEP_SECONDS { .PendingShipment } else { .PendingReceipt } }
+    if o.unreviewed().is_empty() { .Completed } else { .PendingReview }
+}
+
+/// The state in words, which say more about a refund than the name of its tab.
+pub fn Order.state(o: Order, now: i64) -> str {
+    if o.refund is .Some(refund) { return if refund.is_paid(now) { "Refunded" } else { "Refunding" } }
+    o.status(now).label()
+}
+
+pub fn Refund.is_paid(r: Refund, now: i64) -> bool { now >= r.asked_at + STEP_SECONDS }
+
+/// The products of the order, each once: a line for each to take its name from.
+pub fn Order.products(o: Order) -> Vec<OrderLine> {
+    let products: Vec<OrderLine> = []
+    for line in o.lines {
+        let is_new = true
+        for each in products { if each.product == line.product { is_new = false } }
+        if is_new { products.push(line.clone()) }
+    }
+    products
+}
+
+pub fn Order.review_of(o: Order, product: u64) -> Option<OrderReview> {
+    for review in o.reviews { if review.product == product { return .Some(review.clone()) } }
+    .None
+}
+
+pub fn Order.unreviewed(o: Order) -> Vec<OrderLine> { [line.clone() for line in o.products() if o.review_of(line.product) is .None] }
+
+/// The buttons for an order in the state it is in, the main one last.
+pub fn Order.steps_ahead(o: Order, now: i64) -> Vec<OrderMsg> {
+    match o.status(now) {
+        .PendingPayment => [.AskToCancel, .GoToPay]
+        .PendingShipment => [.AskForRefund, .BuyAgain]
+        .PendingReceipt => [.AskForRefund, .Track, .AskIfReceived]
+        .Refund => if o.has_left(now) { [.Track, .BuyAgain] } else { [.BuyAgain] }
+        .PendingReview => [.Track, .BuyAgain, .Review]
+        .Completed => [.Track, .BuyAgain]
+        .Closed | .All => [.BuyAgain]
+    }
+}
+
+/// When the clock next changes something about the order, if it still does.
+pub fn Order.next_step(o: Order, now: i64) -> Option<i64> {
+    if o.refund is .Some(refund) { return if refund.is_paid(now) { .None } else { .Some(refund.asked_at + STEP_SECONDS) } }
+    let .Some(paid_at) = o.paid_at else { return .None }
+    if o.received_at is .Some(_) { return .None }
+    for step in 1i64..WAYS { if paid_at + step * STEP_SECONDS > now { return .Some(paid_at + step * STEP_SECONDS) } }
+    .None
+}
+
+/// Whether the carrier has got the order, however it went on.
+priv fn Order.has_left(o: Order, now: i64) -> bool {
+    let .Some(paid_at) = o.paid_at else { return false }
+    let end = if o.refund is .Some(refund) { std.num.min(refund.asked_at, now) } else { now }
+    end >= paid_at + STEP_SECONDS
+}
+
+/// How many places an order passes on its way.
+priv const WAYS: i64 = 4
+
+/// Where the order has been until [now], the latest first, each with its time.
+pub fn Order.track(o: Order, now: i64) -> Vec<(str, i64)> {
+    let track: Vec<(str, i64)> = []
+    if o.received_at is .Some(time) { track.push(("Delivered", time)) }
+    let .Some(paid_at) = o.paid_at else { return track }
+    let area = if o.address is .Some(address) { address.area.clone() } else { Area { province: "", city: "", district: "" } }
+    let ways: [str; 4] = ["The shop is packing the order", "The carrier has picked up the order", "The order has arrived in ${area.city}", "The courier is on the way to ${area.district}"]
+    let end = now
+    if o.received_at is .Some(time) { end = std.num.min(end, time) }
+    if o.refund is .Some(refund) { end = std.num.min(end, refund.asked_at) }
+    for i in 0..ways.len() {
+        let at = ways.len() - 1u64 - i
+        let time = paid_at + at.to_i64() * STEP_SECONDS
+        if time <= end { track.push((ways[at].clone(), time)) }
+    }
+    track
+}
+
+/// Whether what has happened to the order fits together.
+priv fn is_possible_order(o: SavedOrder) -> bool {
+    if o.canceled is .Some(reason) && (reason >= CANCEL_REASONS.len() || o.paid_at is .Some(_)) { return false }
+    if o.refund is .Some(refund) && (refund.reason >= REFUND_REASONS.len() || !is_order_time(refund.asked_at) || o.paid_at is .None) { return false }
+    if o.received_at is .Some(time) && (!is_order_time(time) || o.paid_at is .None || o.refund is .Some(_)) { return false }
+    if o.reviews.len() > o.lines.len() || (!o.reviews.is_empty() && o.received_at is .None) { return false }
+    let reviewed: Vec<u64> = []
+    for review in o.reviews {
+        if reviewed.contains(review.product) || review.text.trim().is_empty() { return false }
+        reviewed.push(review.product)
+        if review.stars == 0u64 || review.stars > MOST_STARS || review.text.len() > MOST_REVIEW_BYTES || !is_order_time(review.written_at) { return false }
+        if !order_has(o, review.product) { return false }
+    }
+    if o.refund_reason is .Some(reason) && reason >= REFUND_REASONS.len() { return false }
+    if o.stars > MOST_STARS || o.review.len() > MOST_REVIEW_BYTES { return false }
+    match o.page {
+        .Confirm | .Pay => o.canceled is .None && o.paid_at is .None
+        .Detail => true
+        .Logistics => o.paid_at is .Some(_)
+        .Refund => o.paid_at is .Some(_) && o.received_at is .None && o.refund is .None
+        .Review => o.received_at is .Some(_) && order_has(o, o.product) && !reviewed.contains(o.product)
+    }
+}
+
+priv fn order_has(o: SavedOrder, product: u64) -> bool {
+    for line in o.lines { if line.product == product { return true } }
+    false
+}

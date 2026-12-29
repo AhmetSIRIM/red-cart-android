@@ -1,0 +1,4 @@
+/// The invented company that brings the orders.
+namespace dummy_data
+
+pub fn carrier() -> shop.Carrier { shop.Carrier { name: "Swift Fox Express", courier: "Nils Park", phone: "555 0163" } }

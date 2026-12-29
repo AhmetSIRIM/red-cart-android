@@ -134,7 +134,7 @@ pub fn on_load(vm: u64, reserved: u64) -> i32 needs { ActivityBridge, ServerBrid
 
 @export("blood_android_open")
 pub fn open(snapshot: [u8]) -> u64 needs { AndroidLog } {
-    let app = shop.Shop.new(dummy_data.profile(), dummy_data.addresses(), dummy_data.provinces(), dummy_data.legal_texts(), shop.GlyphWidths.uniform(0.5))
+    let app = shop.Shop.new(dummy_data.profile(), dummy_data.addresses(), dummy_data.provinces(), dummy_data.legal_texts(), dummy_data.carrier(), shop.GlyphWidths.uniform(0.5))
     if !snapshot.is_empty() && !app.restore(snapshot) { AndroidLog.warn("the saved place in the feed is not usable") }
     std.hot.box_new(Session { app: move app, surface: ui.android.Surface.new<shop.Msg>(512u64, ui.tokens.Theme.Light) })
 }

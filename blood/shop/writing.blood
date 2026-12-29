@@ -84,12 +84,14 @@ pub enum Field {
     Reach
     /// The message to the customer service.
     Chat
+    /// The one of an order.
+    Review
 }
 
 /// The fields that the reader can write in now.
 pub fn Shop.fields(s: Shop) -> Vec<Field> {
     match s.pages.front() {
-        .Some(.Order) => if can_write_remark(s) { [Field.Remark] } else { [] }
+        .Some(.Order) => if can_write_remark(s) { [Field.Remark] } else if can_write_review(s) { [Field.Review] } else { [] }
         // The bar is out of reach behind the dialog.
         .Some(.Results) => if s.results.filter.shown { [Field.LeastPrice, Field.MostPrice] } else { [Field.Results] }
         .Some(.Search) => [Field.Search]
@@ -114,13 +116,14 @@ pub fn Field.id(field: Field) -> ui.Id {
         .FeedbackText => feedback_field_in(page_root(.NewFeedback), "text")
         .Reach => feedback_field_in(page_root(.NewFeedback), "reach")
         .Chat => chat_field_in(page_root(.Chat))
+        .Review => review_field_in(page_root(.Order))
     }
 }
 
 /// The button that the special key of the keyboard stands for.
 pub fn Field.submit_button(field: Field) -> Option<ui.Id> {
     match field {
-        .Remark | .LeastPrice | .MostPrice | .Contact | .Phone | .Street | .FeedbackText | .Reach | .Chat => .None
+        .Remark | .LeastPrice | .MostPrice | .Contact | .Phone | .Street | .FeedbackText | .Reach | .Chat | .Review => .None
         .Results => .Some(search_button_in(results_bars_in(page_root(.Results))))
         .Search => .Some(search_button_in(search_screen_in(page_root(.Search))))
     }
@@ -138,6 +141,7 @@ priv fn Field.fitting(field: Field, text: str) -> str {
         .FeedbackText => fitting_text(text, MOST_FEEDBACK_BYTES)
         .Reach => fitting_line(text, MOST_REACH_BYTES)
         .Chat => fitting_text(text, MOST_MESSAGE_BYTES)
+        .Review => fitting_text(text, MOST_REVIEW_BYTES)
     }
 }
 
@@ -155,6 +159,7 @@ pub fn Shop.writing(s: Shop, field: Field) -> Option<Writing> {
         .FeedbackText => .Some(s.feedback_form.text.clone())
         .Reach => .Some(s.feedback_form.contact.clone())
         .Chat => .Some(s.chat.writing.clone())
+        .Review => if s.order is .Some(order) { .Some(order.steps.review.clone()) } else { .None }
     }
 }
 
@@ -177,6 +182,11 @@ priv fn change_writing(mut s: Shop, field: Field, change: |mut Writing| -> ()) {
         .FeedbackText => change(mut s.feedback_form.text)
         .Reach => change(mut s.feedback_form.contact)
         .Chat => change(mut s.chat.writing)
+        .Review => {
+            let .Some(order) = std.mem.replace(mut s.order, .None) else { return }
+            change(mut order.steps.review)
+            s.order = .Some(move order)
+        }
     }
 }
 
@@ -205,6 +215,10 @@ pub fn Shop.field_scroll(s: Shop, field: Field) -> Option<(ui.Id, f32)> {
         .LeastPrice | .MostPrice => .Some((filter_scroll_in(ui.key("window")), price_fields_offset(product_screen(s, s.feed.width, 1.0))))
         // The keyboard takes room from the messages, and the last ones matter most.
         .Chat => .Some((s.page_scroll()?, PAST_THE_END))
+        .Review => {
+            let .Some(order) = s.order else { return .None }
+            .Some((s.page_scroll()?, review_field_offset(order, product_screen(s, s.feed.width, 1.0), s.glyphs)))
+        }
         .FeedbackText | .Reach => .Some((s.page_scroll()?, feedback_field_offset(field, s.feedback_form, product_screen(s, s.feed.width, 1.0), s.glyphs)))
         .Contact | .Phone | .Street => .Some((s.page_scroll()?, address_field_offset(field, s.address_form.area, product_screen(s, s.feed.width, 1.0), s.glyphs)))
     }

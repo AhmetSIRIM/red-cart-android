@@ -43,6 +43,8 @@ pub enum Msg {
     RetryFeed
     RetryProduct
     RetryComments
+    /// An order may have come a step further.
+    TimePassed
     /// The message with this number has been seen long enough.
     HideToast { number: u64 }
 }
@@ -83,6 +85,9 @@ pub struct Shop {
     pub order: Option<Order>
     pub orders: OrderBook
     pub order_list: OrderList
+    /// When the next order comes a step further, once something waits for it.
+    priv awaited_step: Option<i64> = .None
+    pub carrier: Carrier
     pub address_list: AddressList
     pub address_form: AddressForm
     pub footprints: Footprints
@@ -122,11 +127,11 @@ pub struct Shop {
     priv outbox: Vec<Request>
 }
 
-pub fn Shop.new(move profile: Profile, move addresses: AddressBook, move provinces: Vec<Province>, move legal_texts: LegalTexts, move glyphs: GlyphWidths) -> Shop {
+pub fn Shop.new(move profile: Profile, move addresses: AddressBook, move provinces: Vec<Province>, move legal_texts: LegalTexts, move carrier: Carrier, move glyphs: GlyphWidths) -> Shop {
     Shop {
         safe_area: ui.Insets.all(0.0), text_sizes: TextSizes {}, palette: Appearance {}.palette(false), glyphs: move glyphs, profile: move profile, addresses: move addresses, provinces: move provinces, photos: PhotoStore.new()
         tab: .Home, feed: Feed.new(), cart_tab: ScrollPlace {}, pages: PageStack.new(), search: Search {}, history: SearchHistory {}, product: .None, arrival: .Here, coupon_sheet: CouponSheet {}, wallet: CouponWallet {}, comment_list: CommentList {}, results: Results.new(ResultQuery {}), types: TypeList {}, category: Category {}
-        cart: Cart {}, unchecked: [], order: .None, orders: OrderBook {}, order_list: OrderList {}, address_list: AddressList {}, address_form: AddressForm {}, footprints: Footprints {}, trail: Feed.shaped(.Tiles), explained_coupons: [], appearance: Appearance {}, system_dark: false, settings: Settings {}, feedback: FeedbackBook {}, feedback_form: FeedbackForm {}, chat: Chat {}, legal_kind: .Agreement, legal_texts: move legal_texts, version: "", link: .None, me: Me {}, order_turned_ns: 0u64, toast: Toast {}, height: 0.0, clock: 0i64, now_ns: 0u64, wants_stillness: false
+        cart: Cart {}, unchecked: [], order: .None, orders: OrderBook {}, order_list: OrderList {}, carrier: move carrier, address_list: AddressList {}, address_form: AddressForm {}, footprints: Footprints {}, trail: Feed.shaped(.Tiles), explained_coupons: [], appearance: Appearance {}, system_dark: false, settings: Settings {}, feedback: FeedbackBook {}, feedback_form: FeedbackForm {}, chat: Chat {}, legal_kind: .Agreement, legal_texts: move legal_texts, version: "", link: .None, me: Me {}, order_turned_ns: 0u64, toast: Toast {}, height: 0.0, clock: 0i64, now_ns: 0u64, wants_stillness: false
         restored: .None, is_resumed: false, glyphs_changed: false, outbox: []
     }
 }
@@ -155,7 +160,7 @@ pub fn Shop.page_scroll(s: Shop) -> Option<ui.Id> {
         .Product => if s.product is .None { .None } else { .Some(product_scroll_in(root)) }
         .Comments => if s.comment_list.is_waiting() { .None } else { .Some(comment_scroll_in(root)) }
         .Cart => if s.cart.is_empty() { .None } else { .Some(cart_scroll_in(root)) }
-        .Orders => if s.orders.count(s.order_list.status) == 0u64 { .None } else { .Some(order_list_scroll_in(root)) }
+        .Orders => if s.orders.count(s.order_list.status, s.clock) == 0u64 { .None } else { .Some(order_list_scroll_in(root)) }
         .Order => if s.order is .Some(order) { .Some(order_scroll_in(root, order.page)) } else { .None }
         .Addresses => if s.addresses.addresses.is_empty() { .None } else { .Some(address_list_scroll_in(root)) }
         .Address => .Some(address_scroll_in(root))
@@ -279,7 +284,7 @@ priv fn tell(mut s: Shop, kind: ToastKind, move text: str, mut cmds: ui.Cmds<Msg
 pub fn Shop.sheet_shown(s: Shop) -> bool {
     match s.pages.front() {
         .Some(.Product) => s.coupon_sheet.sheet.shown || s.open_picker() is .Some(_)
-        .Some(.Order) => s.order is .Some(order) && order.coupon_sheet.sheet.shown
+        .Some(.Order) => s.order is .Some(order) && (order.coupon_sheet.sheet.shown || order.steps.sheet.shown || order.steps.asks)
         .Some(.Results) => s.results.filter.shown
         .Some(.Addresses) => s.address_list.asks
         .Some(.Address) => s.address_form.picker.sheet.shown
@@ -290,7 +295,7 @@ pub fn Shop.sheet_shown(s: Shop) -> bool {
 
 /// Whether a finger is pulling a sheet, so that a host sends every movement here and scrolls nothing.
 pub fn Shop.sheet_pulled(s: Shop) -> bool {
-    s.coupon_sheet.sheet.is_pulled() || s.address_form.picker.sheet.is_pulled() || s.settings.sheet.is_pulled() || (s.order is .Some(order) && order.coupon_sheet.sheet.is_pulled()) || (s.open_picker() is .Some(picker) && picker.sheet.is_pulled())
+    s.coupon_sheet.sheet.is_pulled() || s.address_form.picker.sheet.is_pulled() || s.settings.sheet.is_pulled() || (s.order is .Some(order) && (order.coupon_sheet.sheet.is_pulled() || order.steps.sheet.is_pulled())) || (s.open_picker() is .Some(picker) && picker.sheet.is_pulled())
 }
 
 /// The photos to open, the most wanted first, as many as fit in [limit] bytes.
@@ -343,7 +348,7 @@ priv fn draw_page(s: Shop, page: Page, width: f32, slid: f32, mut v: ui.View<Msg
             draw_comment_screen(open.product, s.comment_list, s.photos, screen, s.glyphs, Msg.Close { page }, Msg.RetryComments, mut v)
         }
         .Cart => draw_cart_screen(s.cart, offset, s.photos, screen, s.glyphs, .Some(Msg.Close { page }), { msg => Msg.Cart { msg } }, mut v)
-        .Orders => draw_order_list(s.orders.with_status(s.order_list.status), s.order_list, offset, s.photos, screen, s.glyphs, Msg.Close { page }, { msg => Msg.Orders { msg } }, mut v)
+        .Orders => draw_order_list(s.orders.with_status(s.order_list.status, s.clock), s.order_list, s.clock, offset, s.photos, screen, s.glyphs, Msg.Close { page }, { msg => Msg.Orders { msg } }, mut v)
         .Addresses => draw_address_list(s.addresses, chosen_address(s), screen, s.glyphs, Msg.Close { page }, { msg => Msg.Addresses { msg } }, mut v)
         .Chat => draw_chat(s.chat, s.profile, offset, screen, s.glyphs, Msg.Close { page }, { msg => Msg.Chat { msg } }, mut v)
         .Feedback => draw_feedback_list(s.feedback, screen, s.glyphs, Msg.Close { page }, { msg => Msg.Feedback { msg } }, mut v)
@@ -356,7 +361,7 @@ priv fn draw_page(s: Shop, page: Page, width: f32, slid: f32, mut v: ui.View<Msg
         .Address => draw_address_form(s.address_form, screen, s.glyphs, Msg.Close { page }, { msg => Msg.Address { msg } }, mut v)
         .Order => {
             let .Some(order) = s.order else { return }
-            draw_order_screen(order, offset, s.photos, screen, s.glyphs, { msg => Msg.Order { msg } }, mut v)
+            draw_order_screen(order, s.clock, s.carrier, offset, s.photos, screen, s.glyphs, { msg => Msg.Order { msg } }, mut v)
         }
     }
 }
@@ -368,9 +373,9 @@ priv fn comes_from_front(s: Shop, msg: Msg) -> bool {
         .SelectTab | .Open | .OpenSearch | .RetryFeed | .Category | .Me => .None
         .Close { page } => .Some(page)
         // A finger that is already down goes on moving what it holds.
-        .DragPhotos | .Picker { msg: .Sheet } | .Coupon { msg: .Sheet } | .Order { msg: .Coupon { msg: .Sheet } } | .Orders { msg: .SlideTabs } | .Address { msg: .Area { msg: .Sheet } } | .Settings { msg: .Sheet } | .Me { msg: .SlideFootprints } => return true
+        .DragPhotos | .Picker { msg: .Sheet } | .Coupon { msg: .Sheet } | .Order { msg: .Coupon { msg: .Sheet } } | .Order { msg: .Choice } | .Orders { msg: .SlideTabs } | .Address { msg: .Area { msg: .Sheet } } | .Settings { msg: .Sheet } | .Me { msg: .SlideFootprints } => return true
         // These come from a clock.
-        .Cart { msg: .Deleted } | .HideToast => return true
+        .Cart { msg: .Deleted } | .HideToast | .TimePassed => return true
         .Picker | .Coupon | .OpenComments | .OpenCart | .OpenChat | .RetryProduct => .Some(.Product)
         .RetryComments => .Some(.Comments)
         .Results => .Some(.Results)
@@ -454,7 +459,7 @@ impl ui.App<Msg> for Shop {
             .Search { msg } => on_search(mut s, msg, mut cmds)
             .Cart { msg } => on_cart(mut s, msg, mut cmds)
             .Order { msg } => on_order(mut s, msg, mut cmds)
-            .Orders { msg } => on_order_list(mut s, msg)
+            .Orders { msg } => on_order_list(mut s, msg, mut cmds)
             .Addresses { msg } => on_address_list(mut s, msg, mut cmds)
             .Address { msg } => on_address(mut s, msg, mut cmds)
             .Coupons { msg } => on_coupon_page(mut s, msg)
@@ -467,6 +472,11 @@ impl ui.App<Msg> for Shop {
             .RetryFeed => s.feed.pages.retry()
             .RetryProduct => retry_product(mut s)
             .RetryComments => retry_comments(mut s)
+            .TimePassed => {
+                // The clock of the phone may have been set back, so that what was awaited is still to come.
+                s.awaited_step = .None
+                follow_orders(mut s, mut cmds)
+            }
             .HideToast { number } => s.toast.hide(number)
         }
     }

@@ -12,7 +12,7 @@ priv const STATUSES_IN_ROW: u64 = 5u64
 priv const ME_STATUSES: [OrderStatus; 5] = [.PendingPayment, .PendingShipment, .PendingReceipt, .PendingReview, .Refund]
 
 priv fn status_icon(status: OrderStatus) -> Icon {
-    match status { .PendingPayment => .Money, .PendingShipment => .Box, .PendingReceipt => .Truck, .PendingReview => .Bubble, .Refund => .Refund, .All | .Completed => .List }
+    match status { .PendingPayment => .Money, .PendingShipment => .Box, .PendingReceipt => .Truck, .PendingReview => .Bubble, .Refund => .Refund, .All | .Completed | .Closed => .List }
 }
 
 /// The name of a state below its icon, where a long one has no room.
@@ -96,7 +96,7 @@ priv fn draw_status<Msg>(status: OrderStatus, count: u64, width: f32, height: f3
     }
 }
 
-priv fn draw_my_orders<Msg>(orders: OrderBook, s: ProductScreen, glyphs: GlyphWidths, send: |MeMsg| -> Msg, mut v: ui.View<Msg>) {
+priv fn draw_my_orders<Msg>(orders: OrderBook, now: i64, s: ProductScreen, glyphs: GlyphWidths, send: |MeMsg| -> Msg, mut v: ui.View<Msg>) {
     let card = v.style(ui.Style { radius: 12.0, clip_children: true, bg: .Some(s.palette.card) })
     let line = v.style(ui.Style { bg: .Some(s.palette.outline) })
     let in_row = statuses_in_row(s, glyphs)
@@ -110,7 +110,7 @@ priv fn draw_my_orders<Msg>(orders: OrderBook, s: ProductScreen, glyphs: GlyphWi
         let first: u64 = 0u64
         while first < ME_STATUSES.len() {
             v.row("row-$first", ui.Box { h: .Fixed(height) }) { mut v =>
-                for i in first..std.num.min(first + in_row, ME_STATUSES.len()) { draw_status(ME_STATUSES[i], orders.count(ME_STATUSES[i]), width, height, s, glyphs, send, mut v) }
+                for i in first..std.num.min(first + in_row, ME_STATUSES.len()) { draw_status(ME_STATUSES[i], orders.count(ME_STATUSES[i], now), width, height, s, glyphs, send, mut v) }
             }
             first += in_row
         }
@@ -164,14 +164,14 @@ priv fn draw_menu<Msg>(s: ProductScreen, glyphs: GlyphWidths, send: |MeMsg| -> M
 }
 
 /// Declares the tab with the [products] the reader has looked at last.
-pub fn draw_me_screen<Msg>(me: Me, profile: Profile, orders: OrderBook, products: Vec<Product>, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, send: |MeMsg| -> Msg, mut v: ui.View<Msg>) {
+pub fn draw_me_screen<Msg>(me: Me, profile: Profile, orders: OrderBook, now: i64, products: Vec<Product>, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, send: |MeMsg| -> Msg, mut v: ui.View<Msg>) {
     let page = v.style(ui.Style { pad: ui.Insets { top: s.safe_area.top } })
     v.col("me", ui.Box { h: .Fill, style: page }) { mut v =>
         v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
             v.col("cards", ui.Box { gap: SCREEN_PAD, pad: ui.Insets { left: SCREEN_PAD, top: 2.0 * SCREEN_PAD, right: SCREEN_PAD, bottom: SCREEN_PAD } }) { mut v =>
                 draw_reader(profile, s, mut v)
                 draw_member_card(s, glyphs, mut v)
-                draw_my_orders(orders, s, glyphs, send, mut v)
+                draw_my_orders(orders, now, s, glyphs, send, mut v)
                 if !products.is_empty() { draw_footprints(me, products, photos, s, glyphs, send, mut v) }
                 draw_menu(s, glyphs, send, mut v)
             }
