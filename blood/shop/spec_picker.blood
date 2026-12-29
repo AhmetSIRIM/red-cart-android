@@ -278,7 +278,7 @@ pub fn draw_spec_picker<Msg: std.Clone>(product: Product, picker: SpecPicker, ph
         title: "Select Specification", back: palette.card, handle: palette.outline
         end_height: GAP + std.num.max(TOUCH_SIZE, sizes.heading.height + 8.0) + SMALL_GAP
     }
-    draw_sheet("picker", picker.sheet, frame, s, send(.Sheet { msg: .Close }), { event => send(.Sheet { msg: .Drag { event } }) }, { mut v =>
+    draw_sheet("picker", picker.sheet, frame, s, send(.Sheet { msg: .Close }), { mut v => v.on_drag({ event => .Some(send(.Sheet { msg: .Drag { event } })) }) }, { mut v =>
         draw_cover(product, picker, photos, inner, s, glyphs, mut v)
         v.rect("space-1", ui.Box { h: .Fixed(GAP) })
         v.rect("line", ui.Box { h: .Fixed(0.5), style: line })

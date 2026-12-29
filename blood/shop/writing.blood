@@ -4,7 +4,7 @@ namespace shop
 /// What a field holds. A host that has an editor of its own keeps the two the same.
 pub struct Writing {
     pub text: str = ""
-    pub selection: ui.FieldSelection = ui.FieldSelection {}
+    pub selection: ui.doc.Selection = ui.doc.Selection {}
     /// Counts the texts that did not come from the editor.
     pub revision: u64 = 0u64
     /// What the text needs, as far as the host has measured it.
@@ -14,7 +14,7 @@ pub struct Writing {
 /// [text] with the caret behind it.
 pub fn Writing.starting(move text: str) -> Writing {
     let end = text.len()
-    Writing { text: move text, selection: ui.FieldSelection { anchor: end, caret: end } }
+    Writing { text: move text, selection: ui.doc.Selection { anchor: end, caret: end } }
 }
 
 /// The start of [text] that fits in [most_bytes], without cutting a character in half.
@@ -46,10 +46,10 @@ priv fn fitting_digits(text: str, most_digits: u64) -> str {
 }
 
 /// Takes what the editor holds now. [fitting] is what the field takes of [text].
-pub fn Writing.write(mut w: Writing, text: str, fitting: str, selection: ui.FieldSelection, text_height: f32) {
+pub fn Writing.write(mut w: Writing, text: str, fitting: str, selection: ui.doc.Selection, text_height: f32) {
     // The editor still has the whole text, and a new revision brings it the other one.
     if fitting != text { w.revision += 1u64 }
-    w.selection = ui.FieldSelection { anchor: std.num.min(selection.anchor, fitting.len()), caret: std.num.min(selection.caret, fitting.len()) }
+    w.selection = ui.doc.Selection { anchor: std.num.min(selection.anchor, fitting.len()), caret: std.num.min(selection.caret, fitting.len()) }
     w.text = fitting.clone()
     w.text_height = text_height
 }
@@ -142,7 +142,7 @@ priv fn change_writing(mut s: Shop, field: Field, change: |mut Writing| -> ()) {
 }
 
 /// Takes what the reader has written so far in [field].
-pub fn Shop.write(mut s: Shop, field: Field, text: str, selection: ui.FieldSelection, text_height: f32) {
+pub fn Shop.write(mut s: Shop, field: Field, text: str, selection: ui.doc.Selection, text_height: f32) {
     let fitting = field.fitting(text)
     change_writing(mut s, field, { mut writing => writing.write(text, fitting, selection, text_height) })
 }

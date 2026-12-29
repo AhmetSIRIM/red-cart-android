@@ -119,11 +119,11 @@ test "nothing found and nothing arrived both say so and offer a retry" {
 test "the keyword is looked for only when the reader says so, without spaces around it" {
     let app = shop_with_results(ProductQuery { keyword: "lamp", types: [21u64] })
     assert app.fields() == [Field.Results] && app.writing(.Results) is .Some(writing) && writing.text == "lamp"
-    app.write(.Results, " red mug ", ui.FieldSelection { anchor: 9u64, caret: 9u64 }, 0.0)
+    app.write(.Results, " red mug ", ui.doc.Selection { anchor: 9u64, caret: 9u64 }, 0.0)
     assert app.take_requests().is_empty() && app.results.query.wanted.keyword == "lamp"
     let query = asked_after(mut app, .Search)
     assert query.wanted == ProductQuery { keyword: "red mug", types: [21u64] }
-    app.write(.Results, "nothing", ui.FieldSelection {}, 0.0)
+    app.write(.Results, "nothing", ui.doc.Selection {}, 0.0)
     assert Field.Results.submit_button() is .Some(_)
     let cmds = ui.Cmds.new<Msg>()
     app.on(Msg.Results { msg: .Search }, mut cmds)
@@ -136,7 +136,7 @@ test "the keyword is looked for only when the reader says so, without spaces aro
 test "nobody writes on a page that lies below another one" {
     let app = shop_with_results(ProductQuery { keyword: "lamp" })
     app.open_product(5u64)
-    app.write(.Results, "mug", ui.FieldSelection {}, 0.0)
+    app.write(.Results, "mug", ui.doc.Selection {}, 0.0)
     app.replace_writing(.Results, "mug")
     assert app.fields().is_empty() && app.results.writing.text == "lamp"
 }
@@ -144,10 +144,10 @@ test "nobody writes on a page that lies below another one" {
 test "a line has room for so much, never half a character, and nothing that breaks it" {
     let app = shop_with_results(ProductQuery {})
     let before = app.results.writing.revision
-    app.write(.Results, "é".repeat(MOST_KEYWORD_BYTES), ui.FieldSelection { anchor: 2u64 * MOST_KEYWORD_BYTES, caret: 2u64 * MOST_KEYWORD_BYTES }, 0.0)
+    app.write(.Results, "é".repeat(MOST_KEYWORD_BYTES), ui.doc.Selection { anchor: 2u64 * MOST_KEYWORD_BYTES, caret: 2u64 * MOST_KEYWORD_BYTES }, 0.0)
     let line = app.results.writing.clone()
     assert line.text == "é".repeat(MOST_KEYWORD_BYTES / 2u64) && line.selection.caret == MOST_KEYWORD_BYTES && line.revision == before + 1u64
-    app.write(.Results, "a\nb", ui.FieldSelection {}, 0.0)
+    app.write(.Results, "a\nb", ui.doc.Selection {}, 0.0)
     assert app.results.writing.text == "a b" && app.results.writing.revision == line.revision + 1u64
     app.replace_writing(.Results, "mug")
     assert app.results.writing.text == "mug" && app.results.writing.selection.caret == 3u64 && app.results.writing.revision == line.revision + 2u64
@@ -161,7 +161,7 @@ test "the page comes back after Android recreates the activity, with the same pr
     serve(mut app)
     let _ = app.page_scrolled(app.results.found.content_height() - PHONE.h)
     serve(mut app)
-    app.write(.Results, "not sent", ui.FieldSelection {}, 0.0)
+    app.write(.Results, "not sent", ui.doc.Selection {}, 0.0)
     let offset = app.results.found.offset_of(.Some(FeedAnchor { index: 13u64, hidden: 0.25 })) ?? 0.0
     let _ = app.page_scrolled(offset)
     app.open_product(5u64)

@@ -12,8 +12,8 @@ priv fn shop_with_filter() -> Shop {
 
 priv fn write_prices(mut app: Shop, least: str, most: str) {
     assert app.fields() == [Field.LeastPrice, Field.MostPrice]
-    app.write(.LeastPrice, least, ui.FieldSelection {}, 0.0)
-    app.write(.MostPrice, most, ui.FieldSelection {}, 0.0)
+    app.write(.LeastPrice, least, ui.doc.Selection {}, 0.0)
+    app.write(.MostPrice, most, ui.doc.Selection {}, 0.0)
 }
 
 test "the dialog asks for the types once, and shows them in their groups" {

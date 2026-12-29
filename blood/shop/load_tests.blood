@@ -287,3 +287,21 @@ test "without a server the products there are come back after Android recreates 
         assert std.f32.abs(start - offset) < 1.0
     }
 }
+
+test "a spinner counts only while its page is in front and has not failed" {
+    let app = new_shop()
+    let requests = app.take_requests()
+    assert app.shows_spinner()
+    for request in requests { let _ = app.take_answer(failed(request)) }
+    assert !app.shows_spinner()
+    let ready = started_shop(PHONE)
+    serve(mut ready)
+    assert !ready.shows_spinner()
+    ready.open_product(5u64)
+    assert ready.shows_spinner()
+    // The same product asked for twice gets one answer.
+    let _ = ready.take_requests()
+    ready.open_product(5u64)
+    serve(mut ready)
+    assert !ready.shows_spinner()
+}

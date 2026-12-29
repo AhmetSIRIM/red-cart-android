@@ -14,7 +14,7 @@ priv fn search_step(mut app: Shop, msg: SearchMsg) {
 }
 
 /// Writes [text] into the field, with the caret behind it.
-priv fn type_text(mut app: Shop, text: str) { app.write(.Search, text, ui.FieldSelection { anchor: text.len(), caret: text.len() }, 0.0) }
+priv fn type_text(mut app: Shop, text: str) { app.write(.Search, text, ui.doc.Selection { anchor: text.len(), caret: text.len() }, 0.0) }
 
 /// How often [label] is on the screen.
 priv fn times_shown(app: Shop, label: str) -> u64 {
@@ -205,8 +205,8 @@ test "a search among the results changes neither the history nor the field of th
     search_step(mut app, .Submit)
     serve(mut app)
     assert app.fields() == [Field.Results] && app.results.writing.text == "mug"
-    app.write(.Results, "lamp", ui.FieldSelection {}, 0.0)
-    app.write(.Search, "jug", ui.FieldSelection {}, 0.0)
+    app.write(.Results, "lamp", ui.doc.Selection {}, 0.0)
+    app.write(.Search, "jug", ui.doc.Selection {}, 0.0)
     assert app.search.writing.text == "mug"
     assert asked_after(mut app, .Search).wanted.keyword == "lamp"
     assert app.pages.shown() == [Page.Search, Page.Results] && app.history.keywords == ["mug"]
