@@ -33,7 +33,7 @@ test "the clock brings the order on its way" {
     let labels = screen_labels(app)
     assert labels.contains("Express Company: Post") && labels.contains("Tracking Number: RC19700101001500")
     assert labels.contains("The order has arrived in Port, 1970-01-01 00:18:40") && labels.contains("The shop is packing the order, 1970-01-01 00:16:40")
-    assert app.orders.orders[0].track(app.clock).len() == 3u64
+    assert app.orders.orders[0].track(app.clock, .English).len() == 3u64
     order_step(mut app, .Back)
     assert app.order is .Some(back) && back.page == .Detail
 }

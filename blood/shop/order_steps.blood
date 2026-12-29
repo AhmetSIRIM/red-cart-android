@@ -112,13 +112,13 @@ priv fn Order.has_left(o: Order, now: i64) -> bool {
 /// How many places an order passes on its way.
 priv const WAYS: i64 = 4
 
-/// Where the order has been until [now], the latest first, each with its time.
-pub fn Order.track(o: Order, now: i64) -> Vec<(str, i64)> {
+/// Where the order has been until [now], in words of [language], the latest first, each with its time.
+pub fn Order.track(o: Order, now: i64, language: Language) -> Vec<(str, i64)> {
     let track: Vec<(str, i64)> = []
-    if o.received_at is .Some(time) { track.push(("Delivered", time)) }
+    if o.received_at is .Some(time) { track.push((language.say("Delivered"), time)) }
     let .Some(paid_at) = o.paid_at else { return track }
     let area = if o.address is .Some(address) { address.area.clone() } else { Area { province: "", city: "", district: "" } }
-    let ways: [str; 4] = ["The shop is packing the order", "The carrier has picked up the order", "The order has arrived in ${area.city}", "The courier is on the way to ${area.district}"]
+    let ways: [str; 4] = [language.say("The shop is packing the order"), language.say("The carrier has picked up the order"), language.say_with("The order has arrived in {0}", ["${area.city}"]), language.say_with("The courier is on the way to {0}", ["${area.district}"])]
     let end = now
     if o.received_at is .Some(time) { end = std.num.min(end, time) }
     if o.refund is .Some(refund) { end = std.num.min(end, refund.asked_at) }

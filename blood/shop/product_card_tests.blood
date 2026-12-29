@@ -5,7 +5,7 @@ priv fn sample(summary: str) -> Product {
 }
 
 priv fn laid_out(summary: str, sizes: TextSizes) -> CardLayout {
-    lay_out_card(sample(summary), 180.0, sizes, GlyphWidths.uniform(0.5))
+    lay_out_card(sample(summary), 180.0, sizes, .English, GlyphWidths.uniform(0.5))
 }
 
 test "a long summary is cut to two lines and ends in an ellipsis" {
@@ -41,7 +41,7 @@ test "a photo keeps its proportions on a narrow card, where it is cut at the sid
     for number: u64 in 0..STUB_PHOTOS {
         let photo = stub_photo(number)
         let product = Product { id: 1u64, name: "Trail Mug", summary: "", price: 9u64, sold: 0u64, photo }
-        let card = lay_out_card(product, 142.0, TextSizes {}, GlyphWidths.uniform(0.5))
+        let card = lay_out_card(product, 142.0, TextSizes {}, .English, GlyphWidths.uniform(0.5))
         let ratio = photo.ratio()
         assert std.f32.abs(card.photo_height / card.photo_width - ratio) < 0.001f32
         assert card.photo_width >= 126.0 - 0.01f32

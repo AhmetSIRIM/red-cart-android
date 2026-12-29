@@ -110,7 +110,7 @@ priv fn serve(mut app: Shop) {
 }
 
 /// A shop that has asked for nothing yet.
-priv fn new_shop() -> Shop { Shop.new(Profile { name: "Kim", phone: "555 0100", account: 1024u64 }, AddressBook { addresses: [stub_address(1u64)] }, [Province { name: "Coast", cities: [City { name: "Port", districts: ["North", "South"] }] }], LegalTexts { agreement: LegalText { title: "Rules", parts: [LegalPart { heading: "First", text: "Be kind." }] }, policy: LegalText { title: "Privacy", parts: [] } }, Carrier { name: "Post", courier: "Lee", phone: "555 0101" }, GlyphWidths.uniform(0.5)) }
+priv fn new_shop() -> Shop { Shop.new(Profile { name: "Kim", phone: "555 0100", account: 1024u64 }, AddressBook { addresses: [stub_address(1u64)] }, [Province { name: "Coast", cities: [City { name: "Port", districts: ["North", "South"] }] }], LegalLibrary { english: LegalTexts { agreement: LegalText { title: "Rules", parts: [LegalPart { heading: "First", text: "Be kind." }] }, policy: LegalText { title: "Privacy", parts: [] } }, turkish: LegalTexts { agreement: LegalText { title: "Kurallar", parts: [] }, policy: LegalText { title: "Gizlilik", parts: [] } } }, Carrier { name: "Post", courier: "Lee", phone: "555 0101" }, GlyphWidths.uniform(0.5)) }
 
 /// A shop with its first products, on a screen of [size].
 priv fn started_shop(size: ui.Size) -> Shop {

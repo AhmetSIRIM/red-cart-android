@@ -16,14 +16,14 @@ priv fn show_orders(mut s: Shop, status: OrderStatus) {
 
 /// Brings the chosen tab to the middle, so that the ones beside it can be reached without a finger that slides.
 priv fn center_chosen_tab(mut s: Shop) {
-    let (start, end) = order_tab_place(s.order_list.status, s.text_sizes, s.glyphs)
-    s.order_list.tabs.center(start, end, order_tabs_length(s.text_sizes, s.glyphs), s.feed.width)
+    let (start, end) = order_tab_place(s.order_list.status, s.text_sizes, s.language(), s.glyphs)
+    s.order_list.tabs.center(start, end, order_tabs_length(s.text_sizes, s.language(), s.glyphs), s.feed.width)
 }
 
 priv fn on_order_list(mut s: Shop, msg: OrderListMsg, mut cmds: ui.Cmds<Msg>) {
     match msg {
         .Show { status } => { if status != s.order_list.status { show_orders(mut s, status) } }
-        .SlideTabs { status, event } => { if s.order_list.tabs.drag(event, order_tabs_length(s.text_sizes, s.glyphs), s.feed.width, s.now_ns) { on_order_list(mut s, .Show { status }, mut cmds) } }
+        .SlideTabs { status, event } => { if s.order_list.tabs.drag(event, order_tabs_length(s.text_sizes, s.language(), s.glyphs), s.feed.width, s.now_ns) { on_order_list(mut s, .Show { status }, mut cmds) } }
         .Open { ordered_at } => { let _ = open_order(mut s, ordered_at) }
         .Step { ordered_at, step } => {
             if !open_order(mut s, ordered_at) { return }

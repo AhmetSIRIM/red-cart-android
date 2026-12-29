@@ -22,7 +22,7 @@ priv fn lay_out_address(address: Option<Address>, taken: f32, taken_below: f32, 
     let beside = std.num.max(width - taken, 1.0)
     let (title, street, below, spoken) = match address {
         .Some(a) => (a.area.label(), a.street.clone(), "${a.contact}    ${a.phone}", "${a.contact}, ${a.street}, ${a.area.label()}, ${a.phone}")
-        .None => ("No shipping address selected", "", "Tap to add shipping address", "No shipping address selected, tap to add one")
+        .None => (s.say("No shipping address selected"), "", s.say("Tap to add shipping address"), s.say("No shipping address selected, tap to add one"))
     }
     let title_lines = break_lines(title, sizes.title.size, 400u16, beside, 0u16, glyphs)
     let street_lines: Vec<str> = if street.is_empty() { [] } else { break_lines(street, sizes.body.size, 400u16, beside, 0u16, glyphs) }

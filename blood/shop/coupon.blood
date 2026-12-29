@@ -18,7 +18,7 @@ pub struct Coupon {
 pub fn Coupon.is_expired(c: Coupon, now: i64) -> bool { c.valid_until < shown_time(now, "%Y-%m-%d") }
 
 /// What the coupon does, in a few words.
-pub fn Coupon.offer(c: Coupon) -> str { "${c.amount} off when you spend ${c.least_total}" }
+pub fn Coupon.offer(c: Coupon, language: Language) -> str { language.say_with("{0} off when you spend {1}", ["${c.amount}", "${c.least_total}"]) }
 
 /// The coupons the reader has received.
 @derive(bind.Pack)

@@ -28,4 +28,4 @@ pub fn Comment.photos(c: Comment, product: Product) -> Vec<Photo> {
 }
 
 /// What a screen reader says in place of the stars.
-pub fn Comment.spoken_stars(c: Comment) -> str { "${c.stars} of 5 stars" }
+pub fn spoken_stars(stars: u64, language: Language) -> str { language.say_with("{0} of {1} stars", ["$stars", "$MOST_STARS"]) }

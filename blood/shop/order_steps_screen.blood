@@ -16,7 +16,7 @@ priv fn step_label(step: OrderMsg) -> str {
     }
 }
 
-priv fn step_width(step: OrderMsg, s: ProductScreen, glyphs: GlyphWidths) -> f32 { line_width(step_label(step), s.sizes.heading.size, 700u16, glyphs) + 4.0 * GAP + 2.0 }
+priv fn step_width(step: OrderMsg, s: ProductScreen, glyphs: GlyphWidths) -> f32 { line_width(s.say(step_label(step)), s.sizes.heading.size, 700u16, glyphs) + 4.0 * GAP + 2.0 }
 
 /// The buttons in rows, from the end of the line. Large text leaves room for fewer of them side by side.
 priv fn step_rows(steps: Vec<OrderMsg>, s: ProductScreen, glyphs: GlyphWidths) -> Vec<Vec<u64>> {
@@ -54,7 +54,7 @@ priv fn draw_steps<Msg>(steps: Vec<OrderMsg>, s: ProductScreen, glyphs: GlyphWid
                 for i in rows[r] {
                     let step = steps[i]
                     let pressed = send(step)
-                    if i + 1u64 == steps.len() { draw_main_button(step_label(step), .Hug, s, move pressed, mut v) } else { draw_side_button(step_label(step), s, move pressed, mut v) }
+                    if i + 1u64 == steps.len() { draw_main_button(s.say(step_label(step)), .Hug, s, move pressed, mut v) } else { draw_side_button(s.say(step_label(step)), s, move pressed, mut v) }
                 }
             }
         }
@@ -78,9 +78,9 @@ priv fn said(move text: str) -> RowValue { .Text { text } }
 
 /// What came of a refund, on the page of the order.
 priv fn draw_refund_card<Msg>(order: Order, refund: Refund, now: i64, s: ProductScreen, glyphs: GlyphWidths, mut v: ui.View<Msg>) {
-    draw_facts("refund", "Refund Information", [
-        ("Refund Amount", RowValue.Money { amount: order.total(), sign: "", color: s.palette.ink }), ("Refund Status", said(if refund.is_paid(now) { "Refunded" } else { "Applying" }))
-        ("Application Reason", said(REFUND_REASONS[refund.reason].clone())), ("Application Time", said(shown_time(refund.asked_at, "%F %T")))
+    draw_facts("refund", s.say("Refund Information"), [
+        (s.say("Refund Amount"), RowValue.Money { amount: order.total(), sign: "", color: s.palette.ink }), (s.say("Refund Status"), said(if refund.is_paid(now) { s.say("Refunded") } else { s.say("Applying") }))
+        (s.say("Application Reason"), said(s.say(REFUND_REASONS[refund.reason]))), (s.say("Application Time"), said(shown_time(refund.asked_at, "%F %T")))
     ], s, glyphs, mut v)
 }
 
@@ -93,7 +93,7 @@ priv fn draw_reviews_card<Msg>(order: Order, s: ProductScreen, glyphs: GlyphWidt
     let faint = text_style(s.palette.secondary, sizes.body.size, ui.FACE_REGULAR, mut v)
     let spoken = spoken_style(mut v)
     v.col("reviews", ui.Box { gap: SCREEN_PAD, style: card }) { mut v =>
-        draw_title("Your Reviews", sizes.heading.height, sizes, s.palette, mut v)
+        draw_title(s.say("Your Reviews"), sizes.heading.height, sizes, s.palette, mut v)
         for line in order.products() {
             let .Some(review) = order.review_of(line.product) else { continue }
             let name = break_lines(line.name, sizes.body.size, 400u16, width, 0u16, glyphs)
@@ -105,7 +105,7 @@ priv fn draw_reviews_card<Msg>(order: Order, s: ProductScreen, glyphs: GlyphWidt
                     draw_lines(text, "text", sizes.heading.height, .Fill, ink, mut v)
                 }
                 v.decorative()
-                v.text_box("spoken", "${line.name}, ${review.stars} of $MOST_STARS stars, ${review.text}", .Fill, .Fill, spoken)
+                v.text_box("spoken", "${line.name}, ${spoken_stars(review.stars, s.language)}, ${review.text}", .Fill, .Fill, spoken)
             }
         }
     }
@@ -118,18 +118,18 @@ priv fn draw_logistics<Msg>(order: Order, now: i64, carrier: Carrier, s: Product
     v.stack("address", ui.Box { h: .Fixed(place.height) }) { mut v =>
         draw_address_face(place, 0.0, s, mut v)
         v.decorative()
-        v.text_box("spoken", "Shipping to ${place.spoken}", .Fill, .Fill, spoken_style(mut v))
+        v.text_box("spoken", s.say_with("Shipping to {0}", ["${place.spoken}"]), .Fill, .Fill, spoken_style(mut v))
     }
-    draw_facts("carrier", "Logistics Information", [
-        ("Express Company", said(carrier.name.clone())), ("Tracking Number", said("RC${order.number()}")), ("Courier", said(carrier.courier.clone())), ("Contact Phone", said(carrier.phone.clone()))
+    draw_facts("carrier", s.say("Logistics Information"), [
+        (s.say("Express Company"), said(carrier.name.clone())), (s.say("Tracking Number"), said("RC${order.number()}")), (s.say("Courier"), said(carrier.courier.clone())), (s.say("Contact Phone"), said(carrier.phone.clone()))
     ], s, glyphs, mut v)
     let card = card_style(s.palette, SCREEN_PAD, mut v)
     let spoken = spoken_style(mut v)
     let faint = text_style(s.palette.secondary, sizes.small.size, ui.FACE_REGULAR, mut v)
-    let track = order.track(now)
+    let track = order.track(now, s.language)
     let width = std.num.max(s.width - 4.0 * SCREEN_PAD - TRACK_SIDE, 1.0)
     v.col("track", ui.Box { style: card }) { mut v =>
-        draw_title("Logistics Track", sizes.heading.height, sizes, s.palette, mut v)
+        draw_title(s.say("Logistics Track"), sizes.heading.height, sizes, s.palette, mut v)
         v.rect("space", ui.Box { h: .Fixed(SCREEN_PAD) })
         for i in 0..track.len() {
             let is_latest = i == 0u64
@@ -163,8 +163,8 @@ priv fn draw_logistics<Msg>(order: Order, now: i64, carrier: Carrier, s: Product
 priv fn refund_reason(order: Order) -> str { if order.steps.refund_reason is .Some(index) { REFUND_REASONS[index].clone() } else { "Please Select" } }
 
 priv fn refund_request_height(order: Order, s: ProductScreen, glyphs: GlyphWidths) -> f32 {
-    let reason = lay_out_order_row("Application Reason", said(refund_reason(order)), false, true, s, glyphs).height
-    let amount = lay_out_order_row("Refund Amount", .Money { amount: order.total(), sign: "", color: s.palette.ink }, false, false, s, glyphs).height
+    let reason = lay_out_order_row(s.say("Application Reason"), said(s.say(refund_reason(order))), false, true, s, glyphs).height
+    let amount = lay_out_order_row(s.say("Refund Amount"), .Money { amount: order.total(), sign: "", color: s.palette.ink }, false, false, s, glyphs).height
     card_title_height(s) + 0.5 + reason + 0.5 + amount
 }
 
@@ -173,11 +173,11 @@ priv fn draw_refund_request<Msg>(order: Order, s: ProductScreen, glyphs: GlyphWi
     let card = rows_card_style(s.palette, mut v)
     let line = v.style(ui.Style { bg: .Some(s.palette.outline) })
     v.col("refund-request", ui.Box { style: card }) { mut v =>
-        draw_card_title("Refund Information", s, mut v)
+        draw_card_title(s.say("Refund Information"), s, mut v)
         v.rect("line-1", ui.Box { h: .Fixed(0.5), style: line })
-        draw_order_row("reason", .None, "Application Reason", said(refund_reason(order)), .Some(send(.ChooseReason)), s, glyphs, mut v)
+        draw_order_row("reason", .None, s.say("Application Reason"), said(s.say(refund_reason(order))), .Some(send(.ChooseReason)), s, glyphs, mut v)
         v.rect("line-2", ui.Box { h: .Fixed(0.5), style: line })
-        draw_order_row("amount", .None, "Refund Amount", .Money { amount: order.total(), sign: "", color: s.palette.ink }, .None, s, glyphs, mut v)
+        draw_order_row("amount", .None, s.say("Refund Amount"), .Money { amount: order.total(), sign: "", color: s.palette.ink }, .None, s, glyphs, mut v)
     }
 }
 
@@ -195,7 +195,7 @@ priv fn reviewed_name(order: Order) -> str {
 }
 
 priv fn rating_lines(stars: u64, s: ProductScreen, glyphs: GlyphWidths) -> Vec<str> {
-    break_lines(rating_name(stars), s.sizes.heading.size, 400u16, std.num.max(s.width - 4.0 * SCREEN_PAD, 1.0), 0u16, glyphs)
+    break_lines(s.say(rating_name(stars)), s.sizes.heading.size, 400u16, std.num.max(s.width - 4.0 * SCREEN_PAD, 1.0), 0u16, glyphs)
 }
 
 /// The name of the product, the stars and what they mean, with the spaces around them.
@@ -224,13 +224,13 @@ priv fn draw_review_form<Msg>(order: Order, s: ProductScreen, glyphs: GlyphWidth
                 v.stack("$i", ui.Box { w: .Fixed(star), h: .Fixed(TOUCH_SIZE) }) { mut v =>
                     v.row("face", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v => draw_star(i <= steps.stars, BIG_STAR, mut v) }
                     v.decorative()
-                    v.button_box("button", if i == 1u64 { "1 star" } else { "$i stars" }, .Fill, .Fill, touch, send(.Rate { stars: i }))
+                    v.button_box("button", s.language.count(i, "1 star", "{0} stars"), .Fill, .Fill, touch, send(.Rate { stars: i }))
                     v.describe(if i == steps.stars { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
                 }
             }
         }
         draw_lines(rating_lines(steps.stars, s, glyphs), "meaning", size.height, .Fill, middle, mut v)
-        v.platform_field_with_hint("field", "Product Review", REVIEW_HINT, steps.review.text, steps.review.selection, steps.review.revision, true, ui.FieldSpec { h: .Fixed(remark_height(steps.review, s)), style: field })
+        v.platform_field_with_hint("field", s.say("Product Review"), s.say(REVIEW_HINT), steps.review.text, steps.review.selection, steps.review.revision, true, ui.FieldSpec { h: .Fixed(remark_height(steps.review, s)), style: field })
     }
 }
 
@@ -238,7 +238,7 @@ priv fn draw_review_form<Msg>(order: Order, s: ProductScreen, glyphs: GlyphWidth
 priv fn draw_order_choices<Msg: std.Clone>(order: Order, s: ProductScreen, glyphs: GlyphWidths, send: |OrderMsg| -> Msg, mut v: ui.View<Msg>) {
     let steps = order.steps
     let card = rows_card_style(s.palette, mut v)
-    let title = match steps.choice { .CancelReason => "Select Cancel Reason", .RefundReason => "Select Refund Reason", .Review => "Select Products to Review", .BuyAgain => "Select Products to Buy" }
+    let title = match steps.choice { .CancelReason => s.say("Select Cancel Reason"), .RefundReason => s.say("Select Refund Reason"), .Review => s.say("Select Products to Review"), .BuyAgain => s.say("Select Products to Buy") }
     let frame = SheetFrame { title, back: s.palette.page, handle: s.palette.ink.with_alpha(0.1), end_height: SCREEN_PAD }
     // The rows are made for a page, and a sheet can be narrower.
     let inner = ProductScreen { width: sheet_inner_width(s) + 2.0 * SCREEN_PAD, ..s }
@@ -251,7 +251,7 @@ priv fn draw_order_choices<Msg: std.Clone>(order: Order, s: ProductScreen, glyph
                     let reasons = if steps.choice == .CancelReason { CANCEL_REASONS } else { REFUND_REASONS }
                     for i: u64 in 0..reasons.len() {
                         if i > 0u64 { draw_line_between("line-$i", s, mut v) }
-                        draw_setting(reasons[i], .None, steps.choice == .RefundReason && steps.refund_reason == .Some(i), s, glyphs, send(.Pick { index: i }), mut v)
+                        draw_setting(s.say(reasons[i]), .None, steps.choice == .RefundReason && steps.refund_reason == .Some(i), s, glyphs, send(.Pick { index: i }), mut v)
                     }
                 }
                 .Review | .BuyAgain => {
@@ -264,5 +264,5 @@ priv fn draw_order_choices<Msg: std.Clone>(order: Order, s: ProductScreen, glyph
             }
         }
     }, { mut v => v.rect("space", ui.Box { h: .Fixed(1.0) }) }, mut v)
-    draw_dialog("receipt", steps.asks, "Confirm Receipt", "Once confirmed, you cannot request a refund. Has the order arrived?", "Confirm", s, glyphs, send(.Received), send(.NotReceived), mut v)
+    draw_dialog("receipt", steps.asks, s.say("Confirm Receipt"), s.say("Once confirmed, you cannot request a refund. Has the order arrived?"), s.say("Confirm"), s, glyphs, send(.Received), send(.NotReceived), mut v)
 }

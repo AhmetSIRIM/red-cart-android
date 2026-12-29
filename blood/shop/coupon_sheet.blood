@@ -54,14 +54,14 @@ pub fn CouponSheet.on(mut c: CouponSheet, msg: CouponMsg, now_ns: u64) {
     }
 }
 
-priv fn tag_width(coupon: Coupon, sizes: TextSizes, glyphs: GlyphWidths) -> f32 {
+priv fn tag_width(coupon: Coupon, sizes: TextSizes, language: Language, glyphs: GlyphWidths) -> f32 {
     // A little more than the text, because the widths of its letters are rounded.
-    2.0 * SMALL_GAP + TAG_ICON + 4.0 + line_width(coupon.offer(), sizes.small.size, 500u16, glyphs) + 1.0
+    2.0 * SMALL_GAP + TAG_ICON + 4.0 + line_width(coupon.offer(language), sizes.small.size, 500u16, glyphs) + 1.0
 }
 
 /// Which coupons stand side by side, row by row.
-priv fn tag_rows(coupons: Vec<Coupon>, width: f32, sizes: TextSizes, glyphs: GlyphWidths) -> Vec<Vec<u64>> {
-    flow_rows([tag_width(coupon, sizes, glyphs) for coupon in coupons], width)
+priv fn tag_rows(coupons: Vec<Coupon>, width: f32, sizes: TextSizes, language: Language, glyphs: GlyphWidths) -> Vec<Vec<u64>> {
+    flow_rows([tag_width(coupon, sizes, language, glyphs) for coupon in coupons], width)
 }
 
 /// The tags, which are all one button, because each of them opens the same sheet.
@@ -71,23 +71,23 @@ pub fn draw_coupon_tags<Msg>(coupons: Vec<Coupon>, width: f32, s: ProductScreen,
     let tag = v.style(ui.Style { radius: 4.0, border_w: 0.5, border: .Some(red) })
     let text = text_style(red, small.size, ui.FACE_MEDIUM, mut v)
     let touch = touch_style(8.0, s.palette.ink.with_alpha(0.08), mut v)
-    let offers = std.text.join([coupon.offer() for coupon in coupons], ", ")
+    let offers = std.text.join([coupon.offer(s.language) for coupon in coupons], ", ")
     v.stack("coupons", ui.Box {}) { mut v =>
         v.col("tags", ui.Box { min_h: TOUCH_SIZE, gap: SMALL_GAP, pad: ui.Insets { top: SMALL_GAP, bottom: GAP } }) { mut v =>
-            let rows = tag_rows(coupons, width, s.sizes, glyphs)
+            let rows = tag_rows(coupons, width, s.sizes, s.language, glyphs)
             for r: u64 in 0..rows.len() {
                 v.row("$r", ui.Box { gap: SMALL_GAP }) { mut v =>
                     for i in rows[r] {
-                        v.row("$i", ui.Box { w: .Fixed(tag_width(coupons[i], s.sizes, glyphs)), h: .Fixed(small.height + 8.0), gap: 4.0, align: .Center, style: tag, pad: ui.Insets.xy(SMALL_GAP, 0.0) }) { mut v =>
+                        v.row("$i", ui.Box { w: .Fixed(tag_width(coupons[i], s.sizes, s.language, glyphs)), h: .Fixed(small.height + 8.0), gap: 4.0, align: .Center, style: tag, pad: ui.Insets.xy(SMALL_GAP, 0.0) }) { mut v =>
                             draw_icon(.Coupon, "icon", TAG_ICON, red, mut v)
-                            v.text("offer", coupons[i].offer(), text)
+                            v.text("offer", coupons[i].offer(s.language), text)
                         }
                     }
                 }
             }
         }
         v.decorative()
-        v.button_box("open", "Receive Coupons: $offers", .Fill, .Fill, touch, move open)
+        v.button_box("open", "${s.say("Receive Coupons")}: $offers", .Fill, .Fill, touch, move open)
     }
 }
 
@@ -96,8 +96,8 @@ priv fn draw_offer<Msg>(coupon: Coupon, width: f32, s: ProductScreen, glyphs: Gl
     let sizes = s.sizes
     let palette = s.palette
     let accent = s.palette.accent
-    let least = "Min ¥${coupon.least_total}"
-    let until = "Valid until ${coupon.valid_until}"
+    let least = s.say_with("Min {0}", ["¥${coupon.least_total}"])
+    let until = s.say_with("Valid until {0}", ["${coupon.valid_until}"])
     let price_width = line_width("¥", sizes.body.size, 400u16, glyphs) + 1.0 + line_width("${coupon.amount}", sizes.price.size, 700u16, glyphs) + line_width(".00", sizes.body.size, 400u16, glyphs)
     let beside = std.num.max(price_width, line_width(least, sizes.body.size, 400u16, glyphs)) + 2.0
     let texts = std.num.max(width - 4.0 * GAP - COUPON_ICON - beside, 1.0)
@@ -123,7 +123,7 @@ priv fn draw_offer<Msg>(coupon: Coupon, width: f32, s: ProductScreen, glyphs: Gl
             }
         }
         v.decorative()
-        v.text_box("spoken", "${coupon.title}, ${coupon.offer()}, $until", .Fill, .Fill, spoken)
+        v.text_box("spoken", "${coupon.title}, ${coupon.offer(s.language)}, $until", .Fill, .Fill, spoken)
     }
 }
 
@@ -131,7 +131,7 @@ priv fn draw_offer<Msg>(coupon: Coupon, width: f32, s: ProductScreen, glyphs: Gl
 priv fn draw_coupon_action<Msg>(coupon: Coupon, offer: CouponOffer, s: ProductScreen, move act: Msg, mut v: ui.View<Msg>) {
     let body = s.sizes.body
     let heading = s.sizes.heading
-    let word = match offer { .Receive => "Receive", .Received => "Received", .Use => "Select", .Used => "Selected", .TooSmall => "Insufficient", .UseNow => "Use Now", .Spent => "Used", .Expired => "Expired" }
+    let word = match offer { .Receive => s.say("Receive"), .Received => s.say("Received"), .Use => s.say("Select"), .Used => s.say("Selected"), .TooSmall => s.say("Insufficient"), .UseNow => s.say("Use Now"), .Spent => s.say("Used"), .Expired => s.say("Expired") }
     if offer != .Receive && offer != .Use && offer != .UseNow {
         let color = if offer == .Used { s.palette.accent_ink } else { s.palette.ink.with_alpha(0.6) }
         let faint = text_style(color, body.size, ui.FACE_REGULAR, mut v)
@@ -170,12 +170,12 @@ priv fn draw_coupon_card<Msg>(index: u64, coupon: Coupon, expanded: bool, offer:
         v.row("bottom", ui.Box { align: .Center, justify: .SpaceBetween, pad: ui.Insets.xy(GAP, 4.0) }) { mut v =>
             v.stack("instructions", ui.Box { w: .Hug, h: .Fixed(height) }) { mut v =>
                 v.row("face", ui.Box { w: .Hug, h: .Fixed(height), gap: 4.0, align: .Center }) { mut v =>
-                    v.text("text", "Usage Instructions", faint)
+                    v.text("text", s.say("Usage Instructions"), faint)
                     draw_icon(if expanded { .Up } else { .Down }, "arrow", 16.0, s.palette.ink.with_alpha(0.6), mut v)
                 }
                 v.decorative()
-                v.button_box("button", "Usage Instructions: ${coupon.title}", .Fill, .Fill, touch, send(.Expand { index }))
-                v.describe(0u8, if expanded { "Expanded" } else { "Collapsed" })
+                v.button_box("button", "${s.say("Usage Instructions")}: ${coupon.title}", .Fill, .Fill, touch, send(.Expand { index }))
+                v.describe(0u8, if expanded { s.say("Expanded") } else { s.say("Collapsed") })
             }
             draw_coupon_action(coupon, offer, s, send(if offer != .Receive { .Use { index } } else { .Receive { index } }), mut v)
         }

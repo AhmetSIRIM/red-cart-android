@@ -80,7 +80,7 @@ priv fn renew_order_address(mut s: Shop, id: u64, address: Option<Address>) {
     s.order = .Some(move order)
 }
 
-priv fn tell_book_is_full(mut s: Shop, mut cmds: ui.Cmds<Msg>) { tell(mut s, .Notice, "There is room for $MOST_ADDRESSES addresses", mut cmds) }
+priv fn tell_book_is_full(mut s: Shop, mut cmds: ui.Cmds<Msg>) { let text = s.language().say_with("There is room for {0} addresses", ["$MOST_ADDRESSES"]); tell(mut s, .Notice, text, mut cmds) }
 
 priv fn on_address_list(mut s: Shop, msg: AddressListMsg, mut cmds: ui.Cmds<Msg>) {
     match msg {
@@ -186,7 +186,7 @@ priv fn chosen_address(s: Shop) -> Option<u64> {
 }
 
 priv fn draw_delete_question(s: Shop, width: f32, mut v: ui.View<Msg>) {
-    draw_dialog("delete-address", s.address_list.asks, "Delete Address", "Are you sure to delete this address?", "Delete", product_screen(s, width, 1.0), s.glyphs, Msg.Addresses { msg: .Delete }, Msg.Addresses { msg: .KeepIt }, mut v)
+    draw_dialog("delete-address", s.address_list.asks, s.say("Delete Address"), s.say("Are you sure to delete this address?"), s.say("Delete"), product_screen(s, width, 1.0), s.glyphs, Msg.Addresses { msg: .Delete }, Msg.Addresses { msg: .KeepIt }, mut v)
 }
 
 /// Gives the field of the street as much room as its text takes at this width. Android's editor corrects it once it is open.

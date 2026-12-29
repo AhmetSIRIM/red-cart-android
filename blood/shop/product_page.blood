@@ -103,7 +103,8 @@ priv fn add_to_cart(mut s: Shop, mut cmds: ui.Cmds<Msg>) {
     if added == wanted {
         tell(mut s, .Success, "Added to cart successfully", mut cmds)
     } else if added > 0u64 {
-        tell(mut s, .Notice, "Only ${added} more in stock, now in your cart", mut cmds)
+        let text = s.language().say_with("Only {0} more in stock, now in your cart", ["$added"])
+        tell(mut s, .Notice, text, mut cmds)
     } else {
         tell(mut s, .Notice, "All we have in stock is in your cart", mut cmds)
     }
@@ -205,6 +206,6 @@ priv fn draw_product_page(s: Shop, width: f32, slid: f32, mut v: ui.View<Msg>) {
 priv fn draw_product_sheets(s: Shop, width: f32, mut v: ui.View<Msg>) {
     let .Some(open) = s.product else { return }
     let offers: Vec<CouponOffer> = [if s.wallet.holds(coupon.id) { CouponOffer.Received } else { CouponOffer.Receive } for coupon in open.coupons]
-    draw_coupon_sheet("coupon-sheet", "Receive Coupons", s.coupon_sheet, open.coupons, offers, product_screen(s, width, 1.0), s.glyphs, { msg => Msg.Coupon { msg } }, mut v)
+    draw_coupon_sheet("coupon-sheet", s.say("Receive Coupons"), s.coupon_sheet, open.coupons, offers, product_screen(s, width, 1.0), s.glyphs, { msg => Msg.Coupon { msg } }, mut v)
     draw_spec_picker(open.product, open.picker, s.photos, product_screen(s, width, 1.0), s.glyphs, { msg => Msg.Picker { msg } }, mut v)
 }

@@ -43,22 +43,24 @@ priv fn draw_line_between<Msg>(key: str, s: ProductScreen, mut v: ui.View<Msg>) 
 
 pub fn draw_settings<Msg>(appearance: Appearance, s: ProductScreen, glyphs: GlyphWidths, move back: Msg, send: |SettingsMsg| -> Msg, mut v: ui.View<Msg>) {
     let card = rows_card_style(s.palette, mut v)
-    draw_card_page("settings", "Settings", s, move back, { mut v =>
-        draw_section("Appearance", s, mut v)
+    draw_card_page("settings", s.say("Settings"), s, move back, { mut v =>
+        draw_section(s.say("Appearance & Language"), s, mut v)
         v.col("appearance", ui.Box { style: card }) { mut v =>
-            draw_order_row("mode", .None, "Theme", .Text { text: appearance.mode.label() }, .Some(send(.Choose { choice: .Mode })), s, glyphs, mut v)
-            draw_line_between("line", s, mut v)
-            draw_order_row("accent", .None, "Theme Color", .Text { text: appearance.accent.label() }, .Some(send(.Choose { choice: .Accent })), s, glyphs, mut v)
+            draw_order_row("mode", .None, s.say("Theme"), .Text { text: s.say(appearance.mode.label()) }, .Some(send(.Choose { choice: .Mode })), s, glyphs, mut v)
+            draw_line_between("line-1", s, mut v)
+            draw_order_row("accent", .None, s.say("Theme Color"), .Text { text: s.say(appearance.accent.label()) }, .Some(send(.Choose { choice: .Accent })), s, glyphs, mut v)
+            draw_line_between("line-2", s, mut v)
+            draw_order_row("language", .None, s.say("Language"), .Text { text: s.say(appearance.language.label()) }, .Some(send(.Choose { choice: .Language })), s, glyphs, mut v)
         }
-        draw_section("Privacy & Agreement", s, mut v)
+        draw_section(s.say("Privacy & Agreement"), s, mut v)
         v.col("legal", ui.Box { style: card }) { mut v =>
-            draw_order_row("policy", .None, "Privacy Policy", .Text { text: "" }, .Some(send(.OpenLegal { kind: .Policy })), s, glyphs, mut v)
+            draw_order_row("policy", .None, s.say("Privacy Policy"), .Text { text: "" }, .Some(send(.OpenLegal { kind: .Policy })), s, glyphs, mut v)
             draw_line_between("line", s, mut v)
-            draw_order_row("agreement", .None, "User Agreement", .Text { text: "" }, .Some(send(.OpenLegal { kind: .Agreement })), s, glyphs, mut v)
+            draw_order_row("agreement", .None, s.say("User Agreement"), .Text { text: "" }, .Some(send(.OpenLegal { kind: .Agreement })), s, glyphs, mut v)
         }
-        draw_section("General", s, mut v)
+        draw_section(s.say("General"), s, mut v)
         v.col("general", ui.Box { style: card }) { mut v =>
-            draw_order_row("about", .None, "About App", .Text { text: "" }, .Some(send(.OpenAbout)), s, glyphs, mut v)
+            draw_order_row("about", .None, s.say("About App"), .Text { text: "" }, .Some(send(.OpenAbout)), s, glyphs, mut v)
         }
     }, mut v)
 }
@@ -90,7 +92,7 @@ priv fn draw_setting<Msg>(label: str, color: Option<ui.Color>, is_chosen: bool, 
 
 pub fn draw_settings_sheet<Msg: std.Clone>(settings: Settings, appearance: Appearance, s: ProductScreen, glyphs: GlyphWidths, send: |SettingsMsg| -> Msg, mut v: ui.View<Msg>) {
     let card = rows_card_style(s.palette, mut v)
-    let title = match settings.choice { .Mode => "Theme", .Accent => "Theme Color" }
+    let title = match settings.choice { .Mode => s.say("Theme"), .Accent => s.say("Theme Color"), .Language => s.say("Language") }
     let frame = SheetFrame { title, back: s.palette.page, handle: s.palette.ink.with_alpha(0.1), end_height: SCREEN_PAD }
     draw_sheet("settings-choice", settings.sheet, frame, s, send(.Sheet { msg: .Close }), { mut v =>
         v.on_drag({ event => .Some(send(.Sheet { msg: .Drag { event } })) })
@@ -101,14 +103,21 @@ pub fn draw_settings_sheet<Msg: std.Clone>(settings: Settings, appearance: Appea
                     let modes: [ThemeMode; 3] = [.System, .Light, .Dark]
                     for i in 0..modes.len() {
                         if i > 0 { draw_line_between("line-$i", s, mut v) }
-                        draw_setting(modes[i].label(), .None, modes[i] == appearance.mode, s, glyphs, send(.SetMode { mode: modes[i] }), mut v)
+                        draw_setting(s.say(modes[i].label()), .None, modes[i] == appearance.mode, s, glyphs, send(.SetMode { mode: modes[i] }), mut v)
+                    }
+                }
+                .Language => {
+                    let languages: [LanguageChoice; 3] = [.System, .English, .Turkish]
+                    for i in 0..languages.len() {
+                        if i > 0 { draw_line_between("line-$i", s, mut v) }
+                        draw_setting(s.say(languages[i].label()), .None, languages[i] == appearance.language, s, glyphs, send(.SetLanguage { language: languages[i] }), mut v)
                     }
                 }
                 .Accent => {
                     let accents: [Accent; 5] = [.Blue, .Purple, .Green, .Orange, .Red]
                     for i in 0..accents.len() {
                         if i > 0 { draw_line_between("line-$i", s, mut v) }
-                        draw_setting(accents[i].label(), .Some(accents[i].color()), accents[i] == appearance.accent, s, glyphs, send(.SetAccent { accent: accents[i] }), mut v)
+                        draw_setting(s.say(accents[i].label()), .Some(accents[i].color()), accents[i] == appearance.accent, s, glyphs, send(.SetAccent { accent: accents[i] }), mut v)
                     }
                 }
             }
@@ -125,25 +134,25 @@ priv fn draw_about_cards<Msg>(version: str, links: [AboutLink], s: ProductScreen
         v.row("logo", ui.Box { w: .Fixed(LOGO), h: .Fixed(LOGO), align: .Center, justify: .Center, style: tile }) { mut v => draw_icon(.Cart, "icon", 56.0, s.palette.on_accent, mut v) }
         v.text_box("name", "Red Cart", .Fill, .Fixed(sizes.large_price.height), name)
     }
-    v.col("version", ui.Box { style: card }) { mut v => draw_order_row("row", .None, "Version", .Text { text: version.clone() }, .None, s, glyphs, mut v) }
-    draw_section("Project", s, mut v)
+    v.col("version", ui.Box { style: card }) { mut v => draw_order_row("row", .None, s.say("Version"), .Text { text: version.clone() }, .None, s, glyphs, mut v) }
+    draw_section(s.say("Project"), s, mut v)
     v.col("links", ui.Box { style: card }) { mut v =>
         for i: u64 in 0..links.len() {
             if i > 0u64 { draw_line_between("line-$i", s, mut v) }
-            draw_order_row("link-$i", .None, links[i].title, .Text { text: links[i].hint.clone() }, .Some(send(.Follow { index: i })), s, glyphs, mut v)
+            draw_order_row("link-$i", .None, s.say(links[i].title), .Text { text: s.say(links[i].hint) }, .Some(send(.Follow { index: i })), s, glyphs, mut v)
         }
     }
-    draw_section("Other", s, mut v)
+    draw_section(s.say("Other"), s, mut v)
     v.col("legal", ui.Box { style: card }) { mut v =>
-        draw_order_row("agreement", .None, "User Agreement", .Text { text: "" }, .Some(send(.OpenLegal { kind: .Agreement })), s, glyphs, mut v)
+        draw_order_row("agreement", .None, s.say("User Agreement"), .Text { text: "" }, .Some(send(.OpenLegal { kind: .Agreement })), s, glyphs, mut v)
         draw_line_between("line", s, mut v)
-        draw_order_row("policy", .None, "Privacy Policy", .Text { text: "" }, .Some(send(.OpenLegal { kind: .Policy })), s, glyphs, mut v)
+        draw_order_row("policy", .None, s.say("Privacy Policy"), .Text { text: "" }, .Some(send(.OpenLegal { kind: .Policy })), s, glyphs, mut v)
     }
 }
 
 /// Declares the page about the app, of which this is the [version].
 pub fn draw_about<Msg>(version: str, links: [AboutLink], s: ProductScreen, glyphs: GlyphWidths, move back: Msg, send: |AboutMsg| -> Msg, mut v: ui.View<Msg>) {
-    draw_card_page("about", "About App", s, move back, { mut v => draw_about_cards(version, links, s, glyphs, send, mut v) }, mut v)
+    draw_card_page("about", s.say("About App"), s, move back, { mut v => draw_about_cards(version, links, s, glyphs, send, mut v) }, mut v)
 }
 
 /// A text of any length. A screen reader hears it as one.

@@ -15,22 +15,22 @@ pub fn profile_scroll_in(screen: ui.Id) -> ui.Id { screen.child("profile").child
 pub fn draw_profile<Msg>(profile: Profile, s: ProductScreen, glyphs: GlyphWidths, move back: Msg, mut v: ui.View<Msg>) {
     let card = rows_card_style(s.palette, mut v)
     let name = text_style(s.palette.ink, s.sizes.heading.size, ui.FACE_REGULAR, mut v)
-    draw_card_page("profile", "Profile", s, move back, { mut v =>
-        draw_section("Basic Info", s, mut v)
+    draw_card_page("profile", s.say("Profile"), s, move back, { mut v =>
+        draw_section(s.say("Basic Info"), s, mut v)
         v.col("basics", ui.Box { style: card }) { mut v =>
             v.row("picture", ui.Box { align: .Center, justify: .SpaceBetween, pad: ui.Insets.xy(SCREEN_PAD, SMALL_GAP) }) { mut v =>
-                v.text("name", "Avatar", name)
+                v.text("name", s.say("Avatar"), name)
                 draw_reader_picture(SMALL_AVATAR, s, mut v)
             }
             v.decorative()
             draw_line_between("line", s, mut v)
-            draw_order_row("name", .None, "Nickname", .Text { text: profile.name.clone() }, .None, s, glyphs, mut v)
+            draw_order_row("name", .None, s.say("Nickname"), .Text { text: profile.name.clone() }, .None, s, glyphs, mut v)
         }
-        draw_section("Account Info", s, mut v)
+        draw_section(s.say("Account Info"), s, mut v)
         v.col("account", ui.Box { style: card }) { mut v =>
-            draw_order_row("phone", .None, "Phone", .Text { text: profile.phone.clone() }, .None, s, glyphs, mut v)
+            draw_order_row("phone", .None, s.say("Phone"), .Text { text: profile.phone.clone() }, .None, s, glyphs, mut v)
             draw_line_between("line", s, mut v)
-            draw_order_row("number", .None, "Account", .Text { text: "${profile.account}" }, .None, s, glyphs, mut v)
+            draw_order_row("number", .None, s.say("Account"), .Text { text: "${profile.account}" }, .None, s, glyphs, mut v)
         }
     }, mut v)
 }

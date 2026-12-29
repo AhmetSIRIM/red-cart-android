@@ -59,7 +59,7 @@ pub fn draw_dialog<Msg: std.Clone>(key: str, shown: bool, title: str, text: str,
                 }
                 v.rect("line", ui.Box { h: .Fixed(0.5), style: line })
                 v.row("answers", ui.Box { h: .Fixed(answers) }) { mut v =>
-                    draw_answer("no", "Cancel", s.palette.ink, half, answers, s, glyphs, refuse.clone(), mut v)
+                    draw_answer("no", s.say("Cancel"), s.palette.ink, half, answers, s, glyphs, refuse.clone(), mut v)
                     v.rect("between", ui.Box { w: .Fixed(0.5), h: .Fill, style: line })
                     draw_answer("yes", yes, price_color(), half, answers, s, glyphs, move agree, mut v)
                 }

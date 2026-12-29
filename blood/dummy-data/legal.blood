@@ -3,7 +3,10 @@ namespace dummy_data
 
 priv fn part(move heading: str, move text: str) -> shop.LegalPart { shop.LegalPart { heading, text } }
 
-pub fn legal_texts() -> shop.LegalTexts {
+/// The texts in every language of the app.
+pub fn legal_texts() -> shop.LegalLibrary { shop.LegalLibrary { english: english_texts(), turkish: turkish_texts() } }
+
+priv fn english_texts() -> shop.LegalTexts {
     shop.LegalTexts {
         agreement: shop.LegalText { title: "User Agreement", parts: [
             part("1. What this app is", "Red Cart is an experiment. It shows what a shop could look like, and every product, price, review and coupon in it is invented.")
@@ -19,6 +22,26 @@ pub fn legal_texts() -> shop.LegalTexts {
             part("3. What we do not do", "There are no accounts, no advertising, no analytics and no tracking of any kind.")
             part("4. How to delete everything", "Clear the storage of the app in the settings of your phone, or remove the app. Nothing remains anywhere else.")
             part("5. Links", "Some links open in your browser. What happens there is up to the site you visit.")
+        ] }
+    }
+}
+
+priv fn turkish_texts() -> shop.LegalTexts {
+    shop.LegalTexts {
+        agreement: shop.LegalText { title: "Kullanıcı Sözleşmesi", parts: [
+            part("1. Bu uygulama nedir", "Red Cart bir denemedir. Bir mağazanın nasıl görünebileceğini gösterir. İçindeki her ürün, fiyat, yorum ve kupon uydurmadır.")
+            part("2. Siparişler", "Bu uygulamadaki bir sipariş sözleşme değildir. Hangi ödeme yöntemini seçersen seç, para ödenmez ve sana hiçbir şey gönderilmez.")
+            part("3. Kuponlar", "Kuponlar yalnızca bu uygulamadaki siparişlerin fiyatını düşürür. Her biri bir kez alınır, bir kez kullanılır ve son gününden sonra kullanılamaz.")
+            part("4. Yazdıkların", "Adlar, adresler, notlar ve geri bildirimler yalnızca uygulamayı denemek içindir. Dilersen hepsini uydurabilirsin.")
+            part("5. Kod", "Kaynak kodu açıktır. Onunla neler yapabileceğin lisansında yazar. Uygulama hakkındaki sayfa seni lisansa götürür.")
+            part("6. Garanti yok", "Uygulama olduğu gibi sunulur. Hatalar içerebilir, her an değişebilir veya çalışmayı bırakabilir.")
+        ] }
+        policy: shop.LegalText { title: "Gizlilik Politikası", parts: [
+            part("1. Telefonunda kalanlar", "Sepetin, kuponların, siparişlerin, adreslerin, aramaların, ayarların, mesajların, geri bildirimlerin ve baktığın ürünler bu uygulamanın özel dosyalarında tutulur. Başka kimse onları almaz.")
+            part("2. Sunucunun öğrendikleri", "Uygulama bir sunucudan ürün, yorum ve anahtar kelime ister. Sunucu bunlardan hangilerine baktığını, ne aradığını ve müşteri hizmetlerine ne yazdığını öğrenir, ama kim olduğunu öğrenmez.")
+            part("3. Yapmadıklarımız", "Hesap, reklam, analiz ve hiçbir türden izleme yoktur.")
+            part("4. Her şeyi silmek", "Telefonunun ayarlarından uygulamanın depolama alanını temizle veya uygulamayı kaldır. Başka hiçbir yerde bir şey kalmaz.")
+            part("5. Bağlantılar", "Bazı bağlantılar tarayıcında açılır. Orada olanlar, gittiğin siteye bağlıdır.")
         ] }
     }
 }

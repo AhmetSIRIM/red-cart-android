@@ -11,13 +11,13 @@ priv fn types_scroll_in(root: ui.Id) -> ui.Id { root.child("sides").child("types
 priv fn groups_scroll_in(root: ui.Id) -> ui.Id { root.child("sides").child("groups") }
 
 pub fn draw_category_screen<Msg>(category: Category, types: TypeList, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, send: |CategoryMsg| -> Msg, mut v: ui.View<Msg>) {
-    draw_page_bar("Category", s, .None, .None, mut v)
+    draw_page_bar(s.say("Category"), s, .None, .None, mut v)
     if types.state != .Complete {
         draw_waiting(types.state, s.height - page_bar_height(s), s, glyphs, send(.Retry), mut v)
         return
     }
     if category.layout.groups.is_empty() {
-        draw_notice(.Box, "No Categories", "No content available", s.height - page_bar_height(s), s, glyphs, send(.Retry), mut v)
+        draw_notice(.Box, s.say("No Categories"), s.say("No content available"), s.height - page_bar_height(s), s, glyphs, send(.Retry), mut v)
         return
     }
     let card = v.style(ui.Style { bg: .Some(s.palette.card) })

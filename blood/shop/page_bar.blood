@@ -28,7 +28,7 @@ pub struct BarButton<Msg> {
     pressed: Msg
 }
 
-priv fn back_button<Msg>(move pressed: Msg) -> BarButton<Msg> { BarButton { key: "back", icon: .Back, label: "Back", pressed: move pressed } }
+priv fn back_button<Msg>(s: ProductScreen, move pressed: Msg) -> BarButton<Msg> { BarButton { key: "back", icon: .Back, label: s.say("Back"), pressed: move pressed } }
 
 priv fn draw_bar_button<Msg>(move button: BarButton<Msg>, ink: ui.Color, mut v: ui.View<Msg>) {
     let BarButton { key, icon, label, pressed } = move button
@@ -52,7 +52,7 @@ pub fn draw_page_bar<Msg>(title: str, s: ProductScreen, move back: Option<Msg>, 
     v.stack("top", ui.Box { h: .Fixed(page_bar_height(s)), style: bar }) { mut v =>
         v.col("title-place", ui.Box { h: .Fill, justify: .Center, pad: title_pad }) { mut v => v.text_box("title", title, .Fill, .Fixed(s.sizes.title.height), title_style) }
         v.row("buttons", ui.Box { h: .Fill, align: .Center, justify: .SpaceBetween }) { mut v =>
-            if move back is .Some(back) { draw_bar_button(back_button(move back), palette.ink, mut v) } else { v.rect("back", ui.Box { w: .Fixed(TOUCH_SIZE) }) }
+            if move back is .Some(back) { draw_bar_button(back_button(s, move back), palette.ink, mut v) } else { v.rect("back", ui.Box { w: .Fixed(TOUCH_SIZE) }) }
             if move action is .Some(action) {
                 v.stack("action", ui.Box { w: .Hug, h: .Fixed(TOUCH_SIZE) }) { mut v =>
                     v.row("face", ui.Box { w: .Hug, min_w: TOUCH_SIZE, h: .Fixed(TOUCH_SIZE), align: .Center, justify: .Center, pad: ui.Insets.xy(ACTION_PAD, 0.0) }) { mut v => v.text("text", action.label, action_style) }

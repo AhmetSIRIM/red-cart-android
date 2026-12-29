@@ -16,12 +16,20 @@ pub struct LegalTexts {
     pub policy: LegalText
 }
 
+/// The texts in the languages of the app.
+pub struct LegalLibrary {
+    pub english: LegalTexts
+    pub turkish: LegalTexts
+}
+
 @derive(Copy, Eq, bind.Pack)
 pub enum LegalKind { Agreement, Policy }
 
-pub fn LegalTexts.of(t: LegalTexts, kind: LegalKind) -> LegalText {
-    match kind {
-        .Agreement => t.agreement.clone()
-        .Policy => t.policy.clone()
+pub fn LegalLibrary.text(l: LegalLibrary, kind: LegalKind, language: Language) -> LegalText {
+    match (kind, language) {
+        (.Agreement, .English) => l.english.agreement.clone()
+        (.Agreement, .Turkish) => l.turkish.agreement.clone()
+        (.Policy, .English) => l.english.policy.clone()
+        (.Policy, .Turkish) => l.turkish.policy.clone()
     }
 }

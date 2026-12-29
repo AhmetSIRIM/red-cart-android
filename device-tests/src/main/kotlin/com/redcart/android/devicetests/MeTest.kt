@@ -1,5 +1,6 @@
 package com.redcart.android.devicetests
 
+import android.os.Build
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -221,6 +222,33 @@ class MeTest {
         shop.waitFor("Theme: Dark Mode")
         shop.waitFor("Theme Color: Fresh Green")
         assertTrue("the page is light again", shop.brightness() < light / 2)
+    }
+
+    @Test
+    fun theChosenLanguageIsStillThereAfterTheAppWasKilled() {
+        shop.start()
+        shop.openSettings()
+        shop.tap("Language: Follow System")
+        shop.tap("Türkçe")
+        shop.waitFor("Dil: Türkçe")
+        shop.kill()
+        shop.start()
+        shop.waitFor("Tüm Ürünler")
+        shop.tap("Hesabım")
+        shop.scrollTo("Ayarlar")
+        shop.tap("Ayarlar")
+        shop.tap("Dil: Türkçe")
+        shop.tap("English")
+        shop.waitFor("Language: English")
+    }
+
+    @Test
+    fun theAppSpeaksTheLanguageOfThePhone() {
+        assumeTrue("older Android versions cannot change the language of one app", Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+        shop.start()
+        shop.waitFor("All Products")
+        shop.speakTurkish()
+        shop.waitFor("Tüm Ürünler")
     }
 
     @Test

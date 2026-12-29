@@ -4,13 +4,13 @@ namespace shop
 priv const ROW_PHOTO: f32 = 100.0
 
 /// Where the lines break beside the photo, and how high that makes the row.
-pub fn lay_out_row(product: Product, width: f32, sizes: TextSizes, glyphs: GlyphWidths) -> CardLayout {
+pub fn lay_out_row(product: Product, width: f32, sizes: TextSizes, language: Language, glyphs: GlyphWidths) -> CardLayout {
     let texts = std.num.max(width - 3.0 * SMALL_GAP - ROW_PHOTO, 1.0)
     let name = break_lines(product.name, sizes.title.size, 400u16, texts, 2u16, glyphs)
     let summary: Vec<str> = if product.summary.is_empty() { [] } else { break_lines(product.summary, sizes.small.size, 400u16, texts, 1u16, glyphs) }
     let price = "${product.price}"
     let price_width = card_price_width(price, sizes, glyphs)
-    let sold = break_lines("${product.sold} Sold", sizes.small.size, 400u16, std.num.max(texts - price_width, 1.0), 0u16, glyphs)
+    let sold = break_lines(language.say_with("{0} Sold", ["${product.sold}"]), sizes.small.size, 400u16, std.num.max(texts - price_width, 1.0), 0u16, glyphs)
     let summary_height = if summary.is_empty() { 0.0 } else { CARD_GAP + sizes.small.height }
     let height = name.len().to_f32() * sizes.title.height + summary_height + CARD_GAP + std.num.max(sizes.price.height, sold.len().to_f32() * sizes.small.height)
     CardLayout { name, summary, price, price_width, sold, photo_height: ROW_PHOTO, photo_width: ROW_PHOTO, height: 2.0 * SMALL_GAP + std.num.max(height, ROW_PHOTO) }
@@ -18,7 +18,7 @@ pub fn lay_out_row(product: Product, width: f32, sizes: TextSizes, glyphs: Glyph
 
 /// Draws the row with [image] as its photo, or with the photo's average color while [image] is none.
 /// A tap on it sends [opened].
-pub fn draw_product_row<Msg>(product: Product, row: CardLayout, sizes: TextSizes, palette: Palette, image: ui.ImageId, move opened: Msg, mut v: ui.View<Msg>) {
+pub fn draw_product_row<Msg>(product: Product, row: CardLayout, sizes: TextSizes, language: Language, palette: Palette, image: ui.ImageId, move opened: Msg, mut v: ui.View<Msg>) {
     let surface = v.style(ui.Style { radius: 12.0, bg: .Some(palette.card), pad: ui.Insets.all(SMALL_GAP) })
     let name = text_style(palette.ink, sizes.title.size, ui.FACE_REGULAR, mut v)
     let summary = text_style(summary_color(), sizes.small.size, ui.FACE_REGULAR, mut v)
@@ -39,6 +39,6 @@ pub fn draw_product_row<Msg>(product: Product, row: CardLayout, sizes: TextSizes
             }
         }
         v.decorative()
-        v.button_box("open", spoken_text(product), .Fill, .Fixed(row.height), touch, move opened)
+        v.button_box("open", spoken_text(product, language), .Fill, .Fixed(row.height), touch, move opened)
     }
 }

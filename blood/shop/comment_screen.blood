@@ -64,9 +64,9 @@ priv fn draw_avatar<Msg>(size: f32, palette: Palette, mut v: ui.View<Msg>) {
 }
 
 /// What a screen reader says for a whole comment.
-priv fn spoken_comment(comment: Comment) -> str {
+priv fn spoken_comment(comment: Comment, language: Language) -> str {
     let text = if comment.text.is_empty() { "" } else { ", ${comment.text}" }
-    "${comment.author}, ${comment.spoken_stars()}${text}"
+    "${comment.author}, ${spoken_stars(comment.stars, language)}${text}"
 }
 
 /// The first photo of a comment, with the number of the others on it.
@@ -103,7 +103,7 @@ priv fn draw_comment_item<Msg>(key: str, comment: Comment, product: Product, pho
             if !shown.is_empty() { draw_preview(shown, photos, s, mut v) }
         }
         v.decorative()
-        v.button_box("open", spoken_comment(comment), .Fill, .Fill, touch, move open)
+        v.button_box("open", spoken_comment(comment, s.language), .Fill, .Fill, touch, move open)
     }
 }
 
@@ -117,14 +117,14 @@ pub fn draw_first_comments<Msg>(product: Product, comments: Vec<Comment>, photos
     v.col("comments", ui.Box { style: card }) { mut v =>
         v.stack("title", ui.Box {}) { mut v =>
             v.row("face", ui.Box { min_h: TOUCH_SIZE, align: .Center, justify: .SpaceBetween, pad: ui.Insets.xy(COMMENT_PAD, 0.0) }) { mut v =>
-                v.row("name", ui.Box { w: .Hug }) { mut v => draw_title("Reviews", sizes.heading.height, sizes, s.palette, mut v) }
+                v.row("name", ui.Box { w: .Hug }) { mut v => draw_title(s.say("Reviews"), sizes.heading.height, sizes, s.palette, mut v) }
                 v.row("all", ui.Box { w: .Hug, gap: 4.0, align: .Center }) { mut v =>
-                    v.text("text", "View All", all)
+                    v.text("text", s.say("View All"), all)
                     draw_icon(.Forward, "arrow", 16.0, s.palette.ink.with_alpha(0.4), mut v)
                 }
             }
             v.decorative()
-            v.button_box("open", "Reviews, View All", .Fill, .Fill, touch, open())
+            v.button_box("open", s.say("Reviews, View All"), .Fill, .Fill, touch, open())
         }
         for i: u64 in 0..std.num.min(comments.len(), FIRST_COMMENTS) {
             v.rect("line-$i", ui.Box { h: .Fixed(0.5), style: line })
@@ -187,7 +187,7 @@ priv fn draw_comment_card<Msg>(key: str, comment: Comment, product: Product, pho
             }
         }
         v.decorative()
-        v.text_box("spoken", "${spoken_comment(comment)}, ${comment.written}", .Fill, .Fill, spoken)
+        v.text_box("spoken", "${spoken_comment(comment, s.language)}, ${comment.written}", .Fill, .Fill, spoken)
     }
 }
 
@@ -198,14 +198,14 @@ pub fn comment_scroll_in(screen: ui.Id) -> ui.Id { screen.child("comment-screen"
 pub fn draw_comment_screen<Msg>(product: Product, list: CommentList, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, move back: Msg, move retry: Msg, mut v: ui.View<Msg>) {
     let page = v.style(ui.Style { bg: .Some(s.palette.page) })
     v.col("comment-screen", ui.Box { h: .Fill, style: page }) { mut v =>
-        draw_page_bar("Product Reviews", s, .Some(back), .None, mut v)
+        draw_page_bar(s.say("Product Reviews"), s, .Some(back), .None, mut v)
         if list.is_waiting() {
             v.col("waiting", ui.Box { h: .Fill }) { mut v => draw_waiting(list.pages.state, s.height - page_bar_height(s), s, glyphs, move retry, mut v) }
         } else {
             v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
                 v.col("cards", ui.Box { gap: SCREEN_PAD, pad: ui.Insets { left: SCREEN_PAD, top: SCREEN_PAD, right: SCREEN_PAD, bottom: s.safe_area.bottom } }) { mut v =>
                     for i: u64 in 0..list.comments.len() { draw_comment_card("$i", list.comments[i], product, photos, s, glyphs, mut v) }
-                    draw_footer(list.pages.state, s.width - 2.0 * SCREEN_PAD, s.sizes, s.palette, glyphs, move retry, mut v)
+                    draw_footer(list.pages.state, s.width - 2.0 * SCREEN_PAD, s.sizes, s.language, s.palette, glyphs, move retry, mut v)
                 }
             }
         }

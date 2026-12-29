@@ -26,14 +26,14 @@ object ActivityRequests {
         shown.get()?.fitBars(dark)
     }
 
-    /** Shows the page with this [address] in a browser. */
+    /** Shows the page with this [address] in a browser, or says [refusal] when there is none. */
     @JvmStatic
-    fun openLink(address: ByteArray) {
+    fun openLink(address: ByteArray, refusal: ByteArray) {
         val activity = shown.get() ?: return
         try {
             activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address.decodeToString())))
         } catch (_: ActivityNotFoundException) {
-            Toast.makeText(activity, R.string.no_browser, Toast.LENGTH_LONG).show()
+            Toast.makeText(activity, refusal.decodeToString(), Toast.LENGTH_LONG).show()
         }
     }
 }

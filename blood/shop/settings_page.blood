@@ -3,7 +3,7 @@ namespace shop
 
 /// What a sheet lets the reader choose.
 @derive(Copy, Eq, bind.Pack)
-pub enum Choice { Mode, Accent }
+pub enum Choice { Mode, Accent, Language }
 
 @derive(Copy)
 pub struct Settings {
@@ -17,6 +17,7 @@ pub enum SettingsMsg {
     Choose { choice: Choice }
     SetMode { mode: ThemeMode }
     SetAccent { accent: Accent }
+    SetLanguage { language: LanguageChoice }
     Sheet { msg: SheetMsg }
     OpenLegal { kind: LegalKind }
     OpenAbout
@@ -52,6 +53,15 @@ pub fn Shop.follow_system(mut s: Shop, dark: bool) {
     s.system_dark = dark
     s.palette = s.appearance.palette(dark)
 }
+
+/// Takes the language of the phone, which counts unless the reader has chosen another.
+pub fn Shop.follow_system_language(mut s: Shop, language: Language) { s.system_language = language }
+
+/// The language the app speaks.
+pub fn Shop.language(s: Shop) -> Language { s.appearance.language.language(s.system_language) }
+
+/// A text in the language the app speaks.
+pub fn Shop.say(s: Shop, english: str) -> str { s.language().say(english) }
 
 priv fn change_appearance(mut s: Shop, appearance: Appearance) {
     s.appearance = appearance
@@ -92,6 +102,10 @@ priv fn on_settings(mut s: Shop, msg: SettingsMsg) {
         }
         .SetAccent { accent } => {
             change_appearance(mut s, Appearance { accent, ..s.appearance })
+            s.settings.sheet.close()
+        }
+        .SetLanguage { language } => {
+            change_appearance(mut s, Appearance { language, ..s.appearance })
             s.settings.sheet.close()
         }
         .Sheet { msg } => s.settings.sheet.on(msg, s.now_ns)

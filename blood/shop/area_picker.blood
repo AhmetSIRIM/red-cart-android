@@ -123,7 +123,7 @@ pub fn AreaPicker.on(mut p: AreaPicker, msg: AreaMsg, provinces: Vec<Province>, 
 /// A step that is done or at work, which a tap goes back to.
 priv fn draw_area_step<Msg>(level: u64, name: Option<str>, is_now: bool, s: ProductScreen, glyphs: GlyphWidths, move back: Msg, mut v: ui.View<Msg>) {
     let size = s.sizes.body
-    let label = name ?? "Select"
+    let label = name ?? s.say("Select")
     let face = v.style(ui.Style { corners: .Capsule, bg: .Some(if is_now { s.palette.accent } else { s.palette.inset }) })
     let text = v.style(ui.Style { color: .Some(if is_now { s.palette.on_accent } else { s.palette.ink }), font: ui.Font.aligned(size.size, ui.FACE_REGULAR, .Center) })
     let width = std.num.max(line_width(label, size.size, 400u16, glyphs) + 2.0 * SCREEN_PAD, TOUCH_SIZE)
@@ -134,17 +134,17 @@ priv fn draw_area_step<Msg>(level: u64, name: Option<str>, is_now: bool, s: Prod
             v.col("face", ui.Box { h: .Fixed(size.height + SMALL_GAP), justify: .Center, style: face }) { mut v => v.text_box("text", label, .Fill, .Fixed(size.height), text) }
         }
         v.decorative()
-        v.button_box("button", "${["Province", "City", "District"][level]}: $label", .Fill, .Fill, touch, move back)
+        v.button_box("button", "${[s.say("Province"), s.say("City"), s.say("District")][level]}: $label", .Fill, .Fill, touch, move back)
     }
 }
 
 /// How the steps stand in rows.
 priv fn area_step_rows(names: Vec<Option<str>>, room: f32, s: ProductScreen, glyphs: GlyphWidths) -> Vec<Vec<u64>> {
-    flow_rows([std.num.max(line_width(name ?? "Select", s.sizes.body.size, 400u16, glyphs) + 2.0 * SCREEN_PAD, TOUCH_SIZE) for name in names], room)
+    flow_rows([std.num.max(line_width(name ?? s.say("Select"), s.sizes.body.size, 400u16, glyphs) + 2.0 * SCREEN_PAD, TOUCH_SIZE) for name in names], room)
 }
 
 pub fn draw_area_picker<Msg: std.Clone>(p: AreaPicker, provinces: Vec<Province>, s: ProductScreen, glyphs: GlyphWidths, send: |AreaMsg| -> Msg, mut v: ui.View<Msg>) {
-    let frame = SheetFrame { title: "Please select region", back: s.palette.card, handle: s.palette.outline, end_height: 0.0 }
+    let frame = SheetFrame { title: s.say("Please select region"), back: s.palette.card, handle: s.palette.outline, end_height: 0.0 }
     let steps: Vec<Option<str>> = [if p.province is .Some(i) { .Some(provinces[i].name.clone()) } else { .None }]
     if p.province is .Some(i) {
         steps.push(if p.city is .Some(j) { .Some(provinces[i].cities[j].name.clone()) } else { .None })

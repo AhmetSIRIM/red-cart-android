@@ -35,6 +35,32 @@ class ScreenshotTest {
 
     @Test fun landscape() = compareScreens("landscape", turned = true) {}
 
+    /** A few screens are enough to see whether the longer words fit. A unit test finds the ones without a translation. */
+    @Test
+    fun turkish() {
+        shop.replaceSavedCart(savedCart(Triple(1, 0, 1), Triple(2, 1, 2)))
+        shop.start()
+        shop.waitFor("All Products")
+        shop.speakTurkish()
+        shop.waitFor("Tüm Ürünler")
+        val changed = mutableListOf<String>()
+        fun compare(screen: String) { difference("turkish-$screen")?.let { changed += it } }
+        shop.waitForPhotos()
+        compare("feed")
+        shop.tap("Sepet")
+        shop.waitFor("Tümünü Seç")
+        shop.waitForPhotos()
+        compare("cart")
+        shop.tap("Hesabım")
+        shop.waitFor("Siparişlerim: Tümünü Gör")
+        compare("me")
+        shop.scrollTo("Ayarlar")
+        shop.tap("Ayarlar")
+        shop.waitFor("Dil: Sistemle Aynı")
+        compare("settings")
+        assertEquals("", changed.joinToString("\n"))
+    }
+
     private fun compareScreens(look: String, turned: Boolean = false, prepare: () -> Unit) {
         shop.replaceSavedCart(savedCart(Triple(1, 0, 1), Triple(2, 1, 2), Triple(2, 2, 1), Triple(3, 0, 1)))
         shop.replaceSavedSearches(savedSearches("Copper Amber Jug", "Desk Lamp", "Mug", "A keyword so long that it would not fit into a single line of the screen"))

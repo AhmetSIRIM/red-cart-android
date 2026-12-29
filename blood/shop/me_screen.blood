@@ -16,7 +16,7 @@ priv fn status_icon(status: OrderStatus) -> Icon {
 }
 
 /// The name of a state below its icon, where a long one has no room.
-priv fn status_name(status: OrderStatus) -> str { if status == .Refund { "Refund" } else { status.label() } }
+priv fn status_name(status: OrderStatus, s: ProductScreen) -> str { s.say(if status == .Refund { "Refund" } else { status.label() }) }
 
 /// The colors of the card for members, which stay the same in the dark.
 priv fn member_ground() -> ui.Color { ui.Color.from_rgb(0x242424u32, 1.0) }
@@ -35,7 +35,7 @@ priv fn footprint_in(scroll: ui.Id, product: u64) -> ui.Id { scroll.child("cards
 /// How many states fit beside each other without breaking a word.
 priv fn statuses_in_row(s: ProductScreen, glyphs: GlyphWidths) -> u64 {
     let widest: f32 = 1.0
-    for status in ME_STATUSES { for word in status_name(status).split(" ") { widest = std.num.max(widest, line_width(word, s.sizes.body.size, 400u16, glyphs) + 4.0) } }
+    for status in ME_STATUSES { for word in status_name(status, s).split(" ") { widest = std.num.max(widest, line_width(word, s.sizes.body.size, 400u16, glyphs) + 4.0) } }
     std.num.clamp((std.num.max(s.width - 2.0 * SCREEN_PAD, 1.0) / widest).to_u64(), 1u64, STATUSES_IN_ROW)
 }
 
@@ -56,11 +56,11 @@ priv fn draw_reader<Msg>(profile: Profile, s: ProductScreen, move pressed: Msg, 
             draw_reader_picture(AVATAR, s, mut v)
             v.col("texts", ui.Box { gap: SMALL_GAP / 2.0 }) { mut v =>
                 v.text("name", profile.name, name)
-                v.text("phone", "Phone: ${profile.phone}", phone)
+                v.text("phone", "${s.say("Phone")}: ${profile.phone}", phone)
             }
         }
         v.decorative()
-        v.button_box("button", "${profile.name}, phone ${profile.phone}", .Fill, .Fill, touch, move pressed)
+        v.button_box("button", s.say_with("{0}, phone {1}", ["${profile.name}", "${profile.phone}"]), .Fill, .Fill, touch, move pressed)
     }
 }
 
@@ -68,7 +68,7 @@ priv fn draw_member_card<Msg>(s: ProductScreen, glyphs: GlyphWidths, mut v: ui.V
     let sizes = s.sizes
     let card = v.style(ui.Style { radius: 12.0, bg: .Some(member_ground()), pad: ui.Insets.xy(2.0 * SMALL_GAP, GAP) })
     let text = text_style(member_gold(), sizes.heading.size, ui.FACE_BOLD, mut v)
-    let words = "Members enjoy 5 benefits!"
+    let words = s.say("Members enjoy 5 benefits!")
     let width = std.num.max(s.width - 2.0 * SCREEN_PAD - 4.0 * SMALL_GAP - ROW_ICON - SMALL_GAP, 1.0)
     let lines = break_lines(words, sizes.heading.size, 700u16, width, 0u16, glyphs)
     v.row("member", ui.Box { gap: SMALL_GAP, align: .Center, style: card }) { mut v =>
@@ -94,11 +94,11 @@ priv fn draw_status<Msg>(status: OrderStatus, count: u64, width: f32, height: f3
                     }
                 }
             }
-            draw_lines(break_lines(status_name(status), sizes.body.size, 400u16, width, 0u16, glyphs), "text", sizes.body.height, .Fill, text, mut v)
+            draw_lines(break_lines(status_name(status, s), sizes.body.size, 400u16, width, 0u16, glyphs), "text", sizes.body.height, .Fill, text, mut v)
         }
         v.decorative()
-        v.button_box("button", status_name(status), .Fill, .Fill, touch, send(.OpenOrders { status }))
-        v.describe(0u8, if count == 0u64 { "" } else if count == 1u64 { "1 order" } else { "$count orders" })
+        v.button_box("button", status_name(status, s), .Fill, .Fill, touch, send(.OpenOrders { status }))
+        v.describe(0u8, if count == 0u64 { "" } else { s.language.count(count, "1 order", "{0} orders") })
     }
 }
 
@@ -108,10 +108,10 @@ priv fn draw_my_orders<Msg>(orders: OrderBook, now: i64, s: ProductScreen, glyph
     let in_row = statuses_in_row(s, glyphs)
     let width = std.num.max(s.width - 2.0 * SCREEN_PAD, 1.0) / in_row.to_f32()
     let most_lines: u64 = 1u64
-    for status in ME_STATUSES { most_lines = std.num.max(most_lines, break_lines(status_name(status), s.sizes.body.size, 400u16, width, 0u16, glyphs).len()) }
+    for status in ME_STATUSES { most_lines = std.num.max(most_lines, break_lines(status_name(status, s), s.sizes.body.size, 400u16, width, 0u16, glyphs).len()) }
     let height = 2.0 * GAP + STATUS_ICON + SMALL_GAP + most_lines.to_f32() * s.sizes.body.height
     v.col("orders", ui.Box { style: card }) { mut v =>
-        draw_order_row("title", .Some(.List), "My Orders", .Text { text: "View All" }, .Some(send(.OpenOrders { status: .All })), s, glyphs, mut v)
+        draw_order_row("title", .Some(.List), s.say("My Orders"), .Text { text: s.say("View All") }, .Some(send(.OpenOrders { status: .All })), s, glyphs, mut v)
         v.rect("line", ui.Box { h: .Fixed(0.5), style: line })
         let first: u64 = 0u64
         while first < ME_STATUSES.len() {
@@ -132,7 +132,7 @@ priv fn draw_footprints<Msg>(me: Me, products: Vec<Product>, photos: PhotoStore,
     let room = footprints_room(s.width)
     let gone = drawn_offset("footprints-offset", me.footprints, length, room, mut v)
     v.col("footprints", ui.Box { style: card }) { mut v =>
-        draw_order_row("title", .Some(.Footprint), "My Footprint", .Text { text: "View All" }, .Some(send(.OpenFootprints)), s, glyphs, mut v)
+        draw_order_row("title", .Some(.Footprint), s.say("My Footprint"), .Text { text: s.say("View All") }, .Some(send(.OpenFootprints)), s, glyphs, mut v)
         v.row("place", ui.Box { h: .Fixed(FOOTPRINT), pad: ui.Insets.xy(SCREEN_PAD, 0.0) }) { mut v =>
             v.row("window", ui.Box { w: .Fixed(room), h: .Fixed(FOOTPRINT), style: clip }) { mut v =>
                 v.row("slot", ui.Box { w: .Fixed(std.num.max(length - gone, 1.0)), h: .Fixed(FOOTPRINT), gap: GAP, justify: .End }) { mut v =>
@@ -155,17 +155,17 @@ priv fn draw_menu<Msg>(s: ProductScreen, glyphs: GlyphWidths, send: |MeMsg| -> M
     let card = v.style(ui.Style { radius: 12.0, clip_children: true, bg: .Some(s.palette.card) })
     let line = v.style(ui.Style { bg: .Some(s.palette.outline) })
     v.col("menu", ui.Box { style: card }) { mut v =>
-        draw_order_row("coupons", .Some(.Coupon), "Coupons", .Text { text: "" }, .Some(send(.OpenCoupons)), s, glyphs, mut v)
+        draw_order_row("coupons", .Some(.Coupon), s.say("Coupons"), .Text { text: "" }, .Some(send(.OpenCoupons)), s, glyphs, mut v)
         v.rect("line", ui.Box { h: .Fixed(0.5), style: line })
-        draw_order_row("addresses", .Some(.Pin), "Shipping Address", .Text { text: "" }, .Some(send(.OpenAddresses)), s, glyphs, mut v)
+        draw_order_row("addresses", .Some(.Pin), s.say("Shipping Address"), .Text { text: "" }, .Some(send(.OpenAddresses)), s, glyphs, mut v)
         v.rect("line-1", ui.Box { h: .Fixed(0.5), style: line })
-        draw_order_row("chat", .Some(.Headset), "Customer Service", .Text { text: "" }, .Some(send(.OpenChat)), s, glyphs, mut v)
+        draw_order_row("chat", .Some(.Headset), s.say("Customer Service"), .Text { text: "" }, .Some(send(.OpenChat)), s, glyphs, mut v)
         v.rect("line-chat", ui.Box { h: .Fixed(0.5), style: line })
-        draw_order_row("feedback", .Some(.Pencil), "Feedback", .Text { text: "" }, .Some(send(.OpenFeedback)), s, glyphs, mut v)
+        draw_order_row("feedback", .Some(.Pencil), s.say("Feedback"), .Text { text: "" }, .Some(send(.OpenFeedback)), s, glyphs, mut v)
         v.rect("line-2", ui.Box { h: .Fixed(0.5), style: line })
-        draw_order_row("about", .Some(.Info), "About App", .Text { text: "" }, .Some(send(.OpenAbout)), s, glyphs, mut v)
+        draw_order_row("about", .Some(.Info), s.say("About App"), .Text { text: "" }, .Some(send(.OpenAbout)), s, glyphs, mut v)
         v.rect("line-3", ui.Box { h: .Fixed(0.5), style: line })
-        draw_order_row("settings", .Some(.Gear), "Settings", .Text { text: "" }, .Some(send(.OpenSettings)), s, glyphs, mut v)
+        draw_order_row("settings", .Some(.Gear), s.say("Settings"), .Text { text: "" }, .Some(send(.OpenSettings)), s, glyphs, mut v)
     }
 }
 

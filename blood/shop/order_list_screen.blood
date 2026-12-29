@@ -8,24 +8,24 @@ priv const GOODS_PHOTO: f32 = 80.0
 /// The width that the price of an order needs at least, beside its photos.
 priv const PRICE_COLUMN: f32 = 80.0
 
-priv fn order_tab_width(status: OrderStatus, sizes: TextSizes, glyphs: GlyphWidths) -> f32 {
-    std.num.max(line_width(status.label(), sizes.heading.size, 400u16, glyphs) + 2.0 + 2.0 * TAB_SIDE, TOUCH_SIZE)
+priv fn order_tab_width(status: OrderStatus, sizes: TextSizes, language: Language, glyphs: GlyphWidths) -> f32 {
+    std.num.max(line_width(language.say(status.label()), sizes.heading.size, 400u16, glyphs) + 2.0 + 2.0 * TAB_SIDE, TOUCH_SIZE)
 }
 
 /// Where the tab begins and ends in the row of all tabs.
-priv fn order_tab_place(status: OrderStatus, sizes: TextSizes, glyphs: GlyphWidths) -> (f32, f32) {
+priv fn order_tab_place(status: OrderStatus, sizes: TextSizes, language: Language, glyphs: GlyphWidths) -> (f32, f32) {
     let start: f32 = 0.0
     for each in ORDER_STATUSES {
-        let width = order_tab_width(each, sizes, glyphs)
+        let width = order_tab_width(each, sizes, language, glyphs)
         if each == status { return (start, start + width) }
         start += width
     }
     (0.0, 0.0)
 }
 
-priv fn order_tabs_length(sizes: TextSizes, glyphs: GlyphWidths) -> f32 {
+priv fn order_tabs_length(sizes: TextSizes, language: Language, glyphs: GlyphWidths) -> f32 {
     let length: f32 = 0.0
-    for each in ORDER_STATUSES { length += order_tab_width(each, sizes, glyphs) }
+    for each in ORDER_STATUSES { length += order_tab_width(each, sizes, language, glyphs) }
     length
 }
 
@@ -43,13 +43,13 @@ priv fn goods_row_height(sizes: TextSizes) -> f32 { std.num.max(GOODS_PHOTO, siz
 
 priv fn order_actions_height(order: Order, now: i64, s: ProductScreen, glyphs: GlyphWidths) -> f32 { steps_height(order.steps_ahead(now), s, glyphs) + SMALL_GAP }
 
-priv fn status_value(order: Order, now: i64) -> RowValue { .Text { text: order.state(now) } }
+priv fn status_value(order: Order, now: i64, s: ProductScreen) -> RowValue { .Text { text: s.say(order.state(now)) } }
 
 priv fn lay_out_orders(orders: Vec<Order>, now: i64, s: ProductScreen, glyphs: GlyphWidths) -> Vec<OrderCard> {
     let cards: Vec<OrderCard> = []
     let top = SCREEN_PAD
     for order in orders {
-        let title = lay_out_order_row(order.number(), status_value(order, now), false, false, s, glyphs)
+        let title = lay_out_order_row(order.number(), status_value(order, now, s), false, false, s, glyphs)
         let height = title.height + 0.5 + goods_row_height(s.sizes) + order_actions_height(order, now, s, glyphs)
         cards.push(OrderCard { top, height, title })
         top += height + SCREEN_PAD
@@ -71,10 +71,10 @@ priv fn goods_room(order: Order, s: ProductScreen, glyphs: GlyphWidths) -> f32 {
     std.num.max(s.width - 4.0 * SCREEN_PAD - SMALL_GAP - price_column(order, s, glyphs), 1.0)
 }
 
-priv fn count_text(order: Order) -> str { let count = order.lines.len(); if count == 1u64 { "1 item" } else { "$count items" } }
+priv fn count_text(order: Order, language: Language) -> str { language.count(order.lines.len(), "1 item", "{0} items") }
 
 priv fn price_column(order: Order, s: ProductScreen, glyphs: GlyphWidths) -> f32 {
-    std.num.max(PRICE_COLUMN, std.num.max(price_width(order.total(), s.sizes, glyphs), line_width(count_text(order), s.sizes.small.size, 400u16, glyphs) + 2.0))
+    std.num.max(PRICE_COLUMN, std.num.max(price_width(order.total(), s.sizes, glyphs), line_width(count_text(order, s.language), s.sizes.small.size, 400u16, glyphs) + 2.0))
 }
 
 /// The lines of [order] whose photos fit on its card. The number beside them tells how many there are.
@@ -88,7 +88,7 @@ pub fn order_list_scroll_in(screen: ui.Id) -> ui.Id { screen.child("list").child
 /// The tabs hang out of their place on both sides, and a finger moves them.
 priv fn draw_order_tabs<Msg>(list: OrderList, s: ProductScreen, glyphs: GlyphWidths, send: |OrderListMsg| -> Msg, mut v: ui.View<Msg>) {
     let height = order_tabs_height(s.sizes)
-    let length = order_tabs_length(s.sizes, glyphs)
+    let length = order_tabs_length(s.sizes, s.language, glyphs)
     let gone = drawn_offset("tabs-offset", list.tabs, length, s.width, mut v)
     let bar = v.style(ui.Style { bg: .Some(s.palette.card), clip_children: true })
     let mark = v.style(ui.Style { bg: .Some(s.palette.accent) })
@@ -97,17 +97,17 @@ priv fn draw_order_tabs<Msg>(list: OrderList, s: ProductScreen, glyphs: GlyphWid
         v.row("slot", ui.Box { w: .Fixed(std.num.max(length - gone, 1.0)), h: .Fixed(height), justify: .End }) { mut v =>
             for status in ORDER_STATUSES {
                 let is_chosen = status == list.status
-                let width = order_tab_width(status, s.sizes, glyphs)
+                let width = order_tab_width(status, s.sizes, s.language, glyphs)
                 let text = v.style(ui.Style { color: .Some(if is_chosen { s.palette.ink } else { s.palette.secondary }), font: ui.Font.aligned(s.sizes.heading.size, ui.FACE_REGULAR, .Center) })
-                v.stack(status.label(), ui.Box { w: .Fixed(width), h: .Fixed(height) }) { mut v =>
+                v.stack(s.say(status.label()), ui.Box { w: .Fixed(width), h: .Fixed(height) }) { mut v =>
                     v.col("face", ui.Box { w: .Fixed(width), h: .Fixed(height), align: .Center }) { mut v =>
                         v.rect("above", ui.Box { h: .Fixed((height - s.sizes.heading.height) / 2.0) })
-                        v.text_box("text", status.label(), .Fill, .Fixed(s.sizes.heading.height), text)
+                        v.text_box("text", s.say(status.label()), .Fill, .Fixed(s.sizes.heading.height), text)
                         v.rect("below", ui.Box { h: .Fixed((height - s.sizes.heading.height) / 2.0 - TAB_MARK) })
                         if is_chosen { v.rect("mark", ui.Box { h: .Fixed(TAB_MARK), style: mark }) }
                     }
                     v.decorative()
-                    v.button_box("button", status.label(), .Fill, .Fill, touch, send(.Show { status }))
+                    v.button_box("button", s.say(status.label()), .Fill, .Fill, touch, send(.Show { status }))
                     v.describe(if is_chosen { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
                     v.on_drag({ event => .Some(send(.SlideTabs { status, event })) })
                 }
@@ -117,10 +117,10 @@ priv fn draw_order_tabs<Msg>(list: OrderList, s: ProductScreen, glyphs: GlyphWid
 }
 
 /// What a screen reader says about [order].
-priv fn spoken_order_card(order: Order, now: i64) -> str {
+priv fn spoken_order_card(order: Order, now: i64, s: ProductScreen) -> str {
     let goods = ""
     for line in order.lines { goods.push("${line.name}, ") }
-    "Order ${order.number()}, ${order.state(now)}, ${goods}${count_text(order)}, ¥${order.total()}.00"
+    "${s.say_with("Order {0}", ["${order.number()}"])}, ${s.say(order.state(now))}, ${goods}${count_text(order, s.language)}, ¥${order.total()}.00"
 }
 
 priv fn draw_order_card<Msg>(order: Order, card: OrderCard, now: i64, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, send: |OrderListMsg| -> Msg, mut v: ui.View<Msg>) {
@@ -134,7 +134,7 @@ priv fn draw_order_card<Msg>(order: Order, card: OrderCard, now: i64, photos: Ph
     v.col("${order.ordered_at}", ui.Box { h: .Fixed(card.height), style: surface }) { mut v =>
         v.stack("order", ui.Box { h: .Fixed(card.title.height + 0.5 + goods) }) { mut v =>
             v.col("face", ui.Box { h: .Fill }) { mut v =>
-                draw_order_row("title", .None, order.number(), status_value(order, now), .None, s, glyphs, mut v)
+                draw_order_row("title", .None, order.number(), status_value(order, now, s), .None, s, glyphs, mut v)
                 v.rect("line", ui.Box { h: .Fixed(0.5), style: line })
                 v.row("goods", ui.Box { h: .Fixed(goods), align: .Center, justify: .SpaceBetween, pad: ui.Insets.xy(SCREEN_PAD, 0.0) }) { mut v =>
                     v.row("photos", ui.Box { w: .Fixed(goods_room(order, s, glyphs)), h: .Fixed(GOODS_PHOTO), gap: SMALL_GAP }) { mut v =>
@@ -142,12 +142,12 @@ priv fn draw_order_card<Msg>(order: Order, card: OrderCard, now: i64, photos: Ph
                     }
                     v.col("price", ui.Box { w: .Fixed(price_column(order, s, glyphs)), gap: SMALL_GAP / 2.0, align: .Center }) { mut v =>
                         draw_price("${order.total()}", sizes.price.size, sizes.body.size, mut v)
-                        v.text("count", count_text(order), faint)
+                        v.text("count", count_text(order, s.language), faint)
                     }
                 }
             }
             v.decorative()
-            v.button_box("button", spoken_order_card(order, now), .Fill, .Fill, touch, send(.Open { ordered_at }))
+            v.button_box("button", spoken_order_card(order, now, s), .Fill, .Fill, touch, send(.Open { ordered_at }))
         }
         v.col("actions", ui.Box { h: .Fixed(order_actions_height(order, now, s, glyphs)), pad: ui.Insets { left: SCREEN_PAD, right: SCREEN_PAD, bottom: SMALL_GAP } }) { mut v =>
             draw_steps(order.steps_ahead(now), s, glyphs, { step => send(.Step { ordered_at, step }) }, mut v)
@@ -159,10 +159,10 @@ priv fn draw_order_card<Msg>(order: Order, card: OrderCard, now: i64, photos: Ph
 pub fn draw_order_list<Msg>(orders: Vec<Order>, list: OrderList, now: i64, offset: f32, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, move back: Msg, send: |OrderListMsg| -> Msg, mut v: ui.View<Msg>) {
     let page = v.style(ui.Style { bg: .Some(s.palette.page) })
     v.col("list", ui.Box { h: .Fill, style: page }) { mut v =>
-        draw_page_bar("Order List", s, .Some(move back), .None, mut v)
+        draw_page_bar(s.say("Order List"), s, .Some(move back), .None, mut v)
         draw_order_tabs(list, s, glyphs, send, mut v)
         if orders.is_empty() {
-            draw_nothing_here(.Box, "No Orders Here", s, mut v)
+            draw_nothing_here(.Box, s.say("No Orders Here"), s, mut v)
         } else {
             let cards = lay_out_orders(orders, now, s, glyphs)
             let (first, end) = orders_in_view(cards, offset, s.height)
