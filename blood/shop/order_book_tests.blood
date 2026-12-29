@@ -1,6 +1,6 @@
 namespace shop
 
-priv fn stub_order(ordered_at: i64) -> Order { Order { page: .Detail, lines: [stub_order_line(1u64, 0u64, 1u64, 300u64)], ordered_at } }
+priv fn stub_order(ordered_at: i64) -> Order { Order { page: .Detail, address: .Some(stub_address(1u64)), lines: [stub_order_line(1u64, 0u64, 1u64, 300u64)], ordered_at } }
 
 test "an order is kept once it is submitted, and again once it is paid" {
     let app = ordering_shop()

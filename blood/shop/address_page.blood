@@ -1,0 +1,200 @@
+/// The page with the addresses of the reader, and the page to write one of them on.
+namespace shop
+
+@derive(Copy, Eq)
+pub enum AddressListMsg {
+    New
+    /// A tap on the address with this [id]: chooses it for the order below, or opens it.
+    Tap { id: u64 }
+    Edit { id: u64 }
+    /// Asks whether the address may go.
+    AskToDelete { id: u64 }
+    Delete
+    KeepIt
+}
+
+@derive(Copy, Eq)
+pub enum AddressMsg {
+    /// Something in the sheet that chooses the area.
+    Area { msg: AreaMsg }
+    SwitchDefault
+    Save
+}
+
+/// How the page with all addresses stands.
+@derive(Copy, Eq, bind.Pack)
+pub struct AddressList {
+    /// Whether a tap chooses an address for the order below.
+    chooses: bool = false
+    /// The address that the reader is asked about. It stays while the question fades away.
+    doomed: u64 = 0u64
+    asks: bool = false
+}
+
+/// An address while the reader writes it.
+pub struct AddressForm {
+    /// Zero for a new one.
+    pub id: u64 = 0u64
+    pub contact: Writing = Writing {}
+    pub phone: Writing = Writing {}
+    pub street: Writing = Writing {}
+    pub area: Option<Area> = .None
+    pub is_default: bool = false
+    pub picker: AreaPicker = AreaPicker {}
+}
+
+priv fn form_of(address: Address) -> AddressForm {
+    AddressForm {
+        id: address.id, contact: Writing.starting(address.contact.clone()), phone: Writing.starting(address.phone.clone())
+        street: Writing.starting(address.street.clone()), area: .Some(address.area.clone()), is_default: address.is_default
+    }
+}
+
+/// What the reader still has to write or choose before the address can be kept.
+priv fn AddressForm.missing(f: AddressForm) -> Option<str> {
+    if f.contact.text.trim().is_empty() { return .Some(CONTACT_HINT) }
+    if f.phone.text.trim().is_empty() { return .Some(PHONE_HINT) }
+    if f.area is .None { return .Some(AREA_HINT) }
+    if f.street.text.trim().is_empty() { .Some("Please enter detail address") } else { .None }
+}
+
+/// Whether an order is open whose address the reader can still change.
+priv fn is_confirming(s: Shop) -> bool { s.order is .Some(order) && order.page == .Confirm }
+
+/// Shows the addresses. With [chooses], a tap on one takes it for the order below.
+priv fn open_addresses(mut s: Shop, chooses: bool) {
+    s.address_list = AddressList { chooses }
+    s.pages.open(.Addresses)
+}
+
+priv fn open_address_form(mut s: Shop, move form: AddressForm) {
+    s.address_form = move form
+    s.pages.open(.Address)
+    fit_street(mut s)
+}
+
+/// Lets an order that is not submitted yet follow a change of its address.
+priv fn renew_order_address(mut s: Shop, id: u64, address: Option<Address>) {
+    let .Some(order) = std.mem.replace(mut s.order, .None) else { return }
+    if order.page == .Confirm && order.address is .Some(old) && old.id == id { order.address = address.clone() }
+    s.order = .Some(move order)
+}
+
+priv fn tell_book_is_full(mut s: Shop, mut cmds: ui.Cmds<Msg>) { tell(mut s, .Notice, "There is room for $MOST_ADDRESSES addresses", mut cmds) }
+
+priv fn on_address_list(mut s: Shop, msg: AddressListMsg, mut cmds: ui.Cmds<Msg>) {
+    match msg {
+        .New => { if s.addresses.is_full() { tell_book_is_full(mut s, mut cmds) } else { open_address_form(mut s, AddressForm {}) } }
+        .Tap { id } => {
+            if !s.address_list.chooses { return on_address_list(mut s, .Edit { id }, mut cmds) }
+            let .Some(address) = s.addresses.find(id) else { return }
+            let .Some(order) = std.mem.replace(mut s.order, .None) else { return }
+            order.address = .Some(move address)
+            s.order = .Some(move order)
+            s.pages.close_front()
+        }
+        .Edit { id } => {
+            let .Some(address) = s.addresses.find(id) else { return }
+            let form = form_of(address)
+            open_address_form(mut s, move form)
+        }
+        .AskToDelete { id } => {
+            s.address_list.doomed = id
+            s.address_list.asks = true
+        }
+        .Delete => {
+            if !s.address_list.asks { return }
+            let id = s.address_list.doomed
+            s.addresses.remove(id)
+            s.address_list.asks = false
+            let next = s.addresses.preferred()
+            renew_order_address(mut s, id, next)
+        }
+        .KeepIt => s.address_list.asks = false
+    }
+}
+
+priv fn on_address(mut s: Shop, msg: AddressMsg, mut cmds: ui.Cmds<Msg>) {
+    match msg {
+        .Area { msg } => { if s.address_form.picker.on(msg, s.provinces, s.address_form.area, s.now_ns) is .Some(area) { s.address_form.area = .Some(area) } }
+        .SwitchDefault => s.address_form.is_default = !s.address_form.is_default
+        .Save => {
+            if s.address_form.missing() is .Some(what) { return tell(mut s, .Notice, move what, mut cmds) }
+            let .Some(area) = s.address_form.area else { return }
+            // The address may be gone, when its file could not be read again.
+            if s.addresses.is_full() && s.addresses.find(s.address_form.id) is .None { return tell_book_is_full(mut s, mut cmds) }
+            let form = s.address_form
+            let kept = s.addresses.keep(Address { id: form.id, area: area.clone(), street: form.street.text.trim().clone(), contact: form.contact.text.trim().clone(), phone: form.phone.text.trim().clone(), is_default: form.is_default })
+            renew_order_address(mut s, kept.id, .Some(kept.clone()))
+            // An order without any address takes the first one that there is.
+            if s.order is .Some(order) && order.page == .Confirm && order.address is .None { take_address(mut s, kept) }
+            s.pages.close_front()
+        }
+    }
+}
+
+priv fn take_address(mut s: Shop, address: Address) {
+    let .Some(order) = std.mem.replace(mut s.order, .None) else { return }
+    order.address = .Some(address.clone())
+    s.order = .Some(move order)
+}
+
+/// The page as it is kept while Android recreates the activity.
+@derive(bind.Pack)
+priv struct SavedAddressForm {
+    id: u64
+    contact: str
+    phone: str
+    street: str
+    area: Option<Area>
+    is_default: bool
+    picker: Option<SavedAreaPicker>
+}
+
+priv fn saved_address_form(f: AddressForm) -> SavedAddressForm {
+    SavedAddressForm { id: f.id, contact: f.contact.text.clone(), phone: f.phone.text.clone(), street: f.street.text.clone(), area: f.area.clone(), is_default: f.is_default, picker: saved_area_picker(f.picker) }
+}
+
+/// Opens the page again. Changes nothing and returns false when [saved] makes no sense.
+priv fn restore_address_form(mut s: Shop, saved: SavedAddressForm) -> bool {
+    if saved.contact.len() > MOST_CONTACT_BYTES || saved.phone.len() > MOST_PHONE_BYTES || saved.street.len() > MOST_STREET_BYTES { return false }
+    if saved.area is .Some(area) && !area.is_sound() { return false }
+    let picker = AreaPicker {}
+    if saved.picker is .Some(open) {
+        let .Some(again) = restored_area_picker(open, s.provinces) else { return false }
+        picker = again
+    }
+    open_address_form(mut s, AddressForm {
+        id: saved.id, contact: Writing.starting(saved.contact.clone()), phone: Writing.starting(saved.phone.clone())
+        street: Writing.starting(saved.street.clone()), area: saved.area.clone(), is_default: saved.is_default, picker
+    })
+    true
+}
+
+priv fn restore_address_list(mut s: Shop, list: AddressList) -> bool {
+    // Without an order to confirm there is nothing to choose for.
+    if list.chooses && !is_confirming(s) { return false }
+    open_addresses(mut s, list.chooses)
+    s.address_list = list
+    true
+}
+
+/// The address of the order below, while a tap chooses another. Zero stands for none.
+priv fn chosen_address(s: Shop) -> Option<u64> {
+    if !s.address_list.chooses { return .None }
+    .Some(if s.order is .Some(order) && order.address is .Some(address) { address.id } else { 0u64 })
+}
+
+priv fn draw_delete_question(s: Shop, width: f32, mut v: ui.View<Msg>) {
+    draw_dialog("delete-address", s.address_list.asks, "Delete Address", "Are you sure to delete this address?", "Delete", product_screen(s, width, 1.0), s.glyphs, Msg.Addresses { msg: .Delete }, Msg.Addresses { msg: .KeepIt }, mut v)
+}
+
+/// Gives the field of the street as much room as its text takes at this width. Android's editor corrects it once it is open.
+priv fn fit_street(mut s: Shop) {
+    if s.feed.width <= 0.0 || !s.shows(.Address) { return }
+    s.address_form.street.text_height = street_text_height(s.address_form.street.text, product_screen(s, s.feed.width, 1.0), s.glyphs)
+}
+
+priv fn draw_area_sheet(s: Shop, width: f32, mut v: ui.View<Msg>) {
+    draw_area_picker(s.address_form.picker, s.provinces, product_screen(s, width, 1.0), s.glyphs, { msg => Msg.Address { msg: .Area { msg } } }, mut v)
+}

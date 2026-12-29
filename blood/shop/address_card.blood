@@ -1,0 +1,50 @@
+/// An address on a card of its own, laid out as CoolMall's `AddressCard`: see `licenses/CoolMall.txt`.
+namespace shop
+
+priv const ADDRESS_GAP: f32 = 4.0
+
+/// What stands on the card. Broken into lines, so that its height is known before it is drawn.
+priv struct AddressLayout {
+    title: Vec<str>
+    /// Empty when there is no address.
+    street: Vec<str>
+    below: Vec<str>
+    top_height: f32
+    height: f32
+    /// What a screen reader says about it.
+    spoken: str
+}
+
+/// [taken] is the width at the end of the card that the texts above the line leave free, and [taken_below] the one below it.
+priv fn lay_out_address(address: Option<Address>, taken: f32, taken_below: f32, s: ProductScreen, glyphs: GlyphWidths) -> AddressLayout {
+    let sizes = s.sizes
+    let width = std.num.max(s.width - 4.0 * SCREEN_PAD, 1.0)
+    let beside = std.num.max(width - taken, 1.0)
+    let (title, street, below, spoken) = match address {
+        .Some(a) => (a.area.label(), a.street.clone(), "${a.contact}    ${a.phone}", "${a.contact}, ${a.street}, ${a.area.label()}, ${a.phone}")
+        .None => ("No shipping address selected", "", "Tap to add shipping address", "No shipping address selected, tap to add one")
+    }
+    let title_lines = break_lines(title, sizes.title.size, 400u16, beside, 0u16, glyphs)
+    let street_lines: Vec<str> = if street.is_empty() { [] } else { break_lines(street, sizes.body.size, 400u16, beside, 0u16, glyphs) }
+    let below_lines = break_lines(below, sizes.body.size, 400u16, std.num.max(width - taken_below, 1.0), 0u16, glyphs)
+    let texts = title_lines.len().to_f32() * sizes.title.height + if street_lines.is_empty() { 0.0 } else { ADDRESS_GAP + street_lines.len().to_f32() * sizes.body.height }
+    let top_height = std.num.max(texts, if taken > 0.0 { TOUCH_SIZE - 2.0 * SCREEN_PAD } else { 0.0 }) + 2.0 * SCREEN_PAD
+    AddressLayout { title: title_lines, street: street_lines, top_height, height: top_height + 0.5 + 2.0 * SCREEN_PAD + below_lines.len().to_f32() * sizes.body.height, below: below_lines, spoken }
+}
+
+/// The card without anything to press or to hear.
+priv fn draw_address_face<Msg>(layout: AddressLayout, taken: f32, s: ProductScreen, mut v: ui.View<Msg>) {
+    let sizes = s.sizes
+    let card = card_style(s.palette, 0.0, mut v)
+    let line = v.style(ui.Style { bg: .Some(s.palette.outline) })
+    let ink = text_style(s.palette.ink, sizes.title.size, ui.FACE_REGULAR, mut v)
+    let second = text_style(s.palette.secondary, sizes.body.size, ui.FACE_REGULAR, mut v)
+    v.col("face", ui.Box { h: .Fixed(layout.height), style: card }) { mut v =>
+        v.col("place", ui.Box { h: .Fixed(layout.top_height), gap: ADDRESS_GAP, justify: .Center, pad: ui.Insets { left: SCREEN_PAD, right: SCREEN_PAD + taken } }) { mut v =>
+            draw_lines(layout.title, "region", sizes.title.height, .Fill, ink, mut v)
+            if !layout.street.is_empty() { draw_lines(layout.street, "street", sizes.body.height, .Fill, second, mut v) }
+        }
+        v.rect("line", ui.Box { h: .Fixed(0.5), style: line })
+        v.col("person", ui.Box { pad: ui.Insets.all(SCREEN_PAD) }) { mut v => draw_lines(layout.below, "contact", sizes.body.height, .Fill, second, mut v) }
+    }
+}

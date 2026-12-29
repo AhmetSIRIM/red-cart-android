@@ -11,6 +11,8 @@ pub enum OrderMsg {
     /// Something in the sheet that chooses a coupon.
     Coupon { msg: CouponMsg }
     Submit
+    /// Leads to the addresses, to choose another one.
+    ChooseAddress
     ChooseMethod { index: u64 }
     /// From an order that is not paid to the page that pays it.
     GoToPay
@@ -38,6 +40,8 @@ pub struct Order {
     pub page: OrderPage = OrderPage.Confirm
     pub lines: Vec<OrderLine>
     pub source: OrderSource = .Product
+    /// As it was when the reader chose it. None while there is no address to send the order to.
+    pub address: Option<Address> = .None
     pub coupon: Option<Coupon> = .None
     pub coupon_sheet: CouponSheet = CouponSheet {}
     /// What the reader writes to the shop.
@@ -85,6 +89,7 @@ priv struct SavedOrder {
     page: OrderPage
     lines: Vec<OrderLine>
     source: OrderSource
+    address: Option<Address>
     coupon: Option<Coupon>
     remark: str
     text_height: f32
@@ -97,7 +102,7 @@ priv struct SavedOrder {
 priv fn saved_order(o: Order) -> Option<SavedOrder> {
     if o.lines.len() > MOST_SAVED_LINES { return .None }
     .Some(SavedOrder {
-        page: o.page, lines: o.lines.clone(), source: o.source, coupon: o.coupon.clone(), remark: o.remark.text.clone()
+        page: o.page, lines: o.lines.clone(), source: o.source, address: o.address.clone(), coupon: o.coupon.clone(), remark: o.remark.text.clone()
         text_height: o.remark.text_height, method: o.method, ordered_at: o.ordered_at, paid_at: o.paid_at
     })
 }
@@ -112,12 +117,13 @@ priv fn restored_order(saved: SavedOrder) -> Option<Order> {
     if !is_order_time(saved.ordered_at) || saved.method >= PAY_METHODS.len() { return .None }
     if saved.paid_at is .Some(time) && (!is_order_time(time) || saved.page != .Detail) { return .None }
     if !is_length(saved.text_height) || saved.remark.len() > MOST_REMARK_BYTES { return .None }
+    if match saved.address { .Some(address) => !address.is_sound(), .None => saved.page != .Confirm } { return .None }
     if saved.lines.is_empty() || saved.lines.len() > MOST_SAVED_LINES { return .None }
     for line in saved.lines {
         if !line.spec.is_sound() || line.quantity == 0u64 || line.quantity > MOST_IN_STOCK { return .None }
     }
     .Some(Order {
-        page: saved.page, lines: saved.lines.clone(), source: saved.source, coupon: saved.coupon.clone()
+        page: saved.page, lines: saved.lines.clone(), source: saved.source, address: saved.address.clone(), coupon: saved.coupon.clone()
         method: saved.method, ordered_at: saved.ordered_at, paid_at: saved.paid_at
         remark: Writing { text_height: saved.text_height, ..Writing.starting(saved.remark.clone()) }
     })

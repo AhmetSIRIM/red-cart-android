@@ -1,7 +1,8 @@
 /// The bytes of everything the app keeps: the cart, the coupons and the place of the reader.
 namespace shop
 
-/// Changes when anything is saved in another way, so that old bytes are never misread.
+/// Changes when everything is saved in another way, so that old bytes are never misread. When only one kind of file changes,
+/// it gets another name instead, and the others stay readable.
 priv const SAVED_VERSION: u8 = 2u8
 
 /// [value] as bytes, for `unpack_saved` with the same [name].

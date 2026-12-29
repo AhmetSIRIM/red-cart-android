@@ -40,6 +40,7 @@ pub fn Shop.show(mut s: Shop, size: ui.Size, offset: f32) -> Shown {
     let kept = s.feed.offset_of(anchor) ?? offset
     let _ = s.feed.show(kept, height)
     fit_results(mut s)
+    fit_street(mut s)
     center_chosen_tab(mut s)
     fit_category(mut s)
     Shown { redraw: true, scroll_by: kept - offset }

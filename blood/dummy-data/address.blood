@@ -1,6 +1,34 @@
-/// An invented address. The number is one of those set aside for films and books.
+/// An invented reader and an invented country. The number is one of those set aside for films and books.
 namespace dummy_data
 
-pub fn address() -> shop.Address {
-    shop.Address { district: "Harbor Quarter, Port Marlow", street: "12 Lantern Street, second floor", contact: "Robin Vale", phone: "555 0142" }
+pub fn profile() -> shop.Profile { shop.Profile { name: "Robin Vale", phone: "555 0142" } }
+
+pub fn addresses() -> shop.AddressBook {
+    let area = shop.Area { province: "Westmark", city: "Port Marlow", district: "Harbor Quarter" }
+    shop.AddressBook { addresses: [shop.Address { id: 1u64, area, street: "12 Lantern Street, second floor", contact: "Robin Vale", phone: "555 0142", is_default: true }] }
+}
+
+priv fn city(name: str, districts: [str]) -> shop.City { shop.City { name: name.clone(), districts: [each.clone() for each in districts] } }
+
+pub fn provinces() -> Vec<shop.Province> {
+    [
+        shop.Province { name: "Westmark", cities: [
+            city("Port Marlow", ["Harbor Quarter", "Old Town", "Lighthouse Hill", "Ropewalk"])
+            city("Fenwick", ["Mill Side", "Station District", "Upper Fenwick"])
+            city("Saltby", ["Dunes", "Fish Market"])
+        ] }
+        shop.Province { name: "Highmoor", cities: [
+            city("Caldry", ["Castle Row", "Weavers Yard", "Northgate"])
+            city("Stonebeck", ["Quarry End", "Bridge Street"])
+        ] }
+        shop.Province { name: "Eastvale", cities: [
+            city("Linden", ["Orchard Park", "University", "Riverside", "Glassworks"])
+            city("Tarrow", ["Market Square", "Windmill Lane"])
+            city("Holm", ["Ferry Landing", "Pinewood"])
+        ] }
+        shop.Province { name: "Southern Isles", cities: [
+            city("Merrin", ["Coral Bay", "Governor Hill"])
+            city("Little Aster", ["Village Green"])
+        ] }
+    ]
 }

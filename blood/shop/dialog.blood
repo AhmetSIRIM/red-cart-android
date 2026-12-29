@@ -1,0 +1,69 @@
+/// A question in the middle of the screen, laid out as CoolMall's `WeDialog`: see `licenses/CoolMall.txt`.
+namespace shop
+
+/// The share of the screen's width that it takes.
+priv const QUESTION_SHARE: f32 = 0.8
+priv const QUESTION_PAD: f32 = 24.0
+priv const ANSWER_HEIGHT: f32 = 56.0
+
+priv fn draw_answer<Msg>(key: str, label: str, color: ui.Color, width: f32, height: f32, s: ProductScreen, glyphs: GlyphWidths, move pressed: Msg, mut v: ui.View<Msg>) {
+    let size = s.sizes.title
+    let lines = break_lines(label, size.size, 700u16, std.num.max(width - 2.0 * SMALL_GAP, 1.0), 1u16, glyphs)
+    let text = v.style(ui.Style { color: .Some(color), font: ui.Font.aligned(size.size, ui.FACE_BOLD, .Center) })
+    let touch = touch_style(0.0, s.palette.ink.with_alpha(0.08), mut v)
+    v.stack(key, ui.Box { w: .Fixed(width), h: .Fixed(height) }) { mut v =>
+        v.col("face", ui.Box { h: .Fill, justify: .Center }) { mut v => draw_lines(lines, "text", size.height, .Fill, text, mut v) }
+        v.decorative()
+        v.button_box("button", label, .Fill, .Fill, touch, move pressed)
+    }
+}
+
+/// Declares the question over everything else, while any of it can be seen. The button with [yes] sends [agree], and everything else [refuse].
+pub fn draw_dialog<Msg: std.Clone>(key: str, shown: bool, title: str, text: str, yes: str, s: ProductScreen, glyphs: GlyphWidths, move agree: Msg, move refuse: Msg, mut v: ui.View<Msg>) {
+    let open = std.num.clamp(v.spring("$key-open", if shown { 1.0 } else { 0.0 }, motion.SETTLE), 0.0, 1.0)
+    if open <= 0.0 && !shown { return }
+    let size = s.sizes.title
+    let width = std.num.min(s.width * QUESTION_SHARE, MAX_SHEET_WIDTH)
+    let half = (width - 0.5) / 2.0
+    let texts = std.num.max(width - 2.0 * QUESTION_PAD, 1.0)
+    let title_lines = break_lines(title, size.size, 700u16, texts, 0u16, glyphs)
+    let text_lines = break_lines(text, size.size, 400u16, texts, 0u16, glyphs)
+    let answers = std.num.max(ANSWER_HEIGHT, size.height + 2.0 * SMALL_GAP)
+    // Large text on a low screen has to scroll.
+    let needed = QUESTION_PAD + title_lines.len().to_f32() * size.height + SCREEN_PAD + text_lines.len().to_f32() * size.height + QUESTION_PAD
+    let room = std.num.max(s.height - s.safe_area.top - s.safe_area.bottom - 2.0 * DIALOG_MARGIN - answers - 0.5, 1.0)
+    let shade = v.style(ui.Style { overlay: true, blocks_input: true, bg: .Some(ui.Color.from_rgb(0u32, DIALOG_SHADE * open)) })
+    let face = v.style(ui.Style { overlay: true, blocks_input: true, clip_children: true, radius: 12.0, opacity: open, bg: .Some(s.palette.card) })
+    let line = v.style(ui.Style { bg: .Some(s.palette.outline) })
+    let bold = v.style(ui.Style { color: .Some(s.palette.ink), font: ui.Font.aligned(size.size, ui.FACE_BOLD, .Center) })
+    let plain = v.style(ui.Style { color: .Some(s.palette.ink), font: ui.Font.aligned(size.size, ui.FACE_REGULAR, .Center) })
+    v.stack(key, ui.Box { h: .Fill, style: shade }) { mut v =>
+        v.rect("outside", ui.Box { h: .Fill })
+        v.on_click(refuse.clone())
+        v.decorative()
+        v.col("place", ui.Box { h: .Fill, align: .Center, justify: .Center, pad: ui.Insets { top: s.safe_area.top, bottom: s.safe_area.bottom } }) { mut v =>
+            v.col("dialog", ui.Box { w: .Fixed(width), style: face }) { mut v =>
+                v.describe_dialog()
+                // The shade keeps the page's own keys from working, so Back needs one here.
+                if shown { v.key(.Escape, ui.Mods {}, refuse.clone()) }
+                v.scroll("texts", ui.Box { h: .Fixed(std.num.min(needed, room)), pad: ui.Insets.all(QUESTION_PAD) }) { mut v =>
+                    v.stack("question", ui.Box { h: .Fixed(needed - 2.0 * QUESTION_PAD) }) { mut v =>
+                        v.col("face", ui.Box {}) { mut v =>
+                            draw_lines(title_lines, "title", size.height, .Fill, bold, mut v)
+                            v.rect("space", ui.Box { h: .Fixed(SCREEN_PAD) })
+                            draw_lines(text_lines, "text", size.height, .Fill, plain, mut v)
+                        }
+                        v.decorative()
+                        v.text_box("spoken", "$title: $text", .Fill, .Fill, spoken_style(mut v))
+                    }
+                }
+                v.rect("line", ui.Box { h: .Fixed(0.5), style: line })
+                v.row("answers", ui.Box { h: .Fixed(answers) }) { mut v =>
+                    draw_answer("no", "Cancel", s.palette.ink, half, answers, s, glyphs, refuse.clone(), mut v)
+                    v.rect("between", ui.Box { w: .Fixed(0.5), h: .Fill, style: line })
+                    draw_answer("yes", yes, price_color(), half, answers, s, glyphs, move agree, mut v)
+                }
+            }
+        }
+    }
+}

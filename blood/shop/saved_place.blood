@@ -1,7 +1,7 @@
 /// Where the reader is, kept while Android recreates the activity or stops the app.
 namespace shop
 
-priv const SAVED_PLACE: str = "pages"
+priv const SAVED_PLACE: str = "pages with addresses"
 
 /// What of an open page is kept.
 @derive(bind.Pack)
@@ -16,6 +16,8 @@ priv enum SavedContent {
     /// What the reader has written into the field.
     Search { text: str }
     Orders { status: OrderStatus }
+    Addresses { list: AddressList }
+    Address { form: SavedAddressForm }
 }
 
 @derive(bind.Pack)
@@ -61,6 +63,8 @@ priv fn saved_page(s: Shop, page: Page) -> Option<SavedPage> {
         // Its cards know better than an offset where the reader is.
         .Results => return .Some(SavedPage { content: .Results { results: saved_results(s) }, offset: 0.0 })
         .Cart => SavedContent.Cart
+        .Addresses => SavedContent.Addresses { list: s.address_list }
+        .Address => SavedContent.Address { form: saved_address_form(s.address_form) }
         .Orders => SavedContent.Orders { status: s.order_list.status }
         .Order => {
             let .Some(order) = s.order else { return .None }
@@ -104,6 +108,8 @@ priv fn restore_page(mut s: Shop, saved: SavedPage) -> bool {
         .Comments { list } => restore_comments(mut s, list)
         .Cart => { open_cart(mut s); true }
         .Order { order } => restore_order(mut s, order)
+        .Addresses { list } => restore_address_list(mut s, list)
+        .Address { form } => restore_address_form(mut s, form)
         .Orders { status } => { s.open_orders(status); true }
         .Results { results } => restore_results(mut s, results)
     }

@@ -25,7 +25,7 @@ pub fn OrderBook.keep(mut b: OrderBook, order: Order) {
     b.orders = move orders
 }
 
-priv const SAVED_ORDERS: str = "orders"
+priv const SAVED_ORDERS: str = "orders with addresses"
 
 /// The orders as a file, for `OrderBook.restored`.
 pub fn OrderBook.saved(b: OrderBook) -> Vec<u8> {

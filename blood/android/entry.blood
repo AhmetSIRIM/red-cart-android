@@ -19,6 +19,7 @@ priv struct Session {
     history_file: KeptFile = KeptFile { name: "search history" }
     orders_file: KeptFile = KeptFile { name: "orders" }
     footprints_file: KeptFile = KeptFile { name: "footprints" }
+    addresses_file: KeptFile = KeptFile { name: "addresses" }
     /// The latest frame as TalkBack reads it; empty while no screen reader is on.
     reader_tree: Vec<u8> = []
     /// What Android's editor has to show; empty while the reader writes nothing.
@@ -41,6 +42,8 @@ priv const HISTORY_FILE_EVENT: i32 = -6
 priv const ORDERS_FILE_EVENT: i32 = -7
 /// The path of the file that keeps the products the reader has looked at.
 priv const FOOTPRINTS_FILE_EVENT: i32 = -8
+/// The path of the file that keeps the addresses.
+priv const ADDRESSES_FILE_EVENT: i32 = -9
 
 priv fn scaled(curve: [u8], line: shop.LineSize) -> shop.LineSize {
     line.resized(ui.android.scaled_size(curve, line.size))
@@ -111,7 +114,7 @@ pub fn on_load(vm: u64, reserved: u64) -> i32 needs { ServerBridge, ViewBridge }
 
 @export("blood_android_open")
 pub fn open(snapshot: [u8]) -> u64 needs { AndroidLog } {
-    let app = shop.Shop.new(dummy_data.address(), shop.GlyphWidths.uniform(0.5))
+    let app = shop.Shop.new(dummy_data.profile(), dummy_data.addresses(), dummy_data.provinces(), shop.GlyphWidths.uniform(0.5))
     if !snapshot.is_empty() && !app.restore(snapshot) { AndroidLog.warn("the saved place in the feed is not usable") }
     std.hot.box_new(Session { app: move app, surface: ui.android.Surface.new<shop.Msg>(512u64, ui.tokens.Theme.Light) })
 }
@@ -247,6 +250,8 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
                 load_orders(mut session, text)
             } else if ev.a == FOOTPRINTS_FILE_EVENT {
                 load_footprints(mut session, text)
+            } else if ev.a == ADDRESSES_FILE_EVENT {
+                load_addresses(mut session, text)
             } else if ev.a == CONNECTION_EVENT {
                 take_connection(mut session, text)
             } else if ev.a == ANSWER_EVENT {
@@ -296,6 +301,7 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
         keep(mut session.history_file, session.app.history.saved())
         keep(mut session.orders_file, session.app.orders.saved())
         keep(mut session.footprints_file, session.app.footprints.saved())
+        keep(mut session.addresses_file, session.app.addresses.saved())
         let state = session.app.saved_state(session.surface.inner.window.scroll_of(shop.feed_scroll()))
         let dirty = state != session.saved_state
         session.saved_state = move state

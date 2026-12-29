@@ -4,7 +4,7 @@ namespace shop
 /// Lets the reader look over an order of [lines].
 priv fn start_order(mut s: Shop, move lines: Vec<OrderLine>, source: OrderSource) {
     if lines.is_empty() || s.shows(.Order) { return }
-    s.order = .Some(Order { lines, source })
+    s.order = .Some(Order { lines, source, address: s.addresses.preferred() })
     s.pages.open(.Order)
     s.order_turned_ns = s.now_ns
 }
@@ -43,8 +43,11 @@ priv fn on_order(mut s: Shop, msg: OrderMsg, mut cmds: ui.Cmds<Msg>) {
                 }
             }
         }
+        .ChooseAddress => { if page == .Confirm { open_addresses(mut s, true) } }
         .Submit => {
-            if page == .Confirm && is_deliberate {
+            if page == .Confirm && is_deliberate && order.address is .None {
+                tell(mut s, .Notice, "Please select shipping address", mut cmds)
+            } else if page == .Confirm && is_deliberate {
                 order.ordered_at = s.orders.free_time(s.clock)
                 order.page = .Pay
                 if order.source == .Cart { s.cart.remove_ordered(order.lines) }
@@ -75,12 +78,12 @@ priv fn can_write_remark(s: Shop) -> bool { s.order is .Some(order) && order.pag
 /// Whether other goods are near the screen after a scroll.
 priv fn order_changes(s: Shop, from: f32, to: f32) -> bool {
     let .Some(order) = s.order else { return false }
-    brings_other_goods(order, s.address, from, to, product_screen(s, s.feed.width, 1.0), s.glyphs)
+    brings_other_goods(order, from, to, product_screen(s, s.feed.width, 1.0), s.glyphs)
 }
 
 priv fn order_page_photos(s: Shop, limit: u64) -> Vec<Photo> {
     let .Some(order) = s.order else { return [] }
-    first_photos(order_photos(order, s.address, s.pages.offset_of(.Order), product_screen(s, s.feed.width, 1.0), s.glyphs), limit)
+    first_photos(order_photos(order, s.pages.offset_of(.Order), product_screen(s, s.feed.width, 1.0), s.glyphs), limit)
 }
 
 /// Opens the order in [saved] again. Changes nothing and returns false when it makes no sense.

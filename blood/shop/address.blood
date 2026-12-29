@@ -1,9 +1,112 @@
+/// The addresses that the reader can send an order to. The shop has no accounts, so the device keeps them.
 namespace shop
 
-/// Where an order goes.
-pub struct Address {
+/// A part of the country.
+@derive(Eq, bind.Pack)
+pub struct Area {
+    pub province: str
+    pub city: str
     pub district: str
+}
+
+pub fn Area.label(r: Area) -> str { "${r.district}, ${r.city}, ${r.province}" }
+
+pub struct City {
+    pub name: str
+    pub districts: Vec<str>
+}
+
+pub struct Province {
+    pub name: str
+    pub cities: Vec<City>
+}
+
+/// Where an order goes.
+@derive(Eq, bind.Pack)
+pub struct Address {
+    /// Zero until an `AddressBook` keeps it.
+    pub id: u64 = 0u64
+    pub area: Area
     pub street: str
     pub contact: str
     pub phone: str
+    pub is_default: bool = false
+}
+
+/// More would not fit on the page with all of them, which draws every one.
+pub const MOST_ADDRESSES: u64 = 10u64
+pub const MOST_CONTACT_BYTES: u64 = 60u64
+pub const MOST_PHONE_BYTES: u64 = 30u64
+pub const MOST_STREET_BYTES: u64 = 300u64
+/// The name of a province, a city or a district is never longer.
+priv const MOST_AREA_BYTES: u64 = 100u64
+
+priv fn is_filled(text: str, most_bytes: u64) -> bool { !text.trim().is_empty() && text.len() <= most_bytes }
+
+pub fn Area.is_sound(a: Area) -> bool { is_filled(a.province, MOST_AREA_BYTES) && is_filled(a.city, MOST_AREA_BYTES) && is_filled(a.district, MOST_AREA_BYTES) }
+
+/// Whether an order can be sent there.
+pub fn Address.is_sound(a: Address) -> bool {
+    a.area.is_sound() && is_filled(a.contact, MOST_CONTACT_BYTES) && is_filled(a.phone, MOST_PHONE_BYTES) && is_filled(a.street, MOST_STREET_BYTES)
+}
+
+/// The earliest address first, and at most one of them the default.
+@derive(Eq)
+pub struct AddressBook { pub addresses: Vec<Address> = [] }
+
+/// The one that an order goes to until the reader says otherwise.
+pub fn AddressBook.preferred(b: AddressBook) -> Option<Address> {
+    for each in b.addresses { if each.is_default { return .Some(each.clone()) } }
+    if b.addresses.is_empty() { .None } else { .Some(b.addresses[0].clone()) }
+}
+
+pub fn AddressBook.find(b: AddressBook, id: u64) -> Option<Address> {
+    for each in b.addresses { if each.id == id { return .Some(each.clone()) } }
+    .None
+}
+
+pub fn AddressBook.is_full(b: AddressBook) -> bool { b.addresses.len() >= MOST_ADDRESSES }
+
+/// Takes [address] in place of the one with its id, or as a new one when there is none. Returns it as it is kept.
+pub fn AddressBook.keep(mut b: AddressBook, address: Address) -> Address {
+    let kept = address.clone()
+    if b.find(kept.id) is .None {
+        kept.id = 0u64
+        for each in b.addresses { kept.id = std.num.max(kept.id, each.id) }
+        kept.id += 1u64
+        b.addresses.push(kept.clone())
+    }
+    for each in mut b.addresses {
+        if each.id == kept.id { each = kept.clone() } else if kept.is_default { each.is_default = false }
+    }
+    kept
+}
+
+pub fn AddressBook.remove(mut b: AddressBook, id: u64) { b.addresses = [each.clone() for each in b.addresses if each.id != id] }
+
+priv const SAVED_ADDRESSES: str = "addresses"
+
+/// The addresses as a file, for `AddressBook.restored`.
+pub fn AddressBook.saved(b: AddressBook) -> Vec<u8> { pack_saved(SAVED_ADDRESSES, b.addresses) }
+
+/// None when [bytes] are not addresses the shop could have kept.
+pub fn AddressBook.restored(bytes: [u8]) -> Option<AddressBook> {
+    let saved: Option<Vec<Address>> = unpack_saved(SAVED_ADDRESSES, bytes)
+    let .Some(addresses) = saved else { return .None }
+    if addresses.len() > MOST_ADDRESSES { return .None }
+    let defaults: u64 = 0u64
+    for i in 0u64..addresses.len() {
+        // The next address gets a higher id.
+        if addresses[i].id == 0u64 || addresses[i].id == std.u64.MAX || !addresses[i].is_sound() { return .None }
+        if addresses[i].is_default { defaults += 1u64 }
+        for earlier in 0u64..i { if addresses[earlier].id == addresses[i].id { return .None } }
+    }
+    if defaults > 1u64 { .None } else { .Some(AddressBook { addresses }) }
+}
+
+/// Brings back the addresses in [bytes], which come from `AddressBook.saved`. Changes nothing and returns false when they are not usable.
+pub fn Shop.restore_addresses(mut s: Shop, bytes: [u8]) -> bool {
+    let .Some(book) = AddressBook.restored(bytes) else { return false }
+    s.addresses = move book
+    true
 }
