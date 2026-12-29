@@ -1,0 +1,63 @@
+namespace shop
+
+priv fn coupon_tap(mut app: Shop, msg: CouponMsg) { app.on(Msg.Coupons { msg }, mut ui.Cmds.new<Msg>()) }
+
+test "the page lists every coupon, and a tap leads to the products it is for" {
+    let app = me_shop(0u64)
+    me_step(mut app, .OpenCoupons)
+    assert screen_labels(app).contains("No Coupons Here")
+    for i in 0u64..2u64 { app.wallet.receive(stub_coupon(i)) }
+    app.wallet.spend(stub_coupon(0u64).id)
+    let labels = screen_labels(app)
+    assert labels.contains("Used: Summer") && labels.contains("Use Now: Winter")
+    coupon_tap(mut app, .Use { index: 0u64 })
+    assert app.pages.front() == .Some(.Coupons)
+    coupon_tap(mut app, .Expand { index: 1u64 })
+    assert app.explained_coupons == [app.wallet.received[1].id]
+    coupon_tap(mut app, .Use { index: 1u64 })
+    assert app.pages.front() == .Some(.Results) && app.results.query.least_price == .Some(400u64)
+    app.on(Msg.Close { page: .Results }, mut ui.Cmds.new<Msg>())
+    assert app.pages.front() == .Some(.Coupons)
+}
+
+test "a coupon can be used on its last day and not after it" {
+    let last = Coupon { valid_until: "2026-12-26", ..stub_coupon(0u64) }
+    // 2026-12-26 23:59:59.
+    assert !last.is_expired(1798329599i64) && last.is_expired(1798329600i64)
+    let app = me_shop(0u64)
+    app.wallet.receive(last)
+    app.clock = 1798329600i64
+    me_step(mut app, .OpenCoupons)
+    assert screen_labels(app).contains("Expired: Summer")
+}
+
+test "every coupon can be explained, however many there are" {
+    let app = me_shop(0u64)
+    for i in 0u64..40u64 { app.wallet.receive(Coupon { id: i + 1u64, ..stub_coupon(0u64) }) }
+    me_step(mut app, .OpenCoupons)
+    coupon_tap(mut app, .Expand { index: 39u64 })
+    coupon_tap(mut app, .Expand { index: 0u64 })
+    assert screen_labels(app).contains("Not for money")
+    coupon_tap(mut app, .Expand { index: 0u64 })
+    assert app.explained_coupons == [40u64]
+}
+
+test "a coupon that expires before the order is made does not count" {
+    let app = ordering_shop()
+    app.wallet.receive(stub_coupon(0u64))
+    order_step(mut app, .Coupon { msg: .Use { index: 0u64 } })
+    // 2030-01-02.
+    app.clock = 1893542400i64
+    order_step(mut app, .Submit)
+    assert app.order is .Some(waiting) && waiting.page == .Confirm && waiting.coupon is .None
+    assert screen_labels(app).contains("The coupon has expired") && app.wallet.usable().len() == 1u64
+    order_step(mut app, .Submit)
+    assert app.order is .Some(made) && made.page == .Pay
+}
+
+test "the page of the coupons comes back" {
+    let app = me_shop(0u64)
+    me_step(mut app, .OpenCoupons)
+    let again = new_shop()
+    assert again.restore(app.saved_state(0.0).view_of()) && again.pages.shown() == [Page.Coupons]
+}

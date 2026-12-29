@@ -142,6 +142,18 @@ class AccessibilityTest {
     }
 
     @Test
+    fun theReceivedCouponsPassGooglesChecks() {
+        assumeTrue("CoolMall asks to log in before it shows any of this", shop.app == TestedApp.RedCart)
+        shop.start()
+        shop.receiveCoupon("For the whole table")
+        shop.openMe()
+        shop.scrollTo("Coupons")
+        shop.tap("Coupons")
+        shop.waitFor("Use Now: For the whole table")
+        assertNoProblems()
+    }
+
+    @Test
     fun theReviewsPassGooglesChecks() {
         shop.start()
         shop.openJug()

@@ -14,16 +14,22 @@ pub struct Coupon {
     pub valid_until: str
 }
 
+/// Whether its last day has passed at the time [now].
+pub fn Coupon.is_expired(c: Coupon, now: i64) -> bool { c.valid_until < shown_time(now, "%Y-%m-%d") }
+
 /// What the coupon does, in a few words.
 pub fn Coupon.offer(c: Coupon) -> str { "${c.amount} off when you spend ${c.least_total}" }
 
 /// The coupons the reader has received.
 @derive(bind.Pack)
 pub struct CouponWallet {
-    priv received: Vec<Coupon> = []
+    /// The first received first, used ones included.
+    pub received: Vec<Coupon> = []
     /// The ids of those that an order has used.
     priv spent: Vec<u64> = []
 }
+
+pub fn CouponWallet.is_spent(w: CouponWallet, id: u64) -> bool { w.spent.contains(id) }
 
 /// The coupons an order can still use, the first received first.
 pub fn CouponWallet.usable(w: CouponWallet) -> Vec<Coupon> { [coupon.clone() for coupon in w.received if !w.spent.contains(coupon.id)] }

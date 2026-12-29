@@ -106,6 +106,19 @@ class MeTest {
         shop.waitFor("Please select shipping address")
     }
 
+    @Test
+    fun aReceivedCouponLeadsToTheProductsItIsFor() {
+        shop.start()
+        shop.receiveCoupon("For the whole table")
+        shop.openMe()
+        shop.scrollTo("Coupons")
+        shop.tap("Coupons")
+        shop.tap("Use Now: For the whole table")
+        shop.waitFor("Show as list")
+        shop.tap("Filter")
+        shop.waitForField("500")
+    }
+
     /** From nothing to an order that is not paid. */
     private fun orderAJug() {
         shop.start()

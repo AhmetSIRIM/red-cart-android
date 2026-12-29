@@ -1,0 +1,49 @@
+/// The page with every coupon the reader has received, laid out as CoolMall's `CouponScreen`: see `licenses/CoolMall.txt`.
+namespace shop
+
+pub fn coupon_scroll_in(screen: ui.Id) -> ui.Id { screen.child("coupons").child("scroll") }
+
+priv fn open_coupons(mut s: Shop) {
+    s.explained_coupons = []
+    s.pages.open(.Coupons)
+}
+
+/// What the page offers for each coupon in the wallet.
+priv fn wallet_offers(s: Shop) -> Vec<CouponOffer> {
+    [if s.wallet.is_spent(coupon.id) { CouponOffer.Spent } else if coupon.is_expired(s.clock) { CouponOffer.Expired } else { CouponOffer.UseNow } for coupon in s.wallet.received]
+}
+
+/// Using a coupon here leads to the products that cost enough for it on their own, as in CoolMall.
+priv fn on_coupon_page(mut s: Shop, msg: CouponMsg) {
+    if msg is .Expand { index } && index < s.wallet.received.len() {
+        let id = s.wallet.received[index].id
+        if s.explained_coupons.contains(id) { s.explained_coupons = [each for each in s.explained_coupons if each != id] } else { s.explained_coupons.push(id) }
+    }
+    let .Use { index } = msg else { return }
+    if index >= s.wallet.received.len() || wallet_offers(s)[index] != .UseNow { return }
+    let least = s.wallet.received[index].least_total
+    s.results = Results.new(ResultQuery { least_price: .Some(least) })
+    s.pages.open(.Results)
+    fit_results(mut s)
+}
+
+priv fn draw_coupon_page(s: Shop, width: f32, mut v: ui.View<Msg>) {
+    let screen = product_screen(s, width, 1.0)
+    let page = v.style(ui.Style { bg: .Some(s.palette.page) })
+    let offers = wallet_offers(s)
+    let coupons = s.wallet.received
+    v.col("coupons", ui.Box { h: .Fill, style: page }) { mut v =>
+        draw_page_bar("My Coupons", screen, .Some(Msg.Close { page: .Coupons }), .None, mut v)
+        if coupons.is_empty() {
+            draw_nothing_here(.Coupon, "No Coupons Here", screen, mut v)
+        } else {
+            v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
+                v.col("cards", ui.Box { gap: SCREEN_PAD, pad: ui.Insets { left: SCREEN_PAD, top: SCREEN_PAD, right: SCREEN_PAD, bottom: SCREEN_PAD + s.safe_area.bottom } }) { mut v =>
+                    for i: u64 in 0..coupons.len() {
+                        draw_coupon_card(i, coupons[i], s.explained_coupons.contains(coupons[i].id), offers[i], std.num.max(width - 2.0 * SCREEN_PAD, 1.0), screen, s.glyphs, { msg => Msg.Coupons { msg } }, mut v)
+                    }
+                }
+            }
+        }
+    }
+}

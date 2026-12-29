@@ -75,14 +75,10 @@ priv fn draw_address_card<Msg>(address: Address, is_chosen: Option<bool>, s: Pro
 /// Declares the page with all addresses. [chosen] is the one of the order below when a tap chooses another.
 pub fn draw_address_list<Msg>(book: AddressBook, chosen: Option<u64>, s: ProductScreen, glyphs: GlyphWidths, move back: Msg, send: |AddressListMsg| -> Msg, mut v: ui.View<Msg>) {
     let page = v.style(ui.Style { bg: .Some(s.palette.page) })
-    let faint = text_style(s.palette.secondary, s.sizes.heading.size, ui.FACE_REGULAR, mut v)
     v.col("addresses", ui.Box { h: .Fill, style: page }) { mut v =>
         draw_page_bar("Shipping Address", s, .Some(move back), .None, mut v)
         if book.addresses.is_empty() {
-            v.col("empty", ui.Box { h: .Fill, gap: SMALL_GAP, align: .Center, justify: .Center }) { mut v =>
-                draw_icon(.Pin, "icon", ERROR_ICON, s.palette.page.over_srgb(s.palette.ink, 0.2), mut v)
-                v.text("text", "No Addresses Here", faint)
-            }
+            draw_nothing_here(.Pin, "No Addresses Here", s, mut v)
         } else {
             v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
                 v.col("cards", ui.Box { gap: SCREEN_PAD, pad: ui.Insets.all(SCREEN_PAD) }) { mut v =>

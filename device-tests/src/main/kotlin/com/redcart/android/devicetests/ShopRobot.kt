@@ -680,6 +680,17 @@ fun ShopRobot.openMe() {
     waitFor("My Orders: View All")
 }
 
+/** From the feed to the coupon of a product called [title], and back. */
+fun ShopRobot.receiveCoupon(title: String) {
+    openJug()
+    tap(app.coupons)
+    tap("Receive: $title")
+    back()
+    waitUntilGone("Receive Coupons")
+    back()
+    waitFor("All Products")
+}
+
 /** From any tab to the addresses of the reader. */
 fun ShopRobot.openAddresses() {
     openMe()

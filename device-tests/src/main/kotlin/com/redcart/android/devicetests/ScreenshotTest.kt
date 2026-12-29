@@ -124,6 +124,17 @@ class ScreenshotTest {
         shop.tap("Delete 12 Lantern Street, second floor")
         shop.waitFor("Cancel")
         compare("question")
+        shop.back()
+        shop.waitUntilGone("Cancel")
+        shop.back()
+        shop.waitUntilGone("New Address")
+        shop.tap("Home")
+        shop.receiveCoupon("For the whole table")
+        shop.openMe()
+        shop.scrollTo("Coupons")
+        shop.tap("Coupons")
+        shop.waitFor("Use Now: For the whole table")
+        compare("my-coupons")
         assertEquals("", changed.joinToString("\n"))
     }
 

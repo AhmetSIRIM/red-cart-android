@@ -164,7 +164,7 @@ pub fn draw_order_list<Msg>(orders: Vec<Order>, list: OrderList, offset: f32, ph
         draw_page_bar("Order List", s, .Some(move back), .None, mut v)
         draw_order_tabs(list, s, glyphs, send, mut v)
         if orders.is_empty() {
-            draw_empty_orders(s, mut v)
+            draw_nothing_here(.Box, "No Orders Here", s, mut v)
         } else {
             let cards = lay_out_orders(orders, s, glyphs)
             let (first, end) = orders_in_view(cards, offset, s.height)
@@ -177,13 +177,5 @@ pub fn draw_order_list<Msg>(orders: Vec<Order>, list: OrderList, offset: f32, ph
                 }
             }
         }
-    }
-}
-
-priv fn draw_empty_orders<Msg>(s: ProductScreen, mut v: ui.View<Msg>) {
-    let text = text_style(s.palette.secondary, s.sizes.heading.size, ui.FACE_REGULAR, mut v)
-    v.col("empty", ui.Box { h: .Fill, gap: SMALL_GAP, align: .Center, justify: .Center, pad: ui.Insets { bottom: s.safe_area.bottom } }) { mut v =>
-        draw_icon(.Box, "icon", ERROR_ICON, s.palette.page.over_srgb(s.palette.ink, 0.2), mut v)
-        v.text("text", "No Orders Here", text)
     }
 }

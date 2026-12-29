@@ -17,7 +17,7 @@ priv fn coupon_offers(s: Shop, order: Order) -> Vec<CouponOffer> {
     let offers: Vec<CouponOffer> = []
     for coupon in s.wallet.usable() {
         let is_used = order.coupon is .Some(used) && used.id == coupon.id
-        offers.push(if is_used { .Used } else if order.goods_total() < coupon.least_total { .TooSmall } else { .Use })
+        offers.push(if is_used { .Used } else if coupon.is_expired(s.clock) { .Expired } else if order.goods_total() < coupon.least_total { .TooSmall } else { .Use })
     }
     offers
 }
@@ -47,6 +47,10 @@ priv fn on_order(mut s: Shop, msg: OrderMsg, mut cmds: ui.Cmds<Msg>) {
         .Submit => {
             if page == .Confirm && is_deliberate && order.address is .None {
                 tell(mut s, .Notice, "Please select shipping address", mut cmds)
+            } else if page == .Confirm && is_deliberate && order.coupon is .Some(coupon) && coupon.is_expired(s.clock) {
+                // The reader has to see the new total before the order is made.
+                order.coupon = .None
+                tell(mut s, .Notice, "The coupon has expired", mut cmds)
             } else if page == .Confirm && is_deliberate {
                 order.ordered_at = s.orders.free_time(s.clock)
                 order.page = .Pay

@@ -18,6 +18,7 @@ priv enum SavedContent {
     Orders { status: OrderStatus }
     Addresses { list: AddressList }
     Address { form: SavedAddressForm }
+    Coupons
 }
 
 @derive(bind.Pack)
@@ -65,6 +66,7 @@ priv fn saved_page(s: Shop, page: Page) -> Option<SavedPage> {
         .Cart => SavedContent.Cart
         .Addresses => SavedContent.Addresses { list: s.address_list }
         .Address => SavedContent.Address { form: saved_address_form(s.address_form) }
+        .Coupons => SavedContent.Coupons
         .Orders => SavedContent.Orders { status: s.order_list.status }
         .Order => {
             let .Some(order) = s.order else { return .None }
@@ -110,6 +112,7 @@ priv fn restore_page(mut s: Shop, saved: SavedPage) -> bool {
         .Order { order } => restore_order(mut s, order)
         .Addresses { list } => restore_address_list(mut s, list)
         .Address { form } => restore_address_form(mut s, form)
+        .Coupons => { open_coupons(mut s); true }
         .Orders { status } => { s.open_orders(status); true }
         .Results { results } => restore_results(mut s, results)
     }

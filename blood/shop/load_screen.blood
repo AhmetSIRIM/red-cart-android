@@ -131,3 +131,12 @@ priv fn draw_footer<Msg>(state: PageState, width: f32, sizes: TextSizes, palette
         }
     }
 }
+
+/// Fills the rest of a page that has nothing to list.
+priv fn draw_nothing_here<Msg>(icon: Icon, words: str, s: ProductScreen, mut v: ui.View<Msg>) {
+    let text = text_style(s.palette.secondary, s.sizes.heading.size, ui.FACE_REGULAR, mut v)
+    v.col("empty", ui.Box { h: .Fill, gap: SMALL_GAP, align: .Center, justify: .Center, pad: ui.Insets { bottom: s.safe_area.bottom } }) { mut v =>
+        draw_icon(icon, "icon", ERROR_ICON, s.palette.page.over_srgb(s.palette.ink, 0.2), mut v)
+        v.text("text", words, text)
+    }
+}
