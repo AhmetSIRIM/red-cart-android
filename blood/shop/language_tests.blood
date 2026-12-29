@@ -1,0 +1,70 @@
+namespace shop
+
+test "words stand where each language wants them" {
+    let words: [str; 2] = ["60", "500"]
+    assert Language.English.say_with("{0} off when you spend {1}", words) == "60 off when you spend 500"
+    assert Language.Turkish.say_with("{0} off when you spend {1}", words) == "500 harcayana 60 indirim"
+    // What the reader writes may look like a place for a word.
+    assert Language.English.say_with("Edit {0}", ["{1}"]) == "Edit {1}"
+    assert Language.Turkish.count(1u64, "1 item", "{0} items") == "1 ürün" && Language.Turkish.count(2u64, "1 item", "{0} items") == "2 ürün"
+}
+
+test "the app speaks as the phone does until the reader chooses otherwise" {
+    let app = settings_shop()
+    app.follow_system_language(Language.of_code("tr"))
+    assert screen_labels(app).contains("Dil: Sistemle Aynı")
+    settings_step(mut app, .Choose { choice: .Language })
+    settings_step(mut app, .SetLanguage { language: .English })
+    assert !app.sheet_shown() && screen_labels(app).contains("Language: English")
+    let again = new_shop()
+    again.follow_system_language(Language.of_code("tr"))
+    assert again.restore_appearance(app.appearance.saved().view_of()) && again.language() == .English
+    assert Language.of_code("de") == .English
+}
+
+test "the feed is laid out again in another language" {
+    let app = started_shop(PHONE)
+    assert app.feed.cards.view_of()[0].layout.sold[0].ends_with("Sold")
+    app.follow_system_language(.Turkish)
+    let _ = app.show(PHONE, 0.0)
+    assert app.feed.cards.view_of()[0].layout.sold[0].ends_with("satış")
+}
+
+test "the reasons to choose from are in Turkish" {
+    let app = paid_shop()
+    app.follow_system_language(.Turkish)
+    order_step(mut app, .AskForRefund)
+    order_step(mut app, .ChooseReason)
+    let labels = screen_labels(app)
+    for reason in REFUND_REASONS { assert !labels.contains(reason) && labels.contains(Language.Turkish.say(reason)) }
+}
+
+/// Whether nobody translates the text: it comes from the server or the reader, or is a name. A toast stays as it was said.
+priv fn is_content(label: str) -> bool {
+    for start in ["Mug ", "Group ", "Type ", "¥", "Kim, 1 Main Street", "Yunnan", "Thank you for your order"] { if label.starts_with(start) { return true } }
+    label == "1" || label == "Red Cart"
+}
+
+test "nothing the app says stays English in Turkish" {
+    let left: Vec<str> = []
+    for page in 0u64..23u64 {
+        let app = match page {
+            0 => me_shop(3u64), 1 => settings_shop(), 2 => chatting_shop(), 3 => listing_shop(4u64), 4 => paid_shop(), 5 => received_shop(), 6 => ordering_shop()
+            7 => shop_with_results(ProductQuery {}), 8 => shop_with_filter(), 9 => searching_shop(), 10 => opened_shop(1u64), 11 => shop_on_cart_tab(2u64), 12 => shop_on_category_tab(), 13 => started_shop(PHONE)
+            _ => me_shop(1u64)
+        }
+        match page {
+            14 => me_step(mut app, .OpenProfile), 15 => me_step(mut app, .OpenAbout), 16 => me_step(mut app, .OpenAddresses), 17 => me_step(mut app, .OpenCoupons), 18 => me_step(mut app, .OpenFootprints)
+            19 => me_step(mut app, .OpenFeedback)
+            20 => { me_step(mut app, .OpenFeedback); feedback_step(mut app, .New) }
+            21 => { me_step(mut app, .OpenAddresses); list_tap(mut app, .New) }
+            22 => { me_step(mut app, .OpenAddresses); list_tap(mut app, .AskToDelete { id: 1u64 }) }
+            _ => {}
+        }
+        let english = screen_labels(app)
+        app.follow_system_language(.Turkish)
+        let _ = app.show(PHONE, 0.0)
+        for label in screen_labels(app) { if english.contains(label) && !label.is_empty() && !is_content(label) { left.push("$page: $label") } }
+    }
+    assert left.is_empty()
+}

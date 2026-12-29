@@ -84,9 +84,9 @@ priv fn chip_photos(groups: Vec<TypeGroup>, offset: f32, s: ProductScreen, glyph
 priv fn draw_filter_title<Msg>(s: ProductScreen, move close: Msg, mut v: ui.View<Msg>) {
     let title = text_style(s.palette.ink, s.sizes.title.size, ui.FACE_REGULAR, mut v)
     v.row("title", ui.Box { h: .Fixed(dialog_title_height(s)), align: .Center, justify: .SpaceBetween, pad: ui.Insets { left: GAP, right: SMALL_GAP / 2.0 } }) { mut v =>
-        v.text("text", "Filter", title)
+        v.text("text", s.say("Filter"), title)
         v.describe_heading()
-        draw_bar_button(BarButton { key: "close", icon: .Close, label: "Close", pressed: move close }, s.palette.ink, mut v)
+        draw_bar_button(BarButton { key: "close", icon: .Close, label: s.say("Close"), pressed: move close }, s.palette.ink, mut v)
     }
 }
 
@@ -101,12 +101,12 @@ priv fn draw_filter_buttons<Msg>(s: ProductScreen, move reset: Msg, move confirm
     v.row("buttons", ui.Box { h: .Fixed(filter_buttons_height(s)), gap: GAP, style: bar }) { mut v =>
         v.stack("reset", ui.Box { h: .Fixed(touch_height) }) { mut v =>
             v.row("picture", ui.Box { h: .Fixed(touch_height), align: .Center }) { mut v =>
-                v.row("face", ui.Box { h: .Fixed(height), align: .Center, justify: .Center, style: bordered }) { mut v => v.text("text", "Reset", text) }
+                v.row("face", ui.Box { h: .Fixed(height), align: .Center, justify: .Center, style: bordered }) { mut v => v.text("text", s.say("Reset"), text) }
             }
             v.decorative()
-            v.button_box("button", "Reset", .Fill, .Fill, touch, move reset)
+            v.button_box("button", s.say("Reset"), .Fill, .Fill, touch, move reset)
         }
-        v.col("confirm", ui.Box {}) { mut v => draw_main_button("Confirm", .Fill, s, move confirm, mut v) }
+        v.col("confirm", ui.Box {}) { mut v => draw_main_button(s.say("Confirm"), .Fill, s, move confirm, mut v) }
     }
 }
 
@@ -132,12 +132,12 @@ priv fn draw_price_card<Msg>(filter: Filter, s: ProductScreen, mut v: ui.View<Ms
     let title = text_style(s.palette.ink, s.sizes.heading.size, ui.FACE_REGULAR, mut v)
     let dash = v.style(ui.Style { bg: .Some(s.palette.ink.with_alpha(0.3)) })
     v.col("prices", ui.Box { h: .Fixed(filter_card_height(price_field_height(s.sizes), s.sizes)), gap: SMALL_GAP, style: card }) { mut v =>
-        v.text_box("title", "Price", .Fill, .Fixed(s.sizes.title.height), title)
+        v.text_box("title", s.say("Price"), .Fill, .Fixed(s.sizes.title.height), title)
         v.describe_heading()
         v.row("fields", ui.Box { gap: GAP, align: .Center }) { mut v =>
-            draw_price_field("least", "Lowest price", LEAST_PRICE_HINT, filter.least, s, mut v)
+            draw_price_field("least", s.say("Lowest price"), s.say(LEAST_PRICE_HINT), filter.least, s, mut v)
             v.rect("dash", ui.Box { w: .Fixed(DASH), h: .Fixed(1.0), style: dash })
-            draw_price_field("most", "Highest price", MOST_PRICE_HINT, filter.most, s, mut v)
+            draw_price_field("most", s.say("Highest price"), s.say(MOST_PRICE_HINT), filter.most, s, mut v)
         }
     }
 }
@@ -206,7 +206,7 @@ pub fn draw_filter_dialog<Msg: std.Clone>(filter: Filter, types: TypeList, photo
                 if filter.shown { v.key(.Escape, ui.Mods {}, send(.Close)) }
                 if !is_low { draw_filter_title(s, send(.Close), mut v) }
                 if types.state != .Complete {
-                    let inside = ProductScreen { width, height: dialog_height(s), safe_area: ui.Insets.all(0.0), sizes: s.sizes, palette: s.palette, entered: s.entered }
+                    let inside = ProductScreen { width, height: dialog_height(s), safe_area: ui.Insets.all(0.0), sizes: s.sizes, language: s.language, palette: s.palette, entered: s.entered }
                     draw_waiting(types.state, if is_low { inside.height } else { inside.height - dialog_title_height(s) }, inside, glyphs, send(.RetryTypes), mut v)
                 } else {
                     v.scroll("options", ui.Box { h: .Fill }) { mut v =>

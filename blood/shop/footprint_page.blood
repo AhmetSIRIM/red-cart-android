@@ -19,7 +19,7 @@ priv fn open_footprints(mut s: Shop) {
 /// Lays the products out again, for another width, other texts or another product.
 priv fn fit_trail(mut s: Shop) {
     if s.feed.width <= 0.0 || !s.shows(.Footprints) { return }
-    s.trail.fill(s.footprints.products, s.feed.width, s.text_sizes, s.glyphs)
+    s.trail.fill(s.footprints.products, s.feed.width, s.text_sizes, s.language(), s.glyphs)
     let _ = show_trail(mut s, s.pages.offset_of(.Footprints))
 }
 
@@ -44,11 +44,12 @@ priv fn draw_footprint_page(s: Shop, width: f32, mut v: ui.View<Msg>) {
     let screen = product_screen(s, width, 1.0)
     let page = v.style(ui.Style { bg: .Some(s.palette.page) })
     let count = s.footprints.products.len()
-    let clear: Option<BarAction<Msg>> = if count == 0u64 { .None } else { .Some(BarAction { label: "Clear ($count)", pressed: Msg.Footprints { msg: .Clear } }) }
+    let title = s.say("My Footprint")
+    let clear: Option<BarAction<Msg>> = if count == 0u64 { .None } else { .Some(BarAction.new(title, screen.say_with("Clear ({0})", ["$count"]), screen, s.glyphs, Msg.Footprints { msg: .Clear })) }
     v.col("footprints", ui.Box { h: .Fill, style: page }) { mut v =>
-        draw_page_bar("My Footprint", screen, .Some(Msg.Close { page: .Footprints }), move clear, mut v)
+        draw_page_bar(title, screen, .Some(Msg.Close { page: .Footprints }), move clear, mut v)
         if count == 0u64 {
-            draw_nothing_here(.Footprint, "No Footprints Here", screen, mut v)
+            draw_nothing_here(.Footprint, s.say("No Footprints Here"), screen, mut v)
         } else {
             v.scroll("scroll", ui.Box { h: .Fill, pad: ui.Insets { bottom: s.safe_area.bottom } }) { mut v =>
                 draw_feed(s.trail, s.photos, s.palette, s.glyphs, { index => Msg.Footprints { msg: .Open { index } } }, Msg.RetryFeed, mut v)

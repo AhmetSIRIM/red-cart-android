@@ -137,7 +137,7 @@ priv fn fit_results(mut s: Shop) { lay_out_results(mut s, results_anchor(s)) }
 /// Lays the products out with [anchor] at the top.
 priv fn lay_out_results(mut s: Shop, anchor: Option<FeedAnchor>) {
     if s.feed.width <= 0.0 { return }
-    s.results.found.fit(s.feed.width, s.text_sizes, s.glyphs)
+    s.results.found.fit(s.feed.width, s.text_sizes, s.language(), s.glyphs)
     if s.results.found.is_waiting() { return }
     s.results.restored = .None
     s.results.found.stop_waiting()

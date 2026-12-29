@@ -33,9 +33,9 @@ priv fn draw_coupon_page(s: Shop, width: f32, mut v: ui.View<Msg>) {
     let offers = wallet_offers(s)
     let coupons = s.wallet.received
     v.col("coupons", ui.Box { h: .Fill, style: page }) { mut v =>
-        draw_page_bar("My Coupons", screen, .Some(Msg.Close { page: .Coupons }), .None, mut v)
+        draw_page_bar(s.say("My Coupons"), screen, .Some(Msg.Close { page: .Coupons }), .None, mut v)
         if coupons.is_empty() {
-            draw_nothing_here(.Coupon, "No Coupons Here", screen, mut v)
+            draw_nothing_here(.Coupon, s.say("No Coupons Here"), screen, mut v)
         } else {
             v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
                 v.col("cards", ui.Box { gap: SCREEN_PAD, pad: ui.Insets { left: SCREEN_PAD, top: SCREEN_PAD, right: SCREEN_PAD, bottom: SCREEN_PAD + s.safe_area.bottom } }) { mut v =>

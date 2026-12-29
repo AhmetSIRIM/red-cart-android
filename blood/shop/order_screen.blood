@@ -104,7 +104,7 @@ priv fn address_layout(order: Order, s: ProductScreen, glyphs: GlyphWidths) -> A
 /// Where [order] goes. A tap on it sends [choose] as long as the reader can still change it.
 priv fn draw_order_address<Msg>(order: Order, layout: AddressLayout, s: ProductScreen, move choose: Msg, mut v: ui.View<Msg>) {
     let is_open = order.page == .Confirm
-    let said = if order.address is .Some(_) { "Shipping to ${layout.spoken}" } else { layout.spoken.clone() }
+    let said = if order.address is .Some(_) { s.say_with("Shipping to {0}", ["${layout.spoken}"]) } else { layout.spoken.clone() }
     v.stack("address", ui.Box { h: .Fixed(layout.height) }) { mut v =>
         draw_address_face(layout, if is_open { ADDRESS_ARROW } else { 0.0 }, s, mut v)
         v.decorative()
@@ -141,7 +141,7 @@ priv fn draw_goods_line<Msg>(key: str, line: OrderLine, name: Vec<str>, card: f3
             }
         }
         v.decorative()
-        v.text_box("spoken", "${spec.name}, ¥${spec.price}.00, quantity ${line.quantity}", .Fill, .Fill, spoken)
+        v.text_box("spoken", s.say_with("{0}, {1}, quantity {2}", ["${spec.name}", "¥${spec.price}.00", "${line.quantity}"]), .Fill, .Fill, spoken)
     }
 }
 
@@ -260,20 +260,20 @@ priv fn draw_price_detail<Msg>(order: Order, s: ProductScreen, glyphs: GlyphWidt
     let line = v.style(ui.Style { bg: .Some(s.palette.outline) })
     let confirming = order.page == .Confirm
     let discount = order.discount()
-    let coupon = match order.coupon { .Some(coupon) => coupon.title.clone(), .None => if confirming { "Select" } else { "None" } }
+    let coupon = match order.coupon { .Some(coupon) => coupon.title.clone(), .None => if confirming { s.say("Select") } else { s.say("None") } }
     let change: Option<Msg> = if confirming { .Some(send(.Coupon { msg: .Open })) } else { .None }
     v.col("price-detail", ui.Box { style: card }) { mut v =>
-        draw_card_title("Price Detail", s, mut v)
+        draw_card_title(s.say("Price Detail"), s, mut v)
         v.rect("line-1", ui.Box { h: .Fixed(0.5), style: line })
-        draw_order_row("goods", .Some(.Shop), "Products Total", .Money { amount: order.goods_total(), sign: "", color: ink }, .None, s, glyphs, mut v)
+        draw_order_row("goods", .Some(.Shop), s.say("Products Total"), .Money { amount: order.goods_total(), sign: "", color: ink }, .None, s, glyphs, mut v)
         v.rect("line-2", ui.Box { h: .Fixed(0.5), style: line })
-        draw_order_row("coupon", .Some(.Coupon), "Coupon", .Text { text: coupon }, move change, s, glyphs, mut v)
+        draw_order_row("coupon", .Some(.Coupon), s.say("Coupon"), .Text { text: coupon }, move change, s, glyphs, mut v)
         if discount > 0u64 {
             v.rect("line-3", ui.Box { h: .Fixed(0.5), style: line })
-            draw_order_row("discount", .Some(.Minus), if confirming { "Coupon Discount" } else { "Discount Amount" }, .Money { amount: discount, sign: "-", color: price_color() }, .None, s, glyphs, mut v)
+            draw_order_row("discount", .Some(.Minus), if confirming { s.say("Coupon Discount") } else { s.say("Discount Amount") }, .Money { amount: discount, sign: "-", color: price_color() }, .None, s, glyphs, mut v)
         }
         v.rect("line-4", ui.Box { h: .Fixed(0.5), style: line })
-        draw_order_row("total", .Some(.Money), if confirming { "Total" } else { "Actual Payment" }, .Money { amount: order.total(), sign: "", color: ink }, .None, s, glyphs, mut v)
+        draw_order_row("total", .Some(.Money), if confirming { s.say("Total") } else { s.say("Actual Payment") }, .Money { amount: order.total(), sign: "", color: ink }, .None, s, glyphs, mut v)
     }
 }
 
@@ -299,8 +299,8 @@ priv fn draw_remark<Msg>(remark: Writing, s: ProductScreen, mut v: ui.View<Msg>)
         font: written_font(size), pad: ui.Insets.all(REMARK_PAD)
     })
     v.col("remark", ui.Box { gap: SCREEN_PAD, style: card }) { mut v =>
-        draw_title("Order Remark", size.height, s.sizes, s.palette, mut v)
-        v.platform_field_with_hint("field", "Order Remark", REMARK_HINT, remark.text, remark.selection, remark.revision, true, ui.FieldSpec { h: .Fixed(remark_height(remark, s)), style: field })
+        draw_title(s.say("Order Remark"), size.height, s.sizes, s.palette, mut v)
+        v.platform_field_with_hint("field", s.say("Order Remark"), s.say(REMARK_HINT), remark.text, remark.selection, remark.revision, true, ui.FieldSpec { h: .Fixed(remark_height(remark, s)), style: field })
     }
 }
 
@@ -308,14 +308,14 @@ priv fn draw_order_info<Msg>(order: Order, s: ProductScreen, glyphs: GlyphWidths
     let card = v.style(ui.Style { radius: 12.0, clip_children: true, bg: .Some(s.palette.card) })
     let line = v.style(ui.Style { bg: .Some(s.palette.outline) })
     let time = "%F %T"
-    let paid = match order.paid_at { .Some(at) => shown_time(at, time), .None => "Not Paid" }
-    let method = if order.paid_at is .Some(_) { PAY_METHODS[order.method].clone() } else { "None" }
+    let paid = match order.paid_at { .Some(at) => shown_time(at, time), .None => s.say("Not Paid") }
+    let method = if order.paid_at is .Some(_) { PAY_METHODS[order.method].clone() } else { s.say("None") }
     let facts: [(str, str); 5] = [
-        ("Order Number", order.number()), ("Payment Method", method), ("Payment Time", paid)
-        ("Order Time", shown_time(order.ordered_at, time)), ("Order Remark", if order.remark.text.is_empty() { "None" } else { order.remark.text.clone() })
+        (s.say("Order Number"), order.number()), (s.say("Payment Method"), method), (s.say("Payment Time"), paid)
+        (s.say("Order Time"), shown_time(order.ordered_at, time)), (s.say("Order Remark"), if order.remark.text.is_empty() { s.say("None") } else { order.remark.text.clone() })
     ]
     v.col("order-info", ui.Box { style: card }) { mut v =>
-        draw_card_title("Order Information", s, mut v)
+        draw_card_title(s.say("Order Information"), s, mut v)
         for i: u64 in 0..facts.len() {
             v.rect("line-$i", ui.Box { h: .Fixed(0.5), style: line })
             draw_order_row("$i", .None, facts[i].0, .Text { text: facts[i].1.clone() }, .None, s, glyphs, mut v)
@@ -355,21 +355,21 @@ priv fn draw_order_bottom<Msg>(order: Order, now: i64, total: u64, s: ProductScr
     let spoken = spoken_style(mut v)
     match order.page {
         .Confirm => {
-            let label = "Submit Order"
+            let label = s.say("Submit Order")
             let button = line_width(label, s.sizes.heading.size, 700u16, glyphs) + 4.0 * GAP + 2.0
             v.row("bottom", ui.Box { align: .Center, justify: .SpaceBetween, style: bar }) { mut v =>
                 v.stack("total", ui.Box { w: .Hug }) { mut v =>
                     draw_fitting_price(total, s.sizes.large_price.size, s.sizes.title.size, s.width - 2.0 * SCREEN_PAD - GAP - button, glyphs, mut v)
                     v.decorative()
-                    v.text_box("spoken", "Total: ¥${total}.00", .Fill, .Fill, spoken)
+                    v.text_box("spoken", "${s.say("Total:")} ¥${total}.00", .Fill, .Fill, spoken)
                 }
                 draw_main_button(label, .Hug, s, send(.Submit), mut v)
             }
         }
-        .Pay => v.row("bottom", ui.Box { style: bar }) { mut v => draw_main_button("Pay ¥$total", .Fill, s, send(.Pay), mut v) }
+        .Pay => v.row("bottom", ui.Box { style: bar }) { mut v => draw_main_button(s.say_with("Pay {0}", ["¥$total"]), .Fill, s, send(.Pay), mut v) }
         .Detail => v.col("bottom", ui.Box { style: bar }) { mut v => draw_steps(order.steps_ahead(now), s, glyphs, send, mut v) }
-        .Refund => v.row("bottom", ui.Box { style: bar }) { mut v => draw_main_button("Submit", .Fill, s, send(.SubmitRefund), mut v) }
-        .Review => v.row("bottom", ui.Box { style: bar }) { mut v => draw_main_button("Submit Review", .Fill, s, send(.SubmitReview), mut v) }
+        .Refund => v.row("bottom", ui.Box { style: bar }) { mut v => draw_main_button(s.say("Submit"), .Fill, s, send(.SubmitRefund), mut v) }
+        .Review => v.row("bottom", ui.Box { style: bar }) { mut v => draw_main_button(s.say("Submit Review"), .Fill, s, send(.SubmitReview), mut v) }
         .Logistics => {}
     }
 }
@@ -404,7 +404,7 @@ priv fn draw_pay_methods<Msg>(chosen: u64, total: u64, s: ProductScreen, glyphs:
             }
         }
     }
-    draw_paragraph("note", "Note: this is a demo, no money is paid", sizes.small, 400u16, ui.FACE_REGULAR, s.palette.ink.with_alpha(0.6), std.num.max(s.width - 2.0 * SCREEN_PAD, 1.0), glyphs, mut v)
+    draw_paragraph("note", s.say("Note: this is a demo, no money is paid"), sizes.small, 400u16, ui.FACE_REGULAR, s.palette.ink.with_alpha(0.6), std.num.max(s.width - 2.0 * SCREEN_PAD, 1.0), glyphs, mut v)
 }
 
 priv fn page_key(page: OrderPage) -> str { match page { .Confirm => "confirm", .Pay => "pay", .Detail => "detail", .Logistics => "logistics", .Refund => "refund", .Review => "review" } }
@@ -419,7 +419,7 @@ pub fn remark_field_in(screen: ui.Id) -> ui.Id { order_scroll_in(screen, .Confir
 pub fn draw_order_screen<Msg>(order: Order, now: i64, carrier: Carrier, offset: f32, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, send: |OrderMsg| -> Msg, mut v: ui.View<Msg>) {
     let page = v.style(ui.Style { bg: .Some(s.palette.page) })
     let total = order.total()
-    let title = match order.page { .Confirm => "Confirm Order", .Pay => "Checkout", .Detail => order.state(now), .Logistics => "Logistics Detail", .Refund => "Refund Request", .Review => "Product Review" }
+    let title = match order.page { .Confirm => s.say("Confirm Order"), .Pay => s.say("Checkout"), .Detail => s.say(order.state(now)), .Logistics => s.say("Logistics Detail"), .Refund => s.say("Refund Request"), .Review => s.say("Product Review") }
     let status_bar = v.style(ui.Style { bg: .Some(s.palette.card) })
     let is_crowded = (order.page == .Confirm || order.page == .Review) && free_height(s) < CROWDED_HEIGHT
     let has_bar = order.page != .Logistics && !is_crowded
@@ -437,7 +437,7 @@ pub fn draw_order_screen<Msg>(order: Order, now: i64, carrier: Carrier, offset: 
                     .Review => {
                         draw_review_form(order, s, glyphs, send, mut v)
                         // The bar would leave no room for the field.
-                        if is_crowded { draw_main_button("Submit Review", .Fill, s, send(.SubmitReview), mut v) }
+                        if is_crowded { draw_main_button(s.say("Submit Review"), .Fill, s, send(.SubmitReview), mut v) }
                     }
                     .Refund => draw_refund_request(order, s, glyphs, send, mut v)
                     .Confirm | .Detail => draw_order_address(order, address_layout(order, s, glyphs), s, send(.ChooseAddress), mut v)

@@ -32,12 +32,12 @@ priv fn draw_loading<Msg>(s: ProductScreen, mut v: ui.View<Msg>) {
     let page = v.style(ui.Style { bg: .Some(s.palette.page), pad: ui.Insets { bottom: s.safe_area.bottom } })
     v.col("loading", ui.Box { h: .Fill, gap: SMALL_GAP, align: .Center, justify: .Center, style: page }) { mut v =>
         draw_spinner(s.palette, mut v)
-        v.text("text", "Loading...", text)
+        v.text("text", s.say("Loading..."), text)
     }
 }
 
 priv fn draw_failure<Msg>(room: f32, s: ProductScreen, glyphs: GlyphWidths, move retry: Msg, mut v: ui.View<Msg>) {
-    draw_notice(.Offline, "Network Error", "Please check your connection", room, s, glyphs, move retry, mut v)
+    draw_notice(.Offline, s.say("Network Error"), s.say("Please check your connection"), room, s, glyphs, move retry, mut v)
 }
 
 /// Says why the [room] of a page is empty, which reaches down to the end of the screen of [s]. A button sends [retry]. The
@@ -78,10 +78,10 @@ priv fn draw_notice<Msg>(icon: Icon, title_text: str, hint_text: str, room: f32,
                 v.rect("space-3", ui.Box { h: .Fixed(LARGE_GAP) })
                 v.stack("retry", ui.Box { w: .Hug, h: .Fixed(touch_height) }) { mut v =>
                     v.row("picture", ui.Box { w: .Hug, h: .Fixed(touch_height), align: .Center }) { mut v =>
-                        v.row("face", ui.Box { w: .Fixed(std.num.min(RETRY_WIDTH, width)), h: .Fixed(height), align: .Center, justify: .Center, style: button }) { mut v => v.text("text", "Retry", label) }
+                        v.row("face", ui.Box { w: .Fixed(std.num.min(RETRY_WIDTH, width)), h: .Fixed(height), align: .Center, justify: .Center, style: button }) { mut v => v.text("text", s.say("Retry"), label) }
                     }
                     v.decorative()
-                    v.button_box("button", "Retry", .Fill, .Fill, touch, move retry)
+                    v.button_box("button", s.say("Retry"), .Fill, .Fill, touch, move retry)
                 }
             }
         }
@@ -91,7 +91,7 @@ priv fn draw_notice<Msg>(icon: Icon, title_text: str, hint_text: str, room: f32,
 priv fn footer_height(sizes: TextSizes) -> f32 { std.num.max(2.0 * FOOTER_PAD + sizes.heading.height, TOUCH_SIZE) }
 
 /// The end of a list, [width] wide: more is on its way, or did not come and a tap sends [retry], or there is no more.
-priv fn draw_footer<Msg>(state: PageState, width: f32, sizes: TextSizes, palette: Palette, glyphs: GlyphWidths, move retry: Msg, mut v: ui.View<Msg>) {
+priv fn draw_footer<Msg>(state: PageState, width: f32, sizes: TextSizes, language: Language, palette: Palette, glyphs: GlyphWidths, move retry: Msg, mut v: ui.View<Msg>) {
     let faint = palette.divider
     let line = v.style(ui.Style { bg: .Some(faint) })
     let height = footer_height(sizes)
@@ -101,11 +101,11 @@ priv fn draw_footer<Msg>(state: PageState, width: f32, sizes: TextSizes, palette
             let text = text_style(palette.ink.with_alpha(0.6), sizes.heading.size, ui.FACE_REGULAR, mut v)
             v.row("footer", ui.Box { h: .Fixed(height), gap: SMALL_GAP, align: .Center, justify: .Center }) { mut v =>
                 draw_spinner(palette, mut v)
-                v.text("text", "Loading...", text)
+                v.text("text", language.say("Loading..."), text)
             }
         }
         .Failed => {
-            let word = "Load Failed, Click to Retry"
+            let word = language.say("Load Failed, Click to Retry")
             // Large text gets smaller rather than leaving the line.
             let room = std.num.max(width - 2.0 * SCREEN_PAD, 1.0)
             let size = sizes.heading.size * std.num.min(room / (line_width(word, sizes.heading.size, 400u16, glyphs) + 2.0 * SMALL_GAP), 1.0)

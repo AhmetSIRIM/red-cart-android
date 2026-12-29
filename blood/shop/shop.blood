@@ -98,12 +98,14 @@ pub struct Shop {
     pub appearance: Appearance
     /// Whether the phone itself is dark.
     priv system_dark: bool
+    /// What the phone itself speaks.
+    priv system_language: Language
     pub settings: Settings
     pub feedback: FeedbackBook
     pub feedback_form: FeedbackForm
     pub chat: Chat
     priv legal_kind: LegalKind
-    priv legal_texts: LegalTexts
+    priv legal_texts: LegalLibrary
     /// Of the app, as a reader sees it. A host sets it.
     pub version: str
     /// What to open in a browser, until a host takes it.
@@ -127,11 +129,11 @@ pub struct Shop {
     priv outbox: Vec<Request>
 }
 
-pub fn Shop.new(move profile: Profile, move addresses: AddressBook, move provinces: Vec<Province>, move legal_texts: LegalTexts, move carrier: Carrier, move glyphs: GlyphWidths) -> Shop {
+pub fn Shop.new(move profile: Profile, move addresses: AddressBook, move provinces: Vec<Province>, move legal_texts: LegalLibrary, move carrier: Carrier, move glyphs: GlyphWidths) -> Shop {
     Shop {
         safe_area: ui.Insets.all(0.0), text_sizes: TextSizes {}, palette: Appearance {}.palette(false), glyphs: move glyphs, profile: move profile, addresses: move addresses, provinces: move provinces, photos: PhotoStore.new()
         tab: .Home, feed: Feed.new(), cart_tab: ScrollPlace {}, pages: PageStack.new(), search: Search {}, history: SearchHistory {}, product: .None, arrival: .Here, coupon_sheet: CouponSheet {}, wallet: CouponWallet {}, comment_list: CommentList {}, results: Results.new(ResultQuery {}), types: TypeList {}, category: Category {}
-        cart: Cart {}, unchecked: [], order: .None, orders: OrderBook {}, order_list: OrderList {}, carrier: move carrier, address_list: AddressList {}, address_form: AddressForm {}, footprints: Footprints {}, trail: Feed.shaped(.Tiles), explained_coupons: [], appearance: Appearance {}, system_dark: false, settings: Settings {}, feedback: FeedbackBook {}, feedback_form: FeedbackForm {}, chat: Chat {}, legal_kind: .Agreement, legal_texts: move legal_texts, version: "", link: .None, me: Me {}, order_turned_ns: 0u64, toast: Toast {}, height: 0.0, clock: 0i64, now_ns: 0u64, wants_stillness: false
+        cart: Cart {}, unchecked: [], order: .None, orders: OrderBook {}, order_list: OrderList {}, carrier: move carrier, address_list: AddressList {}, address_form: AddressForm {}, footprints: Footprints {}, trail: Feed.shaped(.Tiles), explained_coupons: [], appearance: Appearance {}, system_dark: false, system_language: .English, settings: Settings {}, feedback: FeedbackBook {}, feedback_form: FeedbackForm {}, chat: Chat {}, legal_kind: .Agreement, legal_texts: move legal_texts, version: "", link: .None, me: Me {}, order_turned_ns: 0u64, toast: Toast {}, height: 0.0, clock: 0i64, now_ns: 0u64, wants_stillness: false
         restored: .None, is_resumed: false, glyphs_changed: false, outbox: []
     }
 }
@@ -277,7 +279,7 @@ pub fn Shop.take_answer(mut s: Shop, move answer: Answer) -> bool {
 }
 
 priv fn tell(mut s: Shop, kind: ToastKind, move text: str, mut cmds: ui.Cmds<Msg>) {
-    let number = s.toast.show(kind, move text)
+    let number = s.toast.show(kind, s.language().say(text))
     cmds.after(toast_time(), Msg.HideToast { number })
 }
 
@@ -315,7 +317,7 @@ pub fn Shop.wanted_photos(s: Shop, limit: u64) -> Vec<Photo> {
 
 priv fn product_screen(s: Shop, width: f32, entered: f32) -> ProductScreen {
     ProductScreen {
-        width, height: s.height, safe_area: s.safe_area, sizes: s.text_sizes, palette: s.palette, entered
+        width, height: s.height, safe_area: s.safe_area, sizes: s.text_sizes, language: s.language(), palette: s.palette, entered
     }
 }
 
@@ -357,7 +359,7 @@ priv fn draw_page(s: Shop, page: Page, width: f32, slid: f32, mut v: ui.View<Msg
         .Settings => draw_settings(s.appearance, screen, s.glyphs, Msg.Close { page }, { msg => Msg.Settings { msg } }, mut v)
         .Profile => draw_profile(s.profile, screen, s.glyphs, Msg.Close { page }, mut v)
         .About => { let links = about_links(); draw_about(s.version, links, screen, s.glyphs, Msg.Close { page }, { msg => Msg.About { msg } }, mut v) }
-        .Legal => draw_legal(s.legal_texts.of(s.legal_kind), screen, s.glyphs, Msg.Close { page }, mut v)
+        .Legal => draw_legal(s.legal_texts.text(s.legal_kind, s.language()), screen, s.glyphs, Msg.Close { page }, mut v)
         .Coupons => draw_coupon_page(s, width, mut v)
         .Footprints => draw_footprint_page(s, width, mut v)
         .Address => draw_address_form(s.address_form, screen, s.glyphs, Msg.Close { page }, { msg => Msg.Address { msg } }, mut v)

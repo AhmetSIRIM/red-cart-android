@@ -4,7 +4,7 @@
 # The Blood library finds this object by name.
 -keep class com.redcart.android.ActivityRequests {
     static void fitBars(boolean);
-    static void openLink(byte[]);
+    static void openLink(byte[], byte[]);
 }
 
 # The Blood library finds both ends of this class by name.

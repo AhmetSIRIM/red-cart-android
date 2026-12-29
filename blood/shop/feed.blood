@@ -51,6 +51,7 @@ pub struct Feed {
     /// The lower edge of the screen, also in the feed's own coordinates.
     priv bottom: f32
     priv sizes: TextSizes
+    priv language: Language
 }
 
 pub fn Feed.new() -> Feed { Feed.shaped(.AllProducts) }
@@ -59,7 +60,7 @@ pub fn Feed.shaped(shape: FeedShape) -> Feed {
     Feed {
         shape
         cards: [], pages: Pages {}, awaited: .None, first_shown: 0u64, end_shown: 0u64, width: 0.0
-        column_ends: [0.0, 0.0], tallest: 0.0, middle: 0.0, bottom: 0.0, sizes: TextSizes {}
+        column_ends: [0.0, 0.0], tallest: 0.0, middle: 0.0, bottom: 0.0, sizes: TextSizes {}, language: .English
     }
 }
 
@@ -76,7 +77,7 @@ pub fn Feed.content_height(f: Feed) -> f32 {
 }
 
 priv fn Feed.place(mut f: Feed, move product: Product, glyphs: GlyphWidths) {
-    let layout = if f.shape == .Rows { lay_out_row(product, f.card_width(), f.sizes, glyphs) } else { lay_out_card(product, f.card_width(), f.sizes, glyphs) }
+    let layout = if f.shape == .Rows { lay_out_row(product, f.card_width(), f.sizes, f.language, glyphs) } else { lay_out_card(product, f.card_width(), f.sizes, f.language, glyphs) }
     let column = if f.shape != .Rows && f.column_ends[1] < f.column_ends[0] { 1u64 } else { 0u64 }
     let top = f.column_ends[column]
     f.column_ends[column] = top + layout.height + CARD_SPACING
@@ -124,9 +125,10 @@ pub fn Feed.take(mut f: Feed, page: u64, products: Option<Vec<Product>>, is_last
 }
 
 /// Places every loaded card again for a new width or new text sizes.
-pub fn Feed.fit(mut f: Feed, width: f32, sizes: TextSizes, glyphs: GlyphWidths) {
+pub fn Feed.fit(mut f: Feed, width: f32, sizes: TextSizes, language: Language, glyphs: GlyphWidths) {
     f.width = width
     f.sizes = sizes
+    f.language = language
     let start = if f.shape == .AllProducts { FEED_PAD + heading_height(sizes) + CARD_SPACING } else { FEED_PAD }
     f.column_ends = [start, start]
     f.tallest = 0.0
@@ -135,9 +137,9 @@ pub fn Feed.fit(mut f: Feed, width: f32, sizes: TextSizes, glyphs: GlyphWidths) 
 }
 
 /// Shows [products], which come from the device and are all there are.
-pub fn Feed.fill(mut f: Feed, products: Vec<Product>, width: f32, sizes: TextSizes, glyphs: GlyphWidths) {
+pub fn Feed.fill(mut f: Feed, products: Vec<Product>, width: f32, sizes: TextSizes, language: Language, glyphs: GlyphWidths) {
     f.cards = []
-    f.fit(width, sizes, glyphs)
+    f.fit(width, sizes, language, glyphs)
     for product in products { f.place(product.clone(), glyphs) }
 }
 
@@ -217,17 +219,17 @@ pub fn draw_feed<Msg>(f: Feed, photos: PhotoStore, palette: Palette, glyphs: Gly
     let wide = ui.Sizing.Fixed(std.num.max(f.width - FEED_PAD, 1.0))
     v.stack("content", ui.Box { h: .Fixed(f.content_height()) }) { mut v =>
         if f.shape == .AllProducts {
-            v.col("top", ui.Box { w: wide, pad: ui.Insets { left: FEED_PAD, top: FEED_PAD } }) { mut v => draw_title("All Products", heading_height(f.sizes), f.sizes, palette, mut v) }
+            v.col("top", ui.Box { w: wide, pad: ui.Insets { left: FEED_PAD, top: FEED_PAD } }) { mut v => draw_title(f.language.say("All Products"), heading_height(f.sizes), f.sizes, palette, mut v) }
         }
         for i in f.first_shown..f.end_shown {
             let card = f.cards.view_of()[i]
             let left = FEED_PAD + card.column.to_f32() * (card_width + CARD_SPACING)
             v.col_ix(i, ui.Box { w: .Fixed(left + card_width), pad: ui.Insets { left, top: card.top } }) { mut v =>
                 let image = photos.image_of(card.product.photo.number)
-                if f.shape == .Rows { draw_product_row(card.product, card.layout, f.sizes, palette, image, open(i), mut v) } else { draw_product_card(card.product, card.layout, f.sizes, palette, image, open(i), mut v) }
+                if f.shape == .Rows { draw_product_row(card.product, card.layout, f.sizes, f.language, palette, image, open(i), mut v) } else { draw_product_card(card.product, card.layout, f.sizes, f.language, palette, image, open(i), mut v) }
             }
         }
         let end = f.content_height() - FEED_PAD - footer_height(f.sizes)
-        v.col("bottom", ui.Box { w: wide, pad: ui.Insets { left: FEED_PAD, top: end } }) { mut v => draw_footer(f.pages.state, f.width - 2.0 * FEED_PAD, f.sizes, palette, glyphs, move retry, mut v) }
+        v.col("bottom", ui.Box { w: wide, pad: ui.Insets { left: FEED_PAD, top: end } }) { mut v => draw_footer(f.pages.state, f.width - 2.0 * FEED_PAD, f.sizes, f.language, palette, glyphs, move retry, mut v) }
     }
 }

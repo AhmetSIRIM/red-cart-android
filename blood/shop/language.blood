@@ -1,0 +1,45 @@
+/// The languages of the app. The code names every text by its English words, and what the server sends stays as it is.
+namespace shop
+
+@derive(Copy, Eq, Show)
+pub enum Language { English, Turkish }
+
+/// What the reader wants the app to speak.
+@derive(Copy, Eq, bind.Pack)
+pub enum LanguageChoice { System, English, Turkish }
+
+/// The languages under their own names, so that everybody finds theirs.
+pub fn LanguageChoice.label(c: LanguageChoice) -> str { match c { .System => "Follow System", .English => "English", .Turkish => "Türkçe" } }
+
+/// The language with this [code] of two letters, or English when the app does not speak it.
+pub fn Language.of_code(code: str) -> Language { if code == "tr" { .Turkish } else { .English } }
+
+/// The language to speak on a phone that speaks [system].
+pub fn LanguageChoice.language(c: LanguageChoice, system: Language) -> Language { match c { .System => system, .English => .English, .Turkish => .Turkish } }
+
+/// The text in this language. One without a translation stays English.
+pub fn Language.say(l: Language, english: str) -> str {
+    match l {
+        .English => english.clone()
+        .Turkish => in_turkish(english) ?? english.clone()
+    }
+}
+
+/// The text with [words] in place of its `{0}`, `{1}` and so on, which may stand in another order in another language.
+pub fn Language.say_with(l: Language, english: str, words: [str]) -> str {
+    let said = ""
+    let rest = 0u64
+    let text: Vec<u8> = std.bytes.of_str(l.say(english))
+    for i in 0..text.len() {
+        if text[i] == 123u8 {
+            said.push(std.text.from_utf8_slice(text.view_of()[rest..i]) ?? "")
+            said.push(words[(text[i + 1u64] - 48u8).to_u64()])
+            rest = i + 3u64
+        }
+    }
+    said.push(std.text.from_utf8_slice(text.view_of()[rest..text.len()]) ?? "")
+    said
+}
+
+/// A text for one thing, or for several with their number in place of `{0}`.
+pub fn Language.count(l: Language, count: u64, one: str, several: str) -> str { if count == 1u64 { l.say(one) } else { l.say_with(several, ["$count"]) } }

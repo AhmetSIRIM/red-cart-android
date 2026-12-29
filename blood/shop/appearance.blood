@@ -1,4 +1,4 @@
-/// How the reader wants the app to look.
+/// How the reader wants the app to look and to speak.
 namespace shop
 
 @derive(Copy, Eq, bind.Pack)
@@ -12,6 +12,7 @@ pub enum Accent { Blue, Purple, Green, Orange, Red }
 pub struct Appearance {
     pub mode: ThemeMode = .System
     pub accent: Accent = .Blue
+    pub language: LanguageChoice = .System
 }
 
 pub fn ThemeMode.label(m: ThemeMode) -> str { match m { .System => "Follow System", .Light => "Light Mode", .Dark => "Dark Mode" } }

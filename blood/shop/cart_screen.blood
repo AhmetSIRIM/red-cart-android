@@ -218,7 +218,7 @@ priv fn cart_room(s: ProductScreen) -> f32 { std.num.max(s.height - page_bar_hei
 priv fn draw_cart_bottom<Msg>(cart: Cart, s: ProductScreen, glyphs: GlyphWidths, send: |CartMsg| -> Msg, mut v: ui.View<Msg>) {
     let palette = s.palette
     let count = cart.selected_count()
-    let word = if cart.deleting { "Delete" } else { "Checkout" }
+    let word = if cart.deleting { s.say("Delete") } else { s.say("Checkout") }
     let label = if count == 0u64 { word } else { "${word}(${count})" }
     let total = "${cart.total()}"
     let body = s.sizes.heading
@@ -226,9 +226,9 @@ priv fn draw_cart_bottom<Msg>(cart: Cart, s: ProductScreen, glyphs: GlyphWidths,
     let touch_height = std.num.max(height, TOUCH_SIZE)
     // Everything beside the texts: the mark, the gaps, the paddings, and room for inexact text widths.
     let spaces = MARK_SIZE + 2.0 * CART_PAD + 4.0 * SMALL_GAP + 32.0 + 16.0
-    let price_texts = if cart.deleting { 0.0 } else { line_width("Total:", body.size, 400u16, glyphs) + line_width("¥.00", s.sizes.body.size, 400u16, glyphs) + line_width(total, s.sizes.price.size, 700u16, glyphs) }
+    let price_texts = if cart.deleting { 0.0 } else { line_width(s.say("Total:"), body.size, 400u16, glyphs) + line_width("¥.00", s.sizes.body.size, 400u16, glyphs) + line_width(total, s.sizes.price.size, 700u16, glyphs) }
     let label_width = line_width(label, body.size, 500u16, glyphs)
-    let texts = line_width("Select All", body.size, 400u16, glyphs) + price_texts + std.num.max(label_width, MIN_CHECKOUT_WIDTH - 32.0)
+    let texts = line_width(s.say("Select All"), body.size, 400u16, glyphs) + price_texts + std.num.max(label_width, MIN_CHECKOUT_WIDTH - 32.0)
     let share = std.num.clamp((s.width - spaces) / texts, 0.1, 1.0)
     let size = body.size * share
     let strength = if count == 0u64 { 0.5 } else { 1.0 }
@@ -246,21 +246,21 @@ priv fn draw_cart_bottom<Msg>(cart: Cart, s: ProductScreen, glyphs: GlyphWidths,
             v.stack("all", ui.Box { w: .Hug, h: .Fixed(touch_height) }) { mut v =>
                 v.row("face", ui.Box { w: .Hug, h: .Fixed(touch_height), gap: SMALL_GAP, align: .Center }) { mut v =>
                     draw_icon(if selected { .CheckedCircle } else { .Circle }, "icon", MARK_SIZE, if selected { s.palette.accent_ink } else { palette.ink.with_alpha(0.6) }, mut v)
-                    v.text("text", "Select All", plain)
+                    v.text("text", s.say("Select All"), plain)
                 }
                 v.decorative()
-                v.button_box("button", "Select All", .Fill, .Fill, all, send(.SelectAll))
+                v.button_box("button", s.say("Select All"), .Fill, .Fill, all, send(.SelectAll))
                 v.describe(if selected { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
             }
             v.row("end", ui.Box { w: .Hug, gap: SMALL_GAP, align: .Center }) { mut v =>
                 if !cart.deleting {
                     v.stack("total", ui.Box { w: .Hug }) { mut v =>
                         v.row("face", ui.Box { w: .Hug, gap: SMALL_GAP, align: .Center }) { mut v =>
-                            v.text("label", "Total:", plain)
+                            v.text("label", s.say("Total:"), plain)
                             draw_price(total, s.sizes.price.size * share, s.sizes.body.size * share, mut v)
                         }
                         v.decorative()
-                        v.text_box("spoken", "Total: ¥${total}.00", .Fill, .Fill, spoken)
+                        v.text_box("spoken", "${s.say("Total:")} ¥${total}.00", .Fill, .Fill, spoken)
                     }
                 }
                 v.stack("action", ui.Box { w: .Hug, h: .Fixed(touch_height) }) { mut v =>
@@ -282,8 +282,8 @@ priv fn draw_empty_cart<Msg>(s: ProductScreen, mut v: ui.View<Msg>) {
     v.col("empty", ui.Box { h: .Fill, gap: SMALL_GAP, align: .Center, justify: .Center, pad: ui.Insets { bottom: s.safe_area.bottom } }) { mut v =>
         draw_icon(.Cart, "icon", 120.0, s.palette.ink.with_alpha(0.2), mut v)
         v.rect("space", ui.Box { h: .Fixed(16.0) })
-        v.text("title", "Cart is Empty", title)
-        v.text("hint", "Add some products", hint)
+        v.text("title", s.say("Cart is Empty"), title)
+        v.text("hint", s.say("Add some products"), hint)
     }
 }
 
@@ -296,9 +296,9 @@ pub fn draw_cart_screen<Msg>(cart: Cart, offset: f32, photos: PhotoStore, s: Pro
     let page = v.style(ui.Style { bg: .Some(s.palette.page) })
     v.col("cart", ui.Box { h: .Fill, style: page }) { mut v =>
         let mode: Option<BarAction<Msg>> = if cart.is_empty() { .None } else {
-            .Some(BarAction { label: if cart.deleting { "Done" } else { "Edit" }, pressed: send(.SwitchMode) })
+            .Some(BarAction.new(s.say("Cart"), if cart.deleting { s.say("Done") } else { s.say("Edit") }, s, glyphs, send(.SwitchMode)))
         }
-        draw_page_bar("Cart", s, move back, move mode, mut v)
+        draw_page_bar(s.say("Cart"), s, move back, move mode, mut v)
         if cart.is_empty() { draw_empty_cart(s, mut v); return }
         v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
             let cards = lay_out_cart(cart, s.width, s.sizes, glyphs)

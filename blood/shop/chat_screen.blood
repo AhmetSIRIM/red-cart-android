@@ -40,7 +40,7 @@ priv fn lay_out_chat(log: ChatLog, profile: Profile, s: ProductScreen, glyphs: G
         let message = log.messages[i]
         let has_time = i == 0u64 || message.written_at - log.messages[i - 1u64].written_at >= PAUSE_SECONDS
         let time = if has_time { shown_time(message.written_at, "%Y-%m-%d %H:%M") } else { "" }
-        let name = break_lines(if message.is_mine { profile.name } else { SERVICE_NAME }, s.sizes.body.size, 400u16, room, 1u16, glyphs)[0].clone()
+        let name = break_lines(if message.is_mine { profile.name } else { s.say(SERVICE_NAME) }, s.sizes.body.size, 400u16, room, 1u16, glyphs)[0].clone()
         let lines = break_lines(message.text, size.size, 400u16, std.num.max(room - 2.0 * GAP, 1.0), 0u16, glyphs)
         let widest: f32 = 1.0
         for line in lines { widest = std.num.max(widest, line_width(line, size.size, 400u16, glyphs)) }
@@ -114,13 +114,13 @@ priv fn draw_message<Msg>(message: ChatMessage, row: ChatRow, is_last: bool, s: 
         }
         match message.delivery {
             .Done => {}
-            .Sending => v.row("sending", ui.Box { h: .Fixed(s.sizes.small.height + SMALL_GAP / 2.0), align: .End, justify: .End, pad: ui.Insets { right: CHAT_AVATAR + SMALL_GAP } }) { mut v => v.text("text", "Sending", faint) }
+            .Sending => v.row("sending", ui.Box { h: .Fixed(s.sizes.small.height + SMALL_GAP / 2.0), align: .End, justify: .End, pad: ui.Insets { right: CHAT_AVATAR + SMALL_GAP } }) { mut v => v.text("text", s.say("Sending"), faint) }
             .Failed => v.row("failed", ui.Box { h: .Fixed(std.num.max(TOUCH_SIZE, s.sizes.small.height)), justify: .End, pad: ui.Insets { right: CHAT_AVATAR + SMALL_GAP } }) { mut v =>
                 v.stack("retry", ui.Box { w: .Hug, h: .Fill }) { mut v =>
                     // The button is as wide as its label for a screen reader, which has the whole message in it.
-                    v.row("face", ui.Box { h: .Fill, align: .Center, justify: .End }) { mut v => v.text("text", "Not sent. Try Again", alarm) }
+                    v.row("face", ui.Box { h: .Fill, align: .Center, justify: .End }) { mut v => v.text("text", s.say("Not sent. Try Again"), alarm) }
                     v.decorative()
-                    v.button_box("button", "Not sent. Try Again: ${message.text}", .Fill, .Fill, touch, send(.Retry { id }))
+                    v.button_box("button", "${s.say("Not sent. Try Again")}: ${message.text}", .Fill, .Fill, touch, send(.Retry { id }))
                     // The reader has gone on meanwhile, and would not notice.
                     if is_last { v.describe_live_polite() }
                 }
@@ -147,8 +147,8 @@ priv fn draw_chat_bar<Msg>(writing: Writing, s: ProductScreen, move submit: Msg,
         bg: .Some(s.palette.inset), hover_bg: .Some(s.palette.inset), pressed_bg: .Some(s.palette.inset), pad: ui.Insets.xy(SCREEN_PAD, top_pad)
     })
     v.row("bar", ui.Box { h: .Fixed(chat_bar_height(writing, s)), gap: SMALL_GAP, align: .End, style: bar }) { mut v =>
-        v.platform_field_with_hint("field", "Message", CHAT_HINT, writing.text, writing.selection, writing.revision, true, ui.FieldSpec { h: .Fixed(height), style: field })
-        draw_main_button("Send", .Hug, s, move submit, mut v)
+        v.platform_field_with_hint("field", s.say("Message"), s.say(CHAT_HINT), writing.text, writing.selection, writing.revision, true, ui.FieldSpec { h: .Fixed(height), style: field })
+        draw_main_button(s.say("Send"), .Hug, s, move submit, mut v)
     }
 }
 
@@ -161,10 +161,10 @@ pub fn draw_chat<Msg>(chat: Chat, profile: Profile, offset: f32, s: ProductScree
         if free_height(s) < CROWDED_HEIGHT {
             v.rect("status-bar", ui.Box { h: .Fixed(s.safe_area.top), style: status_bar })
         } else {
-            draw_page_bar(SERVICE_NAME, s, .Some(move back), .None, mut v)
+            draw_page_bar(s.say(SERVICE_NAME), s, .Some(move back), .None, mut v)
         }
         if messages.is_empty() {
-            draw_nothing_here(.Headset, "How can we help you?", s, mut v)
+            draw_nothing_here(.Headset, s.say("How can we help you?"), s, mut v)
         } else {
             let rows = lay_out_chat(chat.log, profile, s, glyphs)
             let (first, last) = messages_in_view(rows, offset, chat_end(rows, chat.writing, s), s.height)

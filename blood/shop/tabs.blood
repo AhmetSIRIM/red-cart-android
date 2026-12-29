@@ -127,10 +127,10 @@ pub fn draw_tab_bar<Msg>(current: Tab, s: ProductScreen, select: |Tab| -> Msg, m
                 v.col("face", ui.Box { h: .Fill, align: .Center, pad: ui.Insets.xy(0.0, TAB_PAD) }) { mut v =>
                     let selected = v.spring("selected", if is_current { 1.0 } else { 0.0 }, motion.SETTLE)
                     draw_tab_icon(tab, if is_current { selected } else { 0.0 }, s.palette, mut v)
-                    v.text_box("text", tab_label(tab), .Fill, .Fixed(s.sizes.small.height), text)
+                    v.text_box("text", s.say(tab_label(tab)), .Fill, .Fixed(s.sizes.small.height), text)
                 }
                 v.decorative()
-                v.button_box("button", tab_label(tab), .Fill, .Fill, touch, select(tab))
+                v.button_box("button", s.say(tab_label(tab)), .Fill, .Fill, touch, select(tab))
                 v.describe(if is_current { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
             }
         }

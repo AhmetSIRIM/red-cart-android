@@ -239,11 +239,11 @@ test "the texts of the action bar shrink only when they do not fit" {
     let glyphs = GlyphWidths.uniform(0.5)
     let normal = TextSizes {}
     let large = TextSizes { heading: normal.heading.resized(28.0), small: normal.small.resized(22.0), body: normal.body.resized(24.0), ..normal }
-    assert action_text_share(400.0, normal, glyphs) == 1.0
-    assert action_text_share(400.0, large, glyphs) < 1.0
+    assert action_text_share(400.0, normal, .English, glyphs) == 1.0
+    assert action_text_share(400.0, large, .English, glyphs) < 1.0
     // At this width both shortcuts are down to their least width, which leaves 60 for the buttons' texts.
     let buttons = line_width("Add to Cart", 12.0, 400u16, glyphs) + line_width("Buy Now", 14.0, 700u16, glyphs)
-    assert action_text_share(264.0, normal, glyphs) * buttons <= 60.01
+    assert action_text_share(264.0, normal, .English, glyphs) * buttons <= 60.01
 }
 
 test "the product screen shows the price of the chosen version" {

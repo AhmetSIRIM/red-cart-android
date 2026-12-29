@@ -37,20 +37,20 @@ pub fn draw_search_bar<Msg>(writing: Writing, s: ProductScreen, move back: Msg, 
     let touch = touch_style(touch_height / 2.0, palette.ink.with_alpha(0.08), mut v)
     v.stack("top", ui.Box { h: .Fixed(page_bar_height(s)), style: bar }) { mut v =>
         v.row("row", ui.Box { h: .Fill, align: .Center, gap: 4.0 }) { mut v =>
-            draw_bar_button(back_button(move back), palette.ink, mut v)
+            draw_bar_button(back_button(s, move back), palette.ink, mut v)
             v.stack("search", ui.Box { h: .Fixed(touch_height) }) { mut v =>
                 v.row("picture", ui.Box { h: .Fill, align: .Center }) { mut v =>
                     v.row("capsule", ui.Box { h: .Fixed(capsule_height), align: .Center, style: capsule }) { mut v => draw_icon(.Search, "icon", SEARCH_ICON, palette.secondary, mut v) }
                 }
                 v.decorative()
                 v.row("controls", ui.Box { h: .Fill, align: .Center, pad: ui.Insets { right: CAPSULE_PAD } }) { mut v =>
-                    v.platform_field_with_hint("field", "Search Products", SEARCH_HINT, writing.text, writing.selection, writing.revision, false, ui.FieldSpec { h: .Fixed(touch_height), style: field })
+                    v.platform_field_with_hint("field", s.say("Search Products"), s.say(SEARCH_HINT), writing.text, writing.selection, writing.revision, false, ui.FieldSpec { h: .Fixed(touch_height), style: field })
                     v.stack("submit", ui.Box { w: .Hug, h: .Fixed(touch_height) }) { mut v =>
                         v.row("picture", ui.Box { w: .Hug, h: .Fixed(touch_height), align: .Center }) { mut v =>
-                            v.row("face", ui.Box { w: .Hug, h: .Fixed(button_height), align: .Center, justify: .Center, style: button }) { mut v => v.text("text", "Search", label) }
+                            v.row("face", ui.Box { w: .Hug, h: .Fixed(button_height), align: .Center, justify: .Center, style: button }) { mut v => v.text("text", s.say("Search"), label) }
                         }
                         v.decorative()
-                        v.button_box("button", "Search", .Fill, .Fill, touch, move submit)
+                        v.button_box("button", s.say("Search"), .Fill, .Fill, touch, move submit)
                     }
                 }
             }

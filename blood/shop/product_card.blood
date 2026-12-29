@@ -44,7 +44,7 @@ priv fn card_price_width(price: str, sizes: TextSizes, glyphs: GlyphWidths) -> f
     line_width("0.00", sizes.price_detail.size, 400u16, glyphs) + line_width(price, sizes.price.size, 700u16, glyphs) + CURRENCY_GAP + PRICE_MARGIN
 }
 
-pub fn lay_out_card(product: Product, width: f32, sizes: TextSizes, glyphs: GlyphWidths) -> CardLayout {
+pub fn lay_out_card(product: Product, width: f32, sizes: TextSizes, language: Language, glyphs: GlyphWidths) -> CardLayout {
     let inner = std.num.max(width - 2.0 * CARD_PAD, 1.0)
     let name = break_lines(product.name, sizes.name.size, 400u16, inner, 0u16, glyphs)
     let summary: Vec<str> = if product.summary.is_empty() { [] } else {
@@ -52,7 +52,7 @@ pub fn lay_out_card(product: Product, width: f32, sizes: TextSizes, glyphs: Glyp
     }
     let price = "${product.price}"
     let price_width = card_price_width(price, sizes, glyphs)
-    let sold = break_lines("${product.sold} Sold", sizes.small.size, 400u16, std.num.max(inner - price_width, 1.0), 0u16, glyphs)
+    let sold = break_lines(language.say_with("{0} Sold", ["${product.sold}"]), sizes.small.size, 400u16, std.num.max(inner - price_width, 1.0), 0u16, glyphs)
     let ratio = product.photo.ratio()
     let photo_height = std.num.max(inner * ratio, MIN_PHOTO_HEIGHT)
     let price_row = std.num.max(sizes.price.height, sold.len().to_f32() * sizes.small.height)
@@ -65,9 +65,9 @@ pub fn lay_out_card(product: Product, width: f32, sizes: TextSizes, glyphs: Glyp
 }
 
 /// What a screen reader says for the whole card.
-priv fn spoken_text(product: Product) -> str {
+priv fn spoken_text(product: Product, language: Language) -> str {
     let summary = if product.summary.is_empty() { "" } else { "${product.summary}, " }
-    "${product.name}, ${summary}¥${product.price}.00, ${product.sold} Sold"
+    "${product.name}, ${summary}¥${product.price}.00, ${language.say_with("{0} Sold", ["${product.sold}"])}"
 }
 
 /// The price in three sizes of text, with [whole] as the size of its largest part.
@@ -88,7 +88,7 @@ pub fn draw_price_in<Msg>(color: ui.Color, price: str, whole: f32, detail: f32, 
 
 /// Draws the card with [image] as its photo, or with the photo's average color while [image] is none.
 /// A tap on it sends [opened].
-pub fn draw_product_card<Msg>(product: Product, card: CardLayout, sizes: TextSizes, palette: Palette, image: ui.ImageId, move opened: Msg, mut v: ui.View<Msg>) {
+pub fn draw_product_card<Msg>(product: Product, card: CardLayout, sizes: TextSizes, language: Language, palette: Palette, image: ui.ImageId, move opened: Msg, mut v: ui.View<Msg>) {
     let ink = palette.ink
     let surface = v.style(ui.Style {
         radius: 12.0, bg: .Some(palette.card), pad: ui.Insets.all(CARD_PAD)
@@ -121,6 +121,6 @@ pub fn draw_product_card<Msg>(product: Product, card: CardLayout, sizes: TextSiz
             }
         }
         v.decorative()
-        v.button_box("open", spoken_text(product), .Fill, .Fixed(card.height), touch, move opened)
+        v.button_box("open", spoken_text(product, language), .Fill, .Fixed(card.height), touch, move opened)
     }
 }

@@ -119,5 +119,5 @@ pub fn Shop.restore_orders(mut s: Shop, bytes: [u8]) -> bool {
 priv fn draw_order_sheet(s: Shop, width: f32, mut v: ui.View<Msg>) {
     let .Some(order) = s.order else { return }
     if order.page != .Confirm { return draw_order_choices(order, product_screen(s, width, 1.0), s.glyphs, { msg => Msg.Order { msg } }, mut v) }
-    draw_coupon_sheet("coupon-choice", "Select Coupon", order.coupon_sheet, s.wallet.usable(), coupon_offers(s, order), product_screen(s, width, 1.0), s.glyphs, { msg => Msg.Order { msg: .Coupon { msg } } }, mut v)
+    draw_coupon_sheet("coupon-choice", s.say("Select Coupon"), order.coupon_sheet, s.wallet.usable(), coupon_offers(s, order), product_screen(s, width, 1.0), s.glyphs, { msg => Msg.Order { msg: .Coupon { msg } } }, mut v)
 }

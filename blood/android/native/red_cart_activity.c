@@ -16,7 +16,7 @@ bool red_cart_activity_register(uint64_t vm) {
     if (!found) return false;
     requests_class = (*env)->NewGlobalRef(env, found);
     fit_bars = (*env)->GetStaticMethodID(env, found, "fitBars", "(Z)V");
-    open_link = fit_bars ? (*env)->GetStaticMethodID(env, found, "openLink", "([B)V") : nullptr;
+    open_link = fit_bars ? (*env)->GetStaticMethodID(env, found, "openLink", "([B[B)V") : nullptr;
     return requests_class && open_link;
 }
 
@@ -31,11 +31,21 @@ void red_cart_activity_fit_bars(bool dark) {
     if (env) (*env)->CallStaticVoidMethod(env, requests_class, fit_bars, (jboolean)dark);
 }
 
-void red_cart_activity_open_link(const uint8_t *address, uint64_t len) {
+// Null when there is no memory for it, which Java then throws.
+static jbyteArray java_bytes(JNIEnv *env, const uint8_t *bytes, uint64_t len) {
+    jbyteArray copy = (*env)->NewByteArray(env, (jsize)len);
+    if (copy) (*env)->SetByteArrayRegion(env, copy, 0, (jsize)len, (const jbyte *)bytes);
+    return copy;
+}
+
+void red_cart_activity_open_link(const uint8_t *address, uint64_t address_len, const uint8_t *refusal, uint64_t refusal_len) {
     JNIEnv *env = free_env();
-    jbyteArray bytes = env ? (*env)->NewByteArray(env, (jsize)len) : nullptr;
-    if (!bytes) return;
-    (*env)->SetByteArrayRegion(env, bytes, 0, (jsize)len, (const jbyte *)address);
-    (*env)->CallStaticVoidMethod(env, requests_class, open_link, bytes);
-    (*env)->DeleteLocalRef(env, bytes);
+    if (!env) return;
+    jbyteArray where = java_bytes(env, address, address_len);
+    jbyteArray otherwise = where ? java_bytes(env, refusal, refusal_len) : nullptr;
+    if (otherwise) {
+        (*env)->CallStaticVoidMethod(env, requests_class, open_link, where, otherwise);
+        (*env)->DeleteLocalRef(env, otherwise);
+    }
+    if (where) (*env)->DeleteLocalRef(env, where);
 }

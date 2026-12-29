@@ -12,16 +12,16 @@ pub fn feedback_form_scroll_in(screen: ui.Id) -> ui.Id { screen.child("new-feedb
 priv fn feedback_field_in(screen: ui.Id, key: str) -> ui.Id { feedback_form_scroll_in(screen).child("cards").child("fields").child(key).child("place").child("field") }
 
 /// The first line of the card: what the note is about, that nobody has read it, and when it was written.
-priv fn note_title(note: Feedback) -> str { "${note.kind.label()} · Unprocessed · ${shown_time(note.written_at, "%Y-%m-%d %H:%M")}" }
+priv fn note_title(note: Feedback, language: Language) -> str { "${language.say(note.kind.label())} · ${language.say("Unprocessed")} · ${shown_time(note.written_at, "%Y-%m-%d %H:%M")}" }
 
 priv fn draw_note<Msg>(key: str, note: Feedback, s: ProductScreen, glyphs: GlyphWidths, mut v: ui.View<Msg>) {
     let sizes = s.sizes
     let card = card_style(s.palette, SCREEN_PAD, mut v)
     let width = std.num.max(s.width - 4.0 * SCREEN_PAD, 1.0)
-    let title = note_title(note)
+    let title = note_title(note, s.language)
     let title_lines = break_lines(title, sizes.small.size, 400u16, width, 0u16, glyphs)
     let lines = break_lines(note.text, sizes.heading.size, 400u16, width, 0u16, glyphs)
-    let contact: Vec<str> = if note.contact.is_empty() { [] } else { break_lines("Contact: ${note.contact}", sizes.body.size, 400u16, width, 0u16, glyphs) }
+    let contact: Vec<str> = if note.contact.is_empty() { [] } else { break_lines("${s.say("Contact")}: ${note.contact}", sizes.body.size, 400u16, width, 0u16, glyphs) }
     let faint = text_style(s.palette.secondary, sizes.small.size, ui.FACE_REGULAR, mut v)
     let ink = text_style(s.palette.ink, sizes.heading.size, ui.FACE_REGULAR, mut v)
     let second = text_style(s.palette.secondary, sizes.body.size, ui.FACE_REGULAR, mut v)
@@ -32,16 +32,16 @@ priv fn draw_note<Msg>(key: str, note: Feedback, s: ProductScreen, glyphs: Glyph
             if !contact.is_empty() { draw_lines(contact, "contact", sizes.body.height, .Fill, second, mut v) }
         }
         v.decorative()
-        v.text_box("spoken", "$title: ${note.text}${if note.contact.is_empty() { "" } else { ", Contact: ${note.contact}" }}", .Fill, .Fill, spoken_style(mut v))
+        v.text_box("spoken", "$title: ${note.text}${if note.contact.is_empty() { "" } else { ", ${s.say("Contact")}: ${note.contact}" }}", .Fill, .Fill, spoken_style(mut v))
     }
 }
 
 pub fn draw_feedback_list<Msg>(feedback: FeedbackBook, s: ProductScreen, glyphs: GlyphWidths, move back: Msg, send: |FeedbackMsg| -> Msg, mut v: ui.View<Msg>) {
     let page = v.style(ui.Style { bg: .Some(s.palette.page) })
     v.col("feedback", ui.Box { h: .Fill, style: page }) { mut v =>
-        draw_page_bar("Feedback List", s, .Some(move back), .None, mut v)
+        draw_page_bar(s.say("Feedback List"), s, .Some(move back), .None, mut v)
         if feedback.notes.is_empty() {
-            draw_nothing_here(.Bubble, "No Feedback Here", s, mut v)
+            draw_nothing_here(.Bubble, s.say("No Feedback Here"), s, mut v)
         } else {
             v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
                 v.col("cards", ui.Box { gap: SCREEN_PAD, pad: ui.Insets.all(SCREEN_PAD) }) { mut v =>
@@ -49,7 +49,7 @@ pub fn draw_feedback_list<Msg>(feedback: FeedbackBook, s: ProductScreen, glyphs:
                 }
             }
         }
-        draw_bottom_button("Submit Feedback", s, send(.New), mut v)
+        draw_bottom_button(s.say("Submit Feedback"), s, send(.New), mut v)
     }
 }
 
@@ -58,7 +58,7 @@ priv fn kind_rows(s: ProductScreen, glyphs: GlyphWidths) -> Vec<Vec<u64>> {
     flow_rows([kind_width(kind, s, glyphs) for kind in FEEDBACK_KINDS], std.num.max(s.width - 4.0 * SCREEN_PAD, 1.0))
 }
 
-priv fn kind_width(kind: FeedbackKind, s: ProductScreen, glyphs: GlyphWidths) -> f32 { std.num.max(line_width(kind.label(), s.sizes.heading.size, 400u16, glyphs) + 2.0 * SCREEN_PAD, TOUCH_SIZE) }
+priv fn kind_width(kind: FeedbackKind, s: ProductScreen, glyphs: GlyphWidths) -> f32 { std.num.max(line_width(s.say(kind.label()), s.sizes.heading.size, 400u16, glyphs) + 2.0 * SCREEN_PAD, TOUCH_SIZE) }
 
 priv fn kind_height(s: ProductScreen) -> f32 { std.num.max(s.sizes.heading.height + 2.0 * SMALL_GAP, TOUCH_SIZE) }
 
@@ -83,9 +83,9 @@ priv fn draw_kinds<Msg>(chosen: Option<FeedbackKind>, s: ProductScreen, glyphs: 
                     let text = text_style(color, size.size, ui.FACE_REGULAR, mut v)
                     let touch = touch_style(height / 2.0, s.palette.ink.with_alpha(0.08), mut v)
                     v.stack("$i", ui.Box { w: .Fixed(width), h: .Fixed(height) }) { mut v =>
-                        v.row("face", ui.Box { h: .Fill, align: .Center, justify: .Center, style: face }) { mut v => v.text("text", kind.label(), text) }
+                        v.row("face", ui.Box { h: .Fill, align: .Center, justify: .Center, style: face }) { mut v => v.text("text", s.say(kind.label()), text) }
                         v.decorative()
-                        v.button_box("button", kind.label(), .Fill, .Fill, touch, send(.Choose { kind }))
+                        v.button_box("button", s.say(kind.label()), .Fill, .Fill, touch, send(.Choose { kind }))
                         v.describe(if is_chosen { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
                     }
                 }
@@ -112,19 +112,19 @@ pub fn draw_feedback_form<Msg>(form: FeedbackForm, s: ProductScreen, glyphs: Gly
         if is_crowded {
             v.rect("status-bar", ui.Box { h: .Fixed(s.safe_area.top), style: status_bar })
         } else {
-            draw_page_bar("Submit Feedback", s, .Some(move back), .None, mut v)
+            draw_page_bar(s.say("Submit Feedback"), s, .Some(move back), .None, mut v)
         }
         v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
             v.col("cards", ui.Box { gap: SCREEN_PAD, pad: ui.Insets { left: SCREEN_PAD, top: SCREEN_PAD, right: SCREEN_PAD, bottom: SCREEN_PAD + if is_crowded { s.safe_area.bottom } else { 0.0 } } }) { mut v =>
                 v.col("fields", ui.Box { gap: SCREEN_PAD, style: card }) { mut v =>
                     draw_kinds(form.kind, s, glyphs, send, mut v)
-                    draw_address_field("text", "Feedback Content", FEEDBACK_HINT, form.text, true, street_height(form.text, s), s, glyphs, mut v)
-                    draw_address_field("reach", "Contact (Optional)", REACH_HINT, form.contact, false, line_field_height(s.sizes), s, glyphs, mut v)
+                    draw_address_field("text", s.say("Feedback Content"), s.say(FEEDBACK_HINT), form.text, true, street_height(form.text, s), s, glyphs, mut v)
+                    draw_address_field("reach", s.say("Contact (Optional)"), s.say(REACH_HINT), form.contact, false, line_field_height(s.sizes), s, glyphs, mut v)
                 }
                 // The bar would leave no room for the fields.
-                if is_crowded { draw_main_button("Submit", .Fill, s, send(.Submit), mut v) }
+                if is_crowded { draw_main_button(s.say("Submit"), .Fill, s, send(.Submit), mut v) }
             }
         }
-        if !is_crowded { draw_bottom_button("Submit", s, send(.Submit), mut v) }
+        if !is_crowded { draw_bottom_button(s.say("Submit"), s, send(.Submit), mut v) }
     }
 }

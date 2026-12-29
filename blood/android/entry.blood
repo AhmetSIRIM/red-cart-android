@@ -58,6 +58,9 @@ priv const FEEDBACK_FILE_EVENT: i32 = -12
 /// The path of the file that keeps the talk with the customer service.
 priv const CHAT_FILE_EVENT: i32 = -13
 
+/// The language of the phone, in the two letters that Android gives it.
+priv const LANGUAGE_EVENT: i32 = -14
+
 priv fn scaled(curve: [u8], line: shop.LineSize) -> shop.LineSize {
     line.resized(ui.android.scaled_size(curve, line.size))
 }
@@ -120,7 +123,7 @@ extern service ServerBridge {
 extern service ActivityBridge {
     fn register(vm: u64) -> bool = "red_cart_activity_register"
     fn fit_bars(dark: bool) = "red_cart_activity_fit_bars"
-    fn open_link(address: [u8]) = "red_cart_activity_open_link"
+    fn open_link(address: [u8], refusal: [u8]) = "red_cart_activity_open_link"
 }
 
 extern service ViewBridge { fn register(vm: u64) -> i32 = "blood_android_register_view"; }
@@ -264,11 +267,14 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
             session.app.text_sizes = scaled_text_sizes(text)
             session.surface.inner.window.invalidate()
         } else if kind == ui.android.EV_EXTERNAL {
-            // MainActivity sends the system theme, the version, the paths of the files to keep, the connection to the server,
+            // MainActivity sends the theme and the language of the phone, the version, the paths of the files to keep, the connection to the server,
             // and each photo file with its number. The connection sends the answers.
             if ev.a == DARK_MODE_EVENT {
                 session.dark_bars = text == [1u8]
                 session.app.follow_system(session.dark_bars)
+                session.surface.inner.window.invalidate()
+            } else if ev.a == LANGUAGE_EVENT {
+                session.app.follow_system_language(shop.Language.of_code(std.text.from_utf8_slice(text) ?? ""))
                 session.surface.inner.window.invalidate()
             } else if ev.a == CART_FILE_EVENT {
                 load_cart(mut session, text)
@@ -338,7 +344,10 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
             session.dark_bars = session.app.is_dark()
             ActivityBridge.fit_bars(session.dark_bars)
         }
-        if session.app.take_link() is .Some(address) { ActivityBridge.open_link(std.bytes.of_str(address).view_of()) }
+        if session.app.take_link() is .Some(address) {
+            let refusal = session.app.say("No app here can open a web page")
+            ActivityBridge.open_link(std.bytes.of_str(address).view_of(), std.bytes.of_str(refusal).view_of())
+        }
         keep(mut session.cart_file, session.app.cart.saved())
         keep(mut session.wallet_file, session.app.wallet.saved())
         keep(mut session.history_file, session.app.history.saved())

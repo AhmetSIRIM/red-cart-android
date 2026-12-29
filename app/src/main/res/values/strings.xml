@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Red Cart</string>
-    <string name="no_browser">No app here can open a web page</string>
 </resources>

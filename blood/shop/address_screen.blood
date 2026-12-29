@@ -45,20 +45,20 @@ priv fn draw_card_button<Msg>(key: str, icon: Icon, label: str, s: ProductScreen
 
 priv fn draw_address_card<Msg>(address: Address, is_chosen: Option<bool>, s: ProductScreen, glyphs: GlyphWidths, send: |AddressListMsg| -> Msg, mut v: ui.View<Msg>) {
     let id = address.id
-    let tag_width = if address.is_default { line_width("Default", s.sizes.small.size, 500u16, glyphs) + 2.0 * DEFAULT_TAG_PAD + SMALL_GAP } else { 0.0 }
+    let tag_width = if address.is_default { line_width(s.say("Default"), s.sizes.small.size, 500u16, glyphs) + 2.0 * DEFAULT_TAG_PAD + SMALL_GAP } else { 0.0 }
     let layout = lay_out_address(.Some(address.clone()), CARD_BUTTONS, tag_width, s, glyphs)
     let tag = v.style(ui.Style { radius: 4.0, bg: .Some(s.palette.accent), pad: ui.Insets.xy(DEFAULT_TAG_PAD, 2.0) })
     let tag_text = text_style(s.palette.on_accent, s.sizes.small.size, ui.FACE_MEDIUM, mut v)
     let touch = touch_style(12.0, s.palette.ink.with_alpha(0.08), mut v)
     let bottom = layout.height - layout.top_height
-    let said = "${layout.spoken}${if address.is_default { ", default" } else { "" }}"
+    let said = "${layout.spoken}${if address.is_default { ", ${s.say("Default")}" } else { "" }}"
     v.stack("$id", ui.Box { h: .Fixed(layout.height) }) { mut v =>
         draw_address_face(layout, CARD_BUTTONS, s, mut v)
         v.decorative()
         if address.is_default {
             v.col("tag-place", ui.Box { h: .Fill, justify: .End }) { mut v =>
                 v.row("tag-row", ui.Box { h: .Fixed(bottom), align: .Center, justify: .End, pad: ui.Insets { right: SCREEN_PAD } }) { mut v =>
-                    v.row("tag", ui.Box { w: .Hug, style: tag }) { mut v => v.text("text", "Default", tag_text) }
+                    v.row("tag", ui.Box { w: .Hug, style: tag }) { mut v => v.text("text", s.say("Default"), tag_text) }
                 }
             }
             v.decorative()
@@ -66,8 +66,8 @@ priv fn draw_address_card<Msg>(address: Address, is_chosen: Option<bool>, s: Pro
         v.button_box("button", said, .Fill, .Fill, touch, send(.Tap { id }))
         if is_chosen is .Some(chosen) { v.describe(if chosen { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "") }
         v.row("actions", ui.Box { h: .Fixed(layout.top_height), align: .Center, justify: .End, pad: ui.Insets { right: SMALL_GAP / 2.0 } }) { mut v =>
-            draw_card_button("edit", .Pencil, "Edit ${address.street}", s, send(.Edit { id }), mut v)
-            draw_card_button("delete", .Bin, "Delete ${address.street}", s, send(.AskToDelete { id }), mut v)
+            draw_card_button("edit", .Pencil, s.say_with("Edit {0}", ["${address.street}"]), s, send(.Edit { id }), mut v)
+            draw_card_button("delete", .Bin, s.say_with("Delete {0}", ["${address.street}"]), s, send(.AskToDelete { id }), mut v)
         }
     }
 }
@@ -76,9 +76,9 @@ priv fn draw_address_card<Msg>(address: Address, is_chosen: Option<bool>, s: Pro
 pub fn draw_address_list<Msg>(book: AddressBook, chosen: Option<u64>, s: ProductScreen, glyphs: GlyphWidths, move back: Msg, send: |AddressListMsg| -> Msg, mut v: ui.View<Msg>) {
     let page = v.style(ui.Style { bg: .Some(s.palette.page) })
     v.col("addresses", ui.Box { h: .Fill, style: page }) { mut v =>
-        draw_page_bar("Shipping Address", s, .Some(move back), .None, mut v)
+        draw_page_bar(s.say("Shipping Address"), s, .Some(move back), .None, mut v)
         if book.addresses.is_empty() {
-            draw_nothing_here(.Pin, "No Addresses Here", s, mut v)
+            draw_nothing_here(.Pin, s.say("No Addresses Here"), s, mut v)
         } else {
             v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
                 v.col("cards", ui.Box { gap: SCREEN_PAD, pad: ui.Insets.all(SCREEN_PAD) }) { mut v =>
@@ -86,7 +86,7 @@ pub fn draw_address_list<Msg>(book: AddressBook, chosen: Option<u64>, s: Product
                 }
             }
         }
-        draw_bottom_button("New Address", s, send(.New), mut v)
+        draw_bottom_button(s.say("New Address"), s, send(.New), mut v)
     }
 }
 
@@ -164,13 +164,13 @@ priv fn draw_area_field<Msg>(area: Option<Area>, s: ProductScreen, glyphs: Glyph
     let text = text_style(s.palette.ink.with_alpha(if area is .Some(_) { 1.0 } else { 0.6 }), size.size, ui.FACE_REGULAR, mut v)
     let touch = touch_style(8.0, s.palette.ink.with_alpha(0.08), mut v)
     v.stack("area", ui.Box { h: .Fixed(height + label_reach(s.sizes)) }) { mut v =>
-        draw_field_edge("Region", height, s, glyphs, mut v)
+        draw_field_edge(s.say("Region"), height, s, glyphs, mut v)
         v.row("face", ui.Box { h: .Fill, align: .Center, justify: .SpaceBetween, pad: ui.Insets { left: FIELD_PAD, top: label_reach(s.sizes), right: SCREEN_PAD } }) { mut v =>
             draw_lines(lines, "text", size.height, .Hug, text, mut v)
             draw_icon(.Forward, "arrow", 16.0, s.palette.ink.with_alpha(0.4), mut v)
         }
         v.decorative()
-        v.button_box("button", "Region: $words", .Fill, .Fill, touch, move open)
+        v.button_box("button", "${s.say("Region")}: $words", .Fill, .Fill, touch, move open)
     }
 }
 
@@ -187,8 +187,8 @@ priv fn draw_default_switch<Msg>(is_default: bool, s: ProductScreen, glyphs: Gly
     let sizes = s.sizes
     let card = card_style(s.palette, 0.0, mut v)
     let width = std.num.max(s.width - 5.0 * SCREEN_PAD - SWITCH_WIDTH, 1.0)
-    let title = break_lines("Set as Default", sizes.heading.size, 400u16, width, 0u16, glyphs)
-    let tip = break_lines("This address will be used for orders first", sizes.body.size, 400u16, width, 0u16, glyphs)
+    let title = break_lines(s.say("Set as Default"), sizes.heading.size, 400u16, width, 0u16, glyphs)
+    let tip = break_lines(s.say("This address will be used for orders first"), sizes.body.size, 400u16, width, 0u16, glyphs)
     let height = std.num.max(title.len().to_f32() * sizes.heading.height + ADDRESS_GAP + tip.len().to_f32() * sizes.body.height + 2.0 * SCREEN_PAD, TOUCH_SIZE)
     let ink = text_style(s.palette.ink, sizes.heading.size, ui.FACE_REGULAR, mut v)
     let second = text_style(s.palette.secondary, sizes.body.size, ui.FACE_REGULAR, mut v)
@@ -202,7 +202,7 @@ priv fn draw_default_switch<Msg>(is_default: bool, s: ProductScreen, glyphs: Gly
             draw_switch(is_default, s, mut v)
         }
         v.decorative()
-        v.button_box("button", "Set as Default: This address will be used for orders first", .Fill, .Fill, touch, move switch)
+        v.button_box("button", s.say("Set as Default: This address will be used for orders first"), .Fill, .Fill, touch, move switch)
         v.describe(if is_default { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
     }
 }
@@ -217,21 +217,21 @@ pub fn draw_address_form<Msg>(form: AddressForm, s: ProductScreen, glyphs: Glyph
         if is_crowded {
             v.rect("status-bar", ui.Box { h: .Fixed(s.safe_area.top), style: status_bar })
         } else {
-            draw_page_bar(if form.id == 0u64 { "Add Address" } else { "Edit Address" }, s, .Some(move back), .None, mut v)
+            draw_page_bar(if form.id == 0u64 { s.say("Add Address") } else { s.say("Edit Address") }, s, .Some(move back), .None, mut v)
         }
         v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
             v.col("cards", ui.Box { gap: SCREEN_PAD, pad: ui.Insets { left: SCREEN_PAD, top: SCREEN_PAD, right: SCREEN_PAD, bottom: SCREEN_PAD + if is_crowded { s.safe_area.bottom } else { 0.0 } } }) { mut v =>
                 v.col("fields", ui.Box { gap: SCREEN_PAD, style: card }) { mut v =>
-                    draw_address_field("contact", "Contact Person", CONTACT_HINT, form.contact, false, line_field_height(s.sizes), s, glyphs, mut v)
-                    draw_address_field("phone", "Phone Number", PHONE_HINT, form.phone, false, line_field_height(s.sizes), s, glyphs, mut v)
+                    draw_address_field("contact", s.say("Contact Person"), s.say(CONTACT_HINT), form.contact, false, line_field_height(s.sizes), s, glyphs, mut v)
+                    draw_address_field("phone", s.say("Phone Number"), s.say(PHONE_HINT), form.phone, false, line_field_height(s.sizes), s, glyphs, mut v)
                     draw_area_field(form.area, s, glyphs, send(.Area { msg: .Open }), mut v)
-                    draw_address_field("street", "Detail Address", STREET_HINT, form.street, true, street_height(form.street, s), s, glyphs, mut v)
+                    draw_address_field("street", s.say("Detail Address"), s.say(STREET_HINT), form.street, true, street_height(form.street, s), s, glyphs, mut v)
                 }
                 draw_default_switch(form.is_default, s, glyphs, send(.SwitchDefault), mut v)
                 // The bar would leave no room for the fields.
-                if is_crowded { draw_main_button("Save", .Fill, s, send(.Save), mut v) }
+                if is_crowded { draw_main_button(s.say("Save"), .Fill, s, send(.Save), mut v) }
             }
         }
-        if !is_crowded { draw_bottom_button("Save", s, send(.Save), mut v) }
+        if !is_crowded { draw_bottom_button(s.say("Save"), s, send(.Save), mut v) }
     }
 }

@@ -48,6 +48,8 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         device.shell("cmd uimode night no")
         device.setOrientationPortrait()
         device.shell("pm clear ${app.id}")
+        // The tests look for English words. Older Android versions, which lack this command, have to be in English.
+        device.shell("cmd locale set-app-locales ${app.id} --locales en")
         if (app == TestedApp.RedCart) server = StubServer()
         if (app == TestedApp.CoolMall) passIntroduction()
     }
@@ -64,9 +66,8 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         device.shell("am force-stop ${app.id}")
     }
 
-    /** CoolMall speaks Chinese at first, and introduces itself on the first start. */
+    /** CoolMall introduces itself on the first start. */
     private fun passIntroduction() {
-        device.shell("cmd locale set-app-locales ${app.id} --locales en")
         start()
         // The introduction ignores a tap that comes while it still moves in.
         repeat(3) { if (find("Skip", APPEARS) != null) tap("Skip") }
@@ -428,6 +429,9 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
     fun turnToPortrait() = rebuildScreen { device.setOrientationPortrait() }
 
     fun useDarkMode() = rebuildScreen { device.shell("cmd uimode night yes") }
+
+    /** What the reader can do in the settings of the phone. */
+    fun speakTurkish() = rebuildScreen { device.shell("cmd locale set-app-locales ${app.id} --locales tr") }
 
     /** Makes a [change] for which Android builds an open screen anew, and waits until the old one is gone. */
     private fun rebuildScreen(change: () -> Unit) {

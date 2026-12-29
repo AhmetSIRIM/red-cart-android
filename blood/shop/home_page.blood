@@ -27,7 +27,7 @@ pub fn Shop.show(mut s: Shop, size: ui.Size, offset: f32) -> Shown {
     if width <= 0.0 || size.h <= 0.0 { return Shown { redraw: false, scroll_by: 0.0 } }
     let has_other_height = !is_category_fitted(s)
     if has_other_height { fit_category(mut s) }
-    let is_fitted = width == s.feed.width && s.text_sizes == s.feed.sizes && !s.glyphs_changed
+    let is_fitted = width == s.feed.width && s.text_sizes == s.feed.sizes && s.language() == s.feed.language && !s.glyphs_changed
     let goes_back = s.restored is .Some(_) && !s.feed.is_waiting()
     if is_fitted && !goes_back { return Shown { redraw: s.feed.show(offset, height) || has_other_height, scroll_by: 0.0 } }
     let anchor = if goes_back { s.restored } else { s.feed.anchor_at(offset) }
@@ -36,7 +36,7 @@ pub fn Shop.show(mut s: Shop, size: ui.Size, offset: f32) -> Shown {
         s.feed.stop_waiting()
     }
     s.glyphs_changed = false
-    s.feed.fit(width, s.text_sizes, s.glyphs)
+    s.feed.fit(width, s.text_sizes, s.language(), s.glyphs)
     let kept = s.feed.offset_of(anchor) ?? offset
     let _ = s.feed.show(kept, height)
     fit_results(mut s)
@@ -59,7 +59,7 @@ priv fn entrance_height(sizes: TextSizes) -> f32 { std.num.max(ENTRANCE_HEIGHT, 
 
 /// What looks like a field above the feed and leads to the page with the real one, laid out as in CoolMall's
 /// `HomeTopAppBar`: see `licenses/CoolMall.txt`.
-priv fn draw_search_entrance<Msg>(sizes: TextSizes, palette: Palette, move open: Msg, mut v: ui.View<Msg>) {
+priv fn draw_search_entrance<Msg>(sizes: TextSizes, language: Language, palette: Palette, move open: Msg, mut v: ui.View<Msg>) {
     let height = entrance_height(sizes)
     let faint = palette.ink.with_alpha(0.6)
     let face = v.style(ui.Style { radius: 12.0, bg: .Some(palette.card) })
@@ -70,18 +70,18 @@ priv fn draw_search_entrance<Msg>(sizes: TextSizes, palette: Palette, move open:
             v.row("face", ui.Box { h: .Fixed(height), gap: 8.0, align: .Center, justify: .Center, style: face }) { mut v =>
                 // Opaque, since the parts of the icon lie on each other.
                 draw_icon(.Search, "icon", ENTRANCE_ICON, palette.card.over_srgb(palette.ink, 0.6), mut v)
-                v.text("text", "Search Products", text)
+                v.text("text", language.say("Search Products"), text)
             }
         }
         v.decorative()
-        v.button_box("button", "Search Products", .Fill, .Fill, touch, move open)
+        v.button_box("button", language.say("Search Products"), .Fill, .Fill, touch, move open)
     }
 }
 
 priv fn draw_home_page(s: Shop, width: f32, mut v: ui.View<Msg>) {
     let page = v.style(ui.Style { pad: ui.Insets { top: s.safe_area.top } })
     v.col("home", ui.Box { h: .Fill, style: page }) { mut v =>
-        draw_search_entrance(s.text_sizes, s.palette, Msg.OpenSearch, mut v)
+        draw_search_entrance(s.text_sizes, s.language(), s.palette, Msg.OpenSearch, mut v)
         if s.feed.is_waiting() {
             let screen = tab_screen(s, width)
             draw_waiting(s.feed.pages.state, screen.height - screen.safe_area.top - home_bar_height(s.text_sizes), screen, s.glyphs, Msg.RetryFeed, mut v)

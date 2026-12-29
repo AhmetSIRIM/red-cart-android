@@ -58,7 +58,7 @@ priv fn draw_marks<Msg>(current: f32, count: u64, accent: ui.Color, mut v: ui.Vi
 }
 
 /// Declares the square photos of [open], and sends what a finger does to them.
-priv fn draw_gallery<Msg>(open: OpenProduct, photos: PhotoStore, width: f32, accent: ui.Color, drag: |ui.DragEvent| -> Msg, mut v: ui.View<Msg>) {
+priv fn draw_gallery<Msg>(open: OpenProduct, photos: PhotoStore, width: f32, accent: ui.Color, language: Language, drag: |ui.DragEvent| -> Msg, mut v: ui.View<Msg>) {
     let shown = open.product.photos()
     let gallery = open.gallery
     let target = gallery.position(width, shown.len())
@@ -87,8 +87,8 @@ priv fn draw_gallery<Msg>(open: OpenProduct, photos: PhotoStore, width: f32, acc
         if shown.len() > 1u64 {
             draw_marks(current, shown.len(), accent, mut v)
             v.decorative()
-            v.text_box(GALLERY_ITEM, "Product photos", .Fill, .Fill, spoken)
-            v.describe(0u8, "${gallery.page + 1u64} of ${shown.len()}")
+            v.text_box(GALLERY_ITEM, language.say("Product photos"), .Fill, .Fill, spoken)
+            v.describe(0u8, language.say_with("{0} of {1}", ["${gallery.page + 1u64}", "${shown.len()}"]))
         }
     }
     if shown.len() > 1u64 { v.on_drag({ ev => .Some(drag(ev)) }) }

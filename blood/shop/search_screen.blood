@@ -65,7 +65,7 @@ priv fn draw_keywords_title<Msg>(key: str, title: str, s: ProductScreen, move cl
             v.stack("clear", ui.Box { w: .Fixed(TOUCH_SIZE), h: .Fixed(TOUCH_SIZE) }) { mut v =>
                 v.row("picture", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v => draw_icon(.Bin, "icon", CLEAR_ICON, s.palette.secondary, mut v) }
                 v.decorative()
-                v.button_box("button", "Clear Search History", .Fill, .Fill, touch, move cleared)
+                v.button_box("button", s.say("Clear Search History"), .Fill, .Fill, touch, move cleared)
             }
         }
     }
@@ -87,10 +87,10 @@ pub fn draw_search_screen<Msg>(search: Search, history: SearchHistory, s: Produc
             v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
                 v.col("groups", ui.Box { pad: ui.Insets { left: SCREEN_PAD, bottom: s.safe_area.bottom + SCREEN_PAD } }) { mut v =>
                     if !history.keywords.is_empty() {
-                        draw_keywords_title("history-title", "Search History", s, .Some(send(.ClearHistory)), mut v)
+                        draw_keywords_title("history-title", s.say("Search History"), s, .Some(send(.ClearHistory)), mut v)
                         draw_tags("history", history.keywords, s, glyphs, { index => send(.Again { index }) }, mut v)
                     }
-                    draw_keywords_title("suggested-title", "Recommended", s, .None, mut v)
+                    draw_keywords_title("suggested-title", s.say("Recommended"), s, .None, mut v)
                     draw_tags("suggested", search.keywords, s, glyphs, { index => send(.Suggested { index }) }, mut v)
                 }
             }

@@ -18,7 +18,7 @@ class MainActivity : Activity() {
         // Blood says how much the bars and the keyboard cover. Older Android versions would also shrink the
         // window, and the shop would make room for them twice.
         WindowCompat.enableEdgeToEdge(window)
-        // A theme change recreates the activity, so this is never out of date.
+        // A change of the theme or the language recreates the activity, so this is never out of date.
         val darkMode = resources.configuration.isInDarkMode()
         connection = savedInstanceState?.let { ServerConnection.stillOpen(it.getInt(CONNECTION)) } ?: ServerConnection(BuildConfig.SERVER_ADDRESS)
         shop = BloodView(this, BloodView.Blending.SRGB).apply {
@@ -32,6 +32,7 @@ class MainActivity : Activity() {
             override fun onViewAttachedToWindow(view: View) {
                 ActivityRequests.attach(this@MainActivity)
                 shop.postEvent(DARK_MODE_EVENT, byteArrayOf(if (darkMode) 1 else 0))
+                shop.postEvent(LANGUAGE_EVENT, resources.configuration.locales[0].language.toByteArray())
                 shop.postEvent(CART_FILE_EVENT, filesDir.resolve("cart").path.toByteArray())
                 shop.postEvent(WALLET_FILE_EVENT, filesDir.resolve("coupons").path.toByteArray())
                 shop.postEvent(HISTORY_FILE_EVENT, filesDir.resolve("searches").path.toByteArray())
@@ -98,6 +99,7 @@ class MainActivity : Activity() {
         const val VERSION_EVENT = -11
         const val FEEDBACK_FILE_EVENT = -12
         const val CHAT_FILE_EVENT = -13
+        const val LANGUAGE_EVENT = -14
         const val CONNECTION = "connection"
         const val PHOTOS = "dummy-data/product-photos"
 

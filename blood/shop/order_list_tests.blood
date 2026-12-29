@@ -41,7 +41,7 @@ test "a tap on an order shows its details, and leaving them leads back to the li
 
 test "a finger chooses a tab with a tap, and none when it moves them" {
     let app = listing_shop(1u64)
-    let length = order_tabs_length(app.text_sizes, app.glyphs)
+    let length = order_tabs_length(app.text_sizes, .English, app.glyphs)
     for (kind, way) in [(ui.DragKind.Start, 0.0f32), (.Move, -60.0), (.End, -60.0)] { list_step(mut app, .SlideTabs { status: .PendingShipment, event: finger(kind, way) }) }
     assert app.order_list.status == .All && app.order_list.tabs.position(length, PHONE.w) == 60.0
     for kind in [ui.DragKind.Start, .End] { list_step(mut app, .SlideTabs { status: .PendingShipment, event: finger(kind, 0.0) }) }
@@ -51,8 +51,8 @@ test "a finger chooses a tab with a tap, and none when it moves them" {
 test "the chosen tab is in the middle, also when it comes back" {
     let app = listing_shop(1u64)
     app.open_orders(.PendingReceipt)
-    let length = order_tabs_length(app.text_sizes, app.glyphs)
-    let (start, end) = order_tab_place(.PendingReceipt, app.text_sizes, app.glyphs)
+    let length = order_tabs_length(app.text_sizes, .English, app.glyphs)
+    let (start, end) = order_tab_place(.PendingReceipt, app.text_sizes, .English, app.glyphs)
     let middle = (start + end - PHONE.w) / 2.0
     assert app.order_list.tabs.position(length, PHONE.w) == middle
     let again = new_shop()

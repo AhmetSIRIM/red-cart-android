@@ -5,7 +5,7 @@ priv const HEIGHT: f32 = 800.0
 
 priv fn opened() -> Feed {
     let feed = Feed.new()
-    feed.fit(WIDTH, TextSizes {}, GlyphWidths.uniform(0.5))
+    feed.fit(WIDTH, TextSizes {}, .English, GlyphWidths.uniform(0.5))
     scroll(mut feed, 0.0)
     feed
 }
@@ -81,7 +81,7 @@ test "the reader comes back to the last card of a page with a whole screen below
     let anchor = FeedAnchor { index: PAGE_SIZE - 1u64, hidden: 0.9 }
     let again = Feed.new()
     again.await_card(anchor.index)
-    again.fit(feed.width, feed.sizes, GlyphWidths.uniform(0.5))
+    again.fit(feed.width, feed.sizes, .English, GlyphWidths.uniform(0.5))
     while again.is_waiting() {
         let .Some(request) = again.next_request() else { break }
         answer(mut again, request)
@@ -99,7 +99,7 @@ test "the reader comes back to a card when the page below it does not come, and 
     assert feed.take(2u64, .None, false, GlyphWidths.uniform(0.5))
     assert !feed.is_waiting()
     feed.stop_waiting()
-    feed.fit(WIDTH, TextSizes {}, GlyphWidths.uniform(0.5))
+    feed.fit(WIDTH, TextSizes {}, .English, GlyphWidths.uniform(0.5))
     let _ = feed.show(feed.content_height() - HEIGHT, HEIGHT)
     feed.pages.retry()
     assert feed.next_request() == .Some(.FeedPage { page: 2u64 }) && !feed.is_waiting()
@@ -111,7 +111,7 @@ test "a place between two cards can be saved" {
     let feed = Feed.new()
     let _ = feed.next_request()
     assert feed.take(1u64, .Some([stub_product(0u64) for _ in 0..4]), true, GlyphWidths.uniform(0.5))
-    feed.fit(400.0, TextSizes {}, GlyphWidths.uniform(0.5))
+    feed.fit(400.0, TextSizes {}, .English, GlyphWidths.uniform(0.5))
     assert feed.cards[2].top == feed.cards[3].top
     let anchor = feed.anchor_at(feed.cards[2].top - 1.0)
     assert anchor == .Some(FeedAnchor { index: 2u64, hidden: 0.0 })
@@ -151,7 +151,7 @@ test "every card on the screen is among the drawn ones" {
 test "a new width places the same products again" {
     let feed = opened()
     let before = feed.cards.len()
-    feed.fit(800.0, TextSizes {}, GlyphWidths.uniform(0.5))
+    feed.fit(800.0, TextSizes {}, .English, GlyphWidths.uniform(0.5))
     assert feed.cards.len() == before
     assert feed.cards[1].top == feed.cards[0].top
     assert feed.card_width() == 382.0
