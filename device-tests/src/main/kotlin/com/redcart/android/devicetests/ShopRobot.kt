@@ -497,6 +497,20 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         touch(MotionEvent.ACTION_UP, x, device.displayHeight * 0.5f, tap, SystemClock.uptimeMillis())
     }
 
+    /** Scrolls fast and goes Back at once, while the page still moves. `back` would first wait until nothing moves. */
+    fun backWhileScrolling() {
+        fling(device.displayWidth / 2f)
+        // The page has to move on its own before it goes.
+        SystemClock.sleep(50 * PATIENCE)
+        val press = SystemClock.uptimeMillis()
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+            instrumentation.uiAutomation.injectInputEvent(KeyEvent(press, SystemClock.uptimeMillis(), action, KeyEvent.KEYCODE_BACK, 0), false)
+        }
+    }
+
+    /** How far down the screen [label] is, once it stands still. */
+    fun heightOf(label: String): Int = onceStill(label) { it.visibleCenter.y }
+
     /**
      * Moves a finger up fast and lifts it, so that the page keeps moving.
      *

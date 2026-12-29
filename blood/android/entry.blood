@@ -5,7 +5,6 @@ priv struct Session {
     app: shop.Shop
     surface: ui.android.Surface<shop.Msg>
     fonts_measured: bool = false
-    fling: shop.FlingWatch = shop.FlingWatch.new()
     screen_reader_on: bool = false
     /// BloodView asks for no tree while much moves, since it would be old at once.
     reader_waits: bool = false
@@ -164,28 +163,6 @@ priv fn send_requests(mut session: Session) needs { ServerBridge } {
     session.surface.inner.window.invalidate()
 }
 
-/// What a touch meets.
-@derive(Copy, Eq)
-priv struct Front {
-    tab: shop.Tab
-    page: Option<shop.Page>
-    /// Tells apart the pages of an order as well.
-    scroll: Option<ui.Id>
-    sheet: bool
-}
-
-priv fn front(app: shop.Shop) -> Front { Front { tab: app.tab, page: app.pages.front(), scroll: app.page_scroll(), sheet: app.sheet_shown() } }
-
-/// Whether the pressed button lies on something that scrolls.
-priv fn presses_scrolled(session: Session) -> bool {
-    let id = session.surface.inner.window.pressed()
-    while session.surface.inner.window.a11y.node(id) is .Some(node) {
-        if node.role is .ScrollView { return true }
-        id = node.parent
-    }
-    false
-}
-
 /// Tells the feed what part of it is on the screen, and asks for a new frame when that changes the picture.
 priv fn fit_feed(mut session: Session, now_ns: u64) {
     let scroll = shop.feed_scroll()
@@ -241,7 +218,6 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
     std.hot.with_box_mut<Session, u32>(handle) { mut session =>
         session.surface.inner.window.prefer(if reduce_motion { .Reduced } else { .Full })
         session.app.wants_stillness = reduce_motion
-        let stop_fling: u32 = 0u32
         if kind == ui.android.EV_EDGES {
             if ui.android.Edges.decode(text) is .Some(edges) {
                 let covered = edges.combined()
@@ -289,21 +265,9 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
             if !turn_photo(mut session, ev, text) && !slide_products(mut session, ev, text) && !replace_writing(mut session, ev, text) { let _ = session.surface.scroll_page(ev) }
         } else if take_edit(mut session, ev, text) {
         } else if kind <= ui.engine.EV_KEY_UP {
-            let before = front(session.app)
             session.app.now_ns = now_ns
             session.app.clock = local_seconds()
-            if session.fling.drops(ev) {
-                stop_fling = ui.android.REQ_STOP_FLING
-            } else {
-                ui.android.route(mut session.surface.inner.window, mut session.app, ev)
-            }
-            if front(session.app) != before { session.fling.page_changed() }
-            // Taking the press back leaves only the stop. A button that stands still, such as those of
-            // the action bar, was meant to be pressed.
-            if session.fling.stopped_by(ev) && presses_scrolled(session) {
-                let release = ui.engine.HostEvent { kind: ui.engine.EV_BLUR, mods: 0u32, a: 0i32, b: 0i32, t_ns: now_ns }
-                ui.android.route(mut session.surface.inner.window, mut session.app, release)
-            }
+            ui.android.route(mut session.surface.inner.window, mut session.app, ev)
         }
         if !session.fonts_measured && host_glyph_widths(handle) is .Some(glyphs) {
             session.app.use_glyphs(move glyphs)
@@ -340,7 +304,7 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
         let editor_bytes = if !session.editor_state.is_empty() { 1u32 } else { 0u32 }
         let rate = frame_rate(mut session, ev)
         session.surface.inner.window.set_frame_rate(rate)
-        session.surface.view_requests(handle, editor_bytes, dirty) | back | stop_fling | pull
+        session.surface.view_requests(handle, editor_bytes, dirty) | back | pull
     }
 }
 

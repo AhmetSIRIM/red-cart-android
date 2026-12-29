@@ -1,5 +1,6 @@
 package com.redcart.android.devicetests
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -134,6 +135,22 @@ class GestureTest {
             shop.waitFor("All Products")
             shop.tapWhileScrolling()
             assertFalse("a product opened at turn $turn", shop.turnsUp("Add to Cart"))
+        }
+    }
+
+    @Test
+    fun aFlingEndsWithItsPage() {
+        shop.start()
+        shop.waitFor("All Products")
+        shop.scrollTo(shop.app.jug)
+        val height = shop.heightOf(shop.app.jug)
+        repeat(3) { turn ->
+            shop.openJug()
+            // A page that is still sliding in would leave the finger to the feed.
+            shop.heightOf("Add to Cart")
+            shop.backWhileScrolling()
+            shop.waitUntilGone("Add to Cart")
+            assertEquals("the feed moved at turn $turn", height, shop.heightOf(shop.app.jug))
         }
     }
 }
