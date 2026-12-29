@@ -1,7 +1,10 @@
 namespace shop
 
 priv const FIRST_GLYPH: u8 = 32u8
-priv const GLYPH_COUNT: u64 = 95u64
+priv const ASCII_COUNT: u64 = 95u64
+/// The letters of Turkish that ASCII lacks.
+priv const MORE_GLYPHS: [str; 12] = ["ç", "ğ", "ı", "ö", "ş", "ü", "Ç", "Ğ", "İ", "Ö", "Ş", "Ü"]
+priv const GLYPH_COUNT: u64 = ASCII_COUNT + 12u64
 
 /// Widths of single characters, as a share of the text size, for laying text out before it is drawn.
 ///
@@ -13,9 +16,24 @@ pub struct GlyphWidths {
     pub ellipsis: f32
 }
 
-/// The printable ASCII characters, in the order the widths are stored.
+/// The printable ASCII characters and then `MORE_GLYPHS`, in the order the widths are stored.
 pub fn measured_glyphs() -> Vec<str> {
-    [std.text.from_utf8_slice([FIRST_GLYPH + i.to_u8()]) ?? "" for i: u64 in 0..GLYPH_COUNT]
+    let glyphs: Vec<str> = [std.text.from_utf8_slice([FIRST_GLYPH + i.to_u8()]) ?? "" for i: u64 in 0..ASCII_COUNT]
+    for glyph in MORE_GLYPHS { glyphs.push(glyph.clone()) }
+    glyphs
+}
+
+/// The place among `measured_glyphs` of the character that begins at [start] in [bytes], if its width is known.
+priv fn glyph_place(bytes: [u8], start: u64) -> Option<u64> {
+    let first = bytes[start]
+    if first >= FIRST_GLYPH && first.to_u64() < FIRST_GLYPH.to_u64() + ASCII_COUNT { return .Some((first - FIRST_GLYPH).to_u64()) }
+    // All of `MORE_GLYPHS` have two bytes.
+    if first < 0xC3u8 || first > 0xC5u8 || start + 1u64 >= bytes.len() { return .None }
+    for i in 0..MORE_GLYPHS.len() {
+        let glyph: [u8] = MORE_GLYPHS[i]
+        if glyph[0] == first && glyph[1] == bytes[start + 1u64] { return .Some(ASCII_COUNT + i) }
+    }
+    .None
 }
 
 /// Every character as wide as [share] of the text size.
@@ -34,11 +52,10 @@ impl ui.tokens.RichMeasurer for GlyphWidths {
             share = g.ellipsis
         } else {
             let bytes: [u8] = text
-            for byte in bytes {
-                if byte >= FIRST_GLYPH && byte.to_u64() < FIRST_GLYPH.to_u64() + GLYPH_COUNT {
-                    let at = (byte - FIRST_GLYPH).to_u64()
+            for i: u64 in 0..bytes.len() {
+                if glyph_place(bytes, i) is .Some(at) {
                     share += if style.weight >= 600u16 { g.bold[at] } else { g.regular[at] }
-                } else if (byte & 0xC0u8) != 0x80u8 {
+                } else if (bytes[i] & 0xC0u8) != 0x80u8 {
                     share += 1.0
                 }
             }
