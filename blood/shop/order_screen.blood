@@ -295,12 +295,15 @@ priv fn remark_height(remark: Writing, s: ProductScreen) -> f32 {
     std.num.clamp(free_height(s) - 2.0 * SCREEN_PAD - 2.0 * REMARK_PAD, line, shown) + 2.0 * REMARK_PAD
 }
 
+/// The font of a field with many lines, which stand as far apart as in the editor that lies over it.
+priv fn written_font(size: LineSize) -> ui.Font { ui.Font { line_height: size.height, ..ui.Font.sized(size.size, ui.FACE_REGULAR) } }
+
 priv fn draw_remark<Msg>(remark: Writing, s: ProductScreen, mut v: ui.View<Msg>) {
     let size = s.sizes.heading
     let card = card_style(s.palette, SCREEN_PAD, mut v)
     let field = v.style(ui.Style {
         radius: 8.0, border_w: 1.0, border: .Some(s.palette.ink.with_alpha(0.6)), bg: .Some(s.palette.card), color: .Some(s.palette.ink)
-        font: ui.Font.sized(size.size, ui.FACE_REGULAR), pad: ui.Insets.all(REMARK_PAD)
+        font: written_font(size), pad: ui.Insets.all(REMARK_PAD)
     })
     v.col("remark", ui.Box { gap: SCREEN_PAD, style: card }) { mut v =>
         draw_title("Order Remark", size.height, s.sizes, s.palette, mut v)

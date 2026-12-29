@@ -264,6 +264,9 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
         } else if kind == ui.android.EV_ACCESS_ACTION {
             if !turn_photo(mut session, ev, text) && !slide_products(mut session, ev, text) && !replace_writing(mut session, ev, text) { let _ = session.surface.scroll_page(ev) }
         } else if take_edit(mut session, ev, text) {
+        } else if kind == ui.android.EV_EDITOR_READY {
+            // From now on `Surface.overlay` leaves out the text below the editor.
+            ui.android.route(mut session.surface.inner.window, mut session.app, ev)
         } else if kind <= ui.engine.EV_KEY_UP {
             session.app.now_ns = now_ns
             session.app.clock = local_seconds()
