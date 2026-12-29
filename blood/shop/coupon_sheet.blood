@@ -189,7 +189,7 @@ priv fn draw_coupon_card<Msg>(index: u64, coupon: Coupon, expanded: bool, offer:
 pub fn draw_coupon_sheet<Msg: std.Clone>(key: str, title: str, c: CouponSheet, coupons: Vec<Coupon>, offers: Vec<CouponOffer>, s: ProductScreen, glyphs: GlyphWidths, send: |CouponMsg| -> Msg, mut v: ui.View<Msg>) {
     let width = sheet_inner_width(s)
     let frame = SheetFrame { title: title.clone(), back: s.palette.page, handle: s.palette.ink.with_alpha(0.1), end_height: 0.0, most_height: COUPONS_HEIGHT }
-    draw_sheet(key, c.sheet, frame, s, send(.Sheet { msg: .Close }), { event => send(.Sheet { msg: .Drag { event } }) }, { mut v =>
+    draw_sheet(key, c.sheet, frame, s, send(.Sheet { msg: .Close }), { mut v => v.on_drag({ event => .Some(send(.Sheet { msg: .Drag { event } })) }) }, { mut v =>
         v.col("cards", ui.Box { gap: GAP, pad: ui.Insets { bottom: 2.0 * GAP } }) { mut v =>
             for i: u64 in 0..coupons.len() {
                 draw_coupon_card(i, coupons[i], c.is_expanded(i), offers[i], width, s, glyphs, send, mut v)

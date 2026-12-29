@@ -18,7 +18,7 @@ test "saved bytes that are cut off, too long, or something else are refused" {
 
 test "a saved order with a damaged byte is refused or can be drawn" {
     let app = ordering_shop()
-    app.write(.Remark, "Привет 😀", ui.FieldSelection {}, 40.0)
+    app.write(.Remark, "Привет 😀", ui.doc.Selection {}, 40.0)
     let state = app.saved_state(0.0)
     for at: u64 in 0..state.len() {
         for value in [0u8, 1u8, 127u8, 128u8, 255u8] {

@@ -5,10 +5,13 @@ priv struct Session {
     app: shop.Shop
     surface: ui.android.Surface<shop.Msg>
     fonts_measured: bool = false
-    fling: shop.FlingWatch = shop.FlingWatch.new()
     screen_reader_on: bool = false
+    /// BloodView asks for no tree while much moves, since it would be old at once.
+    reader_waits: bool = false
     /// Which connection carries the requests. None until MainActivity sends its number.
     connection: Option<i32> = .None
+    /// Since when a spinner turns and the reader does nothing.
+    waiting_since: Option<u64> = .None
     /// What Android gets to keep while it recreates the activity.
     saved_state: Vec<u8> = []
     cart_file: KeptFile = KeptFile { name: "cart" }
@@ -134,6 +137,23 @@ priv fn take_answer(mut session: Session, bytes: [u8]) needs { AndroidLog } {
     if session.app.take_answer(move answer) { session.surface.inner.window.invalidate() }
 }
 
+/// Long enough for a page to slide in. A fling comes as events that scroll, so the wait begins after it.
+priv const SETTLE_NS: u64 = 500_000_000u64
+
+/// The usual rate while the reader only waits, since a spinner needs no more. While something moves at the highest rate,
+/// BloodView also keeps the tree from services other than a screen reader that explores by touch, so they would not hear
+/// that the page is loading.
+priv fn frame_rate(mut session: Session, ev: ui.engine.HostEvent) -> ui.FrameRate {
+    if !session.app.shows_spinner() {
+        session.waiting_since = .None
+        return .Auto
+    }
+    let comes_alone = ev.kind == ui.engine.EV_TICK || ev.kind == ui.android.EV_ACCESS || ev.kind == ui.android.EV_EXTERNAL
+    let since = if comes_alone { session.waiting_since ?? ev.t_ns } else { ev.t_ns }
+    session.waiting_since = .Some(since)
+    if ev.t_ns > since + SETTLE_NS { .Normal } else { .Auto }
+}
+
 priv fn send_requests(mut session: Session) needs { ServerBridge } {
     let .Some(connection) = session.connection else { return }
     let requests = session.app.take_requests()
@@ -141,28 +161,6 @@ priv fn send_requests(mut session: Session) needs { ServerBridge } {
     for request in requests { ServerBridge.ask(connection, request.packed().view_of()) }
     // Whoever waits for an answer shows it.
     session.surface.inner.window.invalidate()
-}
-
-/// What a touch meets.
-@derive(Copy, Eq)
-priv struct Front {
-    tab: shop.Tab
-    page: Option<shop.Page>
-    /// Tells apart the pages of an order as well.
-    scroll: Option<ui.Id>
-    sheet: bool
-}
-
-priv fn front(app: shop.Shop) -> Front { Front { tab: app.tab, page: app.pages.front(), scroll: app.page_scroll(), sheet: app.sheet_shown() } }
-
-/// Whether the pressed button lies on something that scrolls.
-priv fn presses_scrolled(session: Session) -> bool {
-    let id = session.surface.inner.window.pressed()
-    while session.surface.inner.window.a11y.node(id) is .Some(node) {
-        if node.role is .ScrollView { return true }
-        id = node.parent
-    }
-    false
 }
 
 /// Tells the feed what part of it is on the screen, and asks for a new frame when that changes the picture.
@@ -193,6 +191,12 @@ priv fn fit_page(mut session: Session, now_ns: u64) {
     if session.app.take_groups_place(session.surface.inner.window.scroll_of(groups)) is .Some(offset) { scroll_to(mut session, groups, offset, now_ns) }
 }
 
+/// Keeps the latest frame as TalkBack reads it.
+priv fn show_reader(mut session: Session) {
+    let actions = reader_actions(session.app)
+    session.reader_tree = session.surface.project_reader(actions.view_of())
+}
+
 /// Lets the shop ask for the rest of a list before the reader gets to its end. Only right after a layout, since an older
 /// one does not know what came last.
 priv fn look_for_list_end(mut session: Session) {
@@ -205,16 +209,15 @@ priv fn look_for_list_end(mut session: Session) {
 pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, reduce_motion: bool, text: [u8]) -> u32 {
     let ev = ui.engine.HostEvent { kind, mods, a, b, t_ns: now_ns }
     // An exported function gets file access only when it provides everything itself.
-    provide { ui.WindowHost, AndroidLog, ServerBridge, std.sys.SystemFs, std.sys.Clock.Live } { handle_event(handle, ev, reduce_motion, text) }
+    provide { ui.WindowHost, ui.AndroidViewHost, AndroidLog, ServerBridge, std.sys.SystemFs, std.sys.Clock.Live } { handle_event(handle, ev, reduce_motion, text) }
 }
 
-priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, text: [u8]) -> u32 needs { ui.WindowHost, AndroidLog, ServerBridge, std.sys.Fs, std.sys.Clock } {
+priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, text: [u8]) -> u32 needs { ui.WindowHost, ui.AndroidViewHost, AndroidLog, ServerBridge, std.sys.Fs, std.sys.Clock } {
     let kind = ev.kind
     let now_ns = ev.t_ns
     std.hot.with_box_mut<Session, u32>(handle) { mut session =>
         session.surface.inner.window.prefer(if reduce_motion { .Reduced } else { .Full })
         session.app.wants_stillness = reduce_motion
-        let stop_fling: u32 = 0u32
         if kind == ui.android.EV_EDGES {
             if ui.android.Edges.decode(text) is .Some(edges) {
                 let covered = edges.combined()
@@ -255,26 +258,16 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
             }
         } else if kind == ui.android.EV_ACCESS {
             session.screen_reader_on = session.surface.reader_enabled(ev)
-            session.reader_tree.clear()
+            session.reader_waits = session.screen_reader_on && ev.b != 0
+            // Android reads the tree right after the wait, without a frame in between.
+            if !session.screen_reader_on { session.reader_tree.clear() } else if !session.reader_waits { show_reader(mut session) }
         } else if kind == ui.android.EV_ACCESS_ACTION {
             if !turn_photo(mut session, ev, text) && !slide_products(mut session, ev, text) && !replace_writing(mut session, ev, text) { let _ = session.surface.scroll_page(ev) }
         } else if take_edit(mut session, ev, text) {
         } else if kind <= ui.engine.EV_KEY_UP {
-            let before = front(session.app)
             session.app.now_ns = now_ns
             session.app.clock = local_seconds()
-            if session.fling.drops(ev) {
-                stop_fling = ui.android.REQ_STOP_FLING
-            } else {
-                ui.android.route(mut session.surface.inner.window, mut session.app, ev)
-            }
-            if front(session.app) != before { session.fling.page_changed() }
-            // Taking the press back leaves only the stop. A button that stands still, such as those of
-            // the action bar, was meant to be pressed.
-            if session.fling.stopped_by(ev) && presses_scrolled(session) {
-                let release = ui.engine.HostEvent { kind: ui.engine.EV_BLUR, mods: 0u32, a: 0i32, b: 0i32, t_ns: now_ns }
-                ui.android.route(mut session.surface.inner.window, mut session.app, release)
-            }
+            ui.android.route(mut session.surface.inner.window, mut session.app, ev)
         }
         if !session.fonts_measured && host_glyph_widths(handle) is .Some(glyphs) {
             session.app.use_glyphs(move glyphs)
@@ -292,10 +285,7 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
             fit_page(mut session, now_ns)
             look_for_list_end(mut session)
             open_next_photo(mut session, handle)
-            if session.screen_reader_on {
-                let actions = reader_actions(session.app)
-                session.reader_tree = session.surface.project_reader(actions.view_of())
-            }
+            if session.screen_reader_on && !session.reader_waits { show_reader(mut session) }
         }
         send_requests(mut session)
         keep(mut session.cart_file, session.app.cart.saved())
@@ -312,7 +302,9 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
         session.editor_state = editor_state(session)
         // Any number but zero opens the keyboard.
         let editor_bytes = if !session.editor_state.is_empty() { 1u32 } else { 0u32 }
-        session.surface.requests(editor_bytes, dirty) | back | stop_fling | pull
+        let rate = frame_rate(mut session, ev)
+        session.surface.inner.window.set_frame_rate(rate)
+        session.surface.view_requests(handle, editor_bytes, dirty) | back | pull
     }
 }
 
