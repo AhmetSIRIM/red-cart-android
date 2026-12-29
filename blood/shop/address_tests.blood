@@ -1,0 +1,56 @@
+namespace shop
+
+priv fn stub_area() -> Area { Area { province: "Coast", city: "Port", district: "North" } }
+
+priv fn stub_address(id: u64) -> Address { Address { id, area: stub_area(), street: "1 Main Street", contact: "Kim", phone: "555 0100" } }
+
+test "only one address is the default" {
+    let book = AddressBook {}
+    assert book.preferred() is .None
+    let first = book.keep(Address { is_default: true, ..stub_address(0u64) })
+    let second = book.keep(Address { is_default: true, ..stub_address(0u64) })
+    assert first.id != second.id && book.preferred() == .Some(second.clone())
+    assert !book.addresses[0].is_default
+    let _ = book.keep(Address { is_default: false, ..second.clone() })
+    assert book.preferred() is .Some(found) && found.id == first.id
+}
+
+test "a kept address changes in its place, and an id is not given twice" {
+    let book = AddressBook { addresses: [stub_address(1u64), stub_address(2u64)] }
+    let _ = book.keep(Address { contact: "Lee", ..stub_address(1u64) })
+    assert book.addresses.len() == 2u64 && book.addresses[0].contact == "Lee"
+    book.remove(1u64)
+    assert book.find(1u64) is .None && book.keep(stub_address(0u64)).id == 3u64
+}
+
+test "addresses survive a restart, also when there are none" {
+    let book = AddressBook { addresses: [stub_address(4u64), Address { is_default: true, ..stub_address(7u64) }] }
+    assert AddressBook.restored(book.saved().view_of()) == .Some(book)
+    let empty = AddressBook {}
+    assert AddressBook.restored(empty.saved().view_of()) == .Some(empty)
+}
+
+test "a file that holds no addresses is refused" {
+    let twice = AddressBook { addresses: [stub_address(1u64), stub_address(1u64)] }
+    let unnamed = AddressBook { addresses: [stub_address(0u64)] }
+    let highest = AddressBook { addresses: [stub_address(std.u64.MAX)] }
+    let blank = AddressBook { addresses: [Address { contact: "", ..stub_address(1u64) }] }
+    let long = AddressBook { addresses: [Address { street: "a".repeat(MOST_STREET_BYTES + 1u64), ..stub_address(1u64) }] }
+    let defaults = AddressBook { addresses: [Address { is_default: true, ..stub_address(1u64) }, Address { is_default: true, ..stub_address(2u64) }] }
+    let many = AddressBook { addresses: [stub_address(i) for i: u64 in 1..=MOST_ADDRESSES + 1u64] }
+    let app = new_shop()
+    let before = app.addresses.saved()
+    for wrong in [twice.saved(), unnamed.saved(), highest.saved(), blank.saved(), long.saved(), defaults.saved(), many.saved(), std.bytes.of_str("garbage")] {
+        assert !app.restore_addresses(wrong.view_of())
+    }
+    assert app.addresses.saved() == before
+}
+
+test "an order keeps its address when the address changes later" {
+    let app = ordering_shop()
+    order_step(mut app, .Submit)
+    let id = app.addresses.addresses[0].id
+    let _ = app.addresses.keep(Address { contact: "Lee", ..stub_address(id) })
+    assert app.orders.orders[0].address is .Some(address) && address.contact == "Kim"
+    assert OrderBook.restored(app.orders.saved().view_of()) is .Some(again) && again.orders[0].address is .Some(kept) && kept.contact == "Kim"
+}

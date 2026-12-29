@@ -8,6 +8,8 @@ priv const BIG_PRICE_RATIO: f32 = 3.0
 priv const REMARK_LINES: f32 = 3.0
 priv const MOST_REMARK_LINES: f32 = 5.0
 priv const REMARK_PAD: f32 = 16.0
+/// What the arrow on the card with the address takes of its width.
+priv const ADDRESS_ARROW: f32 = 24.0
 /// On a page with less free height, the keyboard and the bars together would hide the remark.
 priv const CROWDED_HEIGHT: f32 = 280.0
 pub const REMARK_HINT: str = "Optional, visible to merchant after payment"
@@ -53,24 +55,6 @@ priv fn lay_out_goods(order: Order, s: ProductScreen, glyphs: GlyphWidths) -> Ve
     cards
 }
 
-/// The address broken into lines, so that its height is known before it is drawn.
-priv struct AddressLayout {
-    district: Vec<str>
-    street: Vec<str>
-    contact: Vec<str>
-    height: f32
-}
-
-priv fn lay_out_address(address: Address, s: ProductScreen, glyphs: GlyphWidths) -> AddressLayout {
-    let sizes = s.sizes
-    let width = std.num.max(s.width - 4.0 * SCREEN_PAD, 1.0)
-    let district = break_lines(address.district, sizes.title.size, 400u16, width, 0u16, glyphs)
-    let street = break_lines(address.street, sizes.body.size, 400u16, width, 0u16, glyphs)
-    let contact = break_lines("${address.contact}    ${address.phone}", sizes.body.size, 400u16, width, 0u16, glyphs)
-    let top = district.len().to_f32() * sizes.title.height + 4.0 + street.len().to_f32() * sizes.body.height
-    AddressLayout { district, street, height: top + 4.0 * SCREEN_PAD + 0.5 + contact.len().to_f32() * sizes.body.height, contact }
-}
-
 /// Which goods cards are close enough to the screen to be drawn, as the first one and the one after the last.
 priv fn goods_in_view(cards: Vec<GoodsCard>, address_height: f32, offset: f32, height: f32) -> (u64, u64) {
     let top = 2.0 * SCREEN_PAD + address_height
@@ -88,19 +72,19 @@ priv fn goods_in_view(cards: Vec<GoodsCard>, address_height: f32, offset: f32, h
 }
 
 /// Whether other goods have to be drawn at the scroll position [to] than at [from].
-pub fn brings_other_goods(order: Order, address: Address, from: f32, to: f32, s: ProductScreen, glyphs: GlyphWidths) -> bool {
+pub fn brings_other_goods(order: Order, from: f32, to: f32, s: ProductScreen, glyphs: GlyphWidths) -> bool {
     if order.page == .Pay { return false }
     let cards = lay_out_goods(order, s, glyphs)
-    let above = lay_out_address(address, s, glyphs).height
+    let above = address_layout(order, s, glyphs).height
     goods_in_view(cards, above, from, s.height) != goods_in_view(cards, above, to, s.height)
 }
 
 /// The photos of the drawn goods, from top to bottom.
-pub fn order_photos(order: Order, address: Address, offset: f32, s: ProductScreen, glyphs: GlyphWidths) -> Vec<Photo> {
+pub fn order_photos(order: Order, offset: f32, s: ProductScreen, glyphs: GlyphWidths) -> Vec<Photo> {
     let photos: Vec<Photo> = []
     if order.page == .Pay { return photos }
     let cards = lay_out_goods(order, s, glyphs)
-    let (first, end) = goods_in_view(cards, lay_out_address(address, s, glyphs).height, offset, s.height)
+    let (first, end) = goods_in_view(cards, address_layout(order, s, glyphs).height, offset, s.height)
     if first == end { return photos }
     for at in cards[first].first..cards[end - 1u64].end {
         photos.push(order.lines[at].spec.photo)
@@ -108,26 +92,27 @@ pub fn order_photos(order: Order, address: Address, offset: f32, s: ProductScree
     photos
 }
 
-priv fn draw_address<Msg>(address: Address, layout: AddressLayout, s: ProductScreen, mut v: ui.View<Msg>) {
-    let sizes = s.sizes
-    let card = card_style(s.palette, 0.0, mut v)
-    let line = v.style(ui.Style { bg: .Some(s.palette.outline) })
-    let ink = text_style(s.palette.ink, sizes.title.size, ui.FACE_REGULAR, mut v)
-    let second = text_style(s.palette.secondary, sizes.body.size, ui.FACE_REGULAR, mut v)
-    let spoken = spoken_style(mut v)
+priv fn address_layout(order: Order, s: ProductScreen, glyphs: GlyphWidths) -> AddressLayout {
+    lay_out_address(order.address, if order.page == .Confirm { ADDRESS_ARROW } else { 0.0 }, 0.0, s, glyphs)
+}
+
+/// Where [order] goes. A tap on it sends [choose] as long as the reader can still change it.
+priv fn draw_order_address<Msg>(order: Order, layout: AddressLayout, s: ProductScreen, move choose: Msg, mut v: ui.View<Msg>) {
+    let is_open = order.page == .Confirm
+    let said = if order.address is .Some(_) { "Shipping to ${layout.spoken}" } else { layout.spoken.clone() }
     v.stack("address", ui.Box { h: .Fixed(layout.height) }) { mut v =>
-        v.col("face", ui.Box { h: .Fixed(layout.height), style: card }) { mut v =>
-            v.col("place", ui.Box { gap: 4.0, pad: ui.Insets.all(SCREEN_PAD) }) { mut v =>
-                draw_lines(layout.district, "district", sizes.title.height, .Fill, ink, mut v)
-                draw_lines(layout.street, "street", sizes.body.height, .Fill, second, mut v)
-            }
-            v.rect("line", ui.Box { h: .Fixed(0.5), style: line })
-            v.col("person", ui.Box { pad: ui.Insets.all(SCREEN_PAD) }) { mut v =>
-                draw_lines(layout.contact, "contact", sizes.body.height, .Fill, second, mut v)
-            }
-        }
+        draw_address_face(layout, if is_open { ADDRESS_ARROW } else { 0.0 }, s, mut v)
         v.decorative()
-        v.text_box("spoken", "Shipping to ${address.contact}, ${address.street}, ${address.district}, ${address.phone}", .Fill, .Fill, spoken)
+        if is_open {
+            v.row("arrow-place", ui.Box { h: .Fixed(layout.top_height), align: .Center, justify: .End, pad: ui.Insets { right: SCREEN_PAD } }) { mut v => draw_icon(.Forward, "arrow", 16.0, s.palette.ink.with_alpha(0.4), mut v) }
+            v.decorative()
+        }
+        if is_open {
+            let touch = touch_style(12.0, s.palette.ink.with_alpha(0.08), mut v)
+            v.button_box("button", said, .Fill, .Fill, touch, move choose)
+        } else {
+            v.text_box("spoken", said, .Fill, .Fill, spoken_style(mut v))
+        }
     }
 }
 
@@ -233,12 +218,13 @@ priv fn draw_order_row<Msg>(key: str, icon: Option<Icon>, name: str, value: RowV
             }
         }
         v.decorative()
+        let spoken_words = if said.is_empty() { name.clone() } else { "${name}: ${said}" }
         if move pressed is .Some(pressed) {
             let touch = touch_style(0.0, s.palette.ink.with_alpha(0.08), mut v)
-            v.button_box("button", "${name}: ${said}", .Fill, .Fill, touch, move pressed)
+            v.button_box("button", spoken_words, .Fill, .Fill, touch, move pressed)
         } else {
             let spoken = spoken_style(mut v)
-            v.text_box("spoken", "${name}: ${said}", .Fill, .Fill, spoken)
+            v.text_box("spoken", spoken_words, .Fill, .Fill, spoken)
         }
     }
 }
@@ -295,12 +281,15 @@ priv fn remark_height(remark: Writing, s: ProductScreen) -> f32 {
     std.num.clamp(free_height(s) - 2.0 * SCREEN_PAD - 2.0 * REMARK_PAD, line, shown) + 2.0 * REMARK_PAD
 }
 
+/// The font of a field with many lines, which stand as far apart as in the editor that lies over it.
+priv fn written_font(size: LineSize) -> ui.Font { ui.Font { line_height: size.height, ..ui.Font.sized(size.size, ui.FACE_REGULAR) } }
+
 priv fn draw_remark<Msg>(remark: Writing, s: ProductScreen, mut v: ui.View<Msg>) {
     let size = s.sizes.heading
     let card = card_style(s.palette, SCREEN_PAD, mut v)
     let field = v.style(ui.Style {
         radius: 8.0, border_w: 1.0, border: .Some(s.palette.ink.with_alpha(0.6)), bg: .Some(s.palette.card), color: .Some(s.palette.ink)
-        font: ui.Font.sized(size.size, ui.FACE_REGULAR), pad: ui.Insets.all(REMARK_PAD)
+        font: written_font(size), pad: ui.Insets.all(REMARK_PAD)
     })
     v.col("remark", ui.Box { gap: SCREEN_PAD, style: card }) { mut v =>
         draw_title("Order Remark", size.height, s.sizes, s.palette, mut v)
@@ -419,7 +408,7 @@ pub fn order_scroll_in(screen: ui.Id, page: OrderPage) -> ui.Id { screen.child(p
 pub fn remark_field_in(screen: ui.Id) -> ui.Id { order_scroll_in(screen, .Confirm).child("cards").child("remark").child("field") }
 
 /// Declares the page of [order] that is shown, with only those goods that are near the scroll position [offset].
-pub fn draw_order_screen<Msg>(order: Order, address: Address, offset: f32, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, send: |OrderMsg| -> Msg, mut v: ui.View<Msg>) {
+pub fn draw_order_screen<Msg>(order: Order, offset: f32, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, send: |OrderMsg| -> Msg, mut v: ui.View<Msg>) {
     let page = v.style(ui.Style { bg: .Some(s.palette.page) })
     let total = order.total()
     let title = match order.page { .Confirm => "Confirm Order", .Pay => "Checkout", .Detail => if order.paid_at is .Some(_) { "Pending Shipment" } else { "Pending Payment" } }
@@ -437,10 +426,10 @@ pub fn draw_order_screen<Msg>(order: Order, address: Address, offset: f32, photo
                 if order.page == .Pay {
                     draw_pay_methods(order.method, total, s, glyphs, send, mut v)
                 } else {
-                    let place = lay_out_address(address, s, glyphs)
+                    let place = address_layout(order, s, glyphs)
                     let cards = lay_out_goods(order, s, glyphs)
                     let (first, end) = goods_in_view(cards, place.height, offset, s.height)
-                    draw_address(address, place, s, mut v)
+                    draw_order_address(order, place, s, send(.ChooseAddress), mut v)
                     for i: u64 in 0..cards.len() {
                         let product = order.lines[cards[i].first].product
                         if i >= first && i < end {

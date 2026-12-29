@@ -179,6 +179,25 @@ class LifecycleTest {
     }
 
     @Test
+    fun aHalfWrittenAddressSurvivesARotationAndAStop() {
+        assumeTrue("CoolMall asks to log in before it shows any of this", shop.app == TestedApp.RedCart)
+        shop.start()
+        shop.openAddresses()
+        shop.writeAddress()
+        shop.turnToLandscape()
+        shop.turnToPortrait()
+        shop.waitForField("Ada Fox")
+        shop.killInBackground()
+        shop.start()
+        shop.waitForField("Ada Fox")
+        shop.waitForField("555 0177")
+        shop.waitFor("Region: Windmill Lane, Tarrow, Eastvale")
+        shop.back()
+        shop.waitUntilGone("Add Address")
+        shop.waitFor("New Address")
+    }
+
+    @Test
     fun whatIsTypedAndTheSearchHistorySurviveWhenAndroidStopsTheApp() {
         assumeTrue("asks for what only our app calls so", shop.app == TestedApp.RedCart)
         shop.start()

@@ -123,6 +123,25 @@ class AccessibilityTest {
     }
 
     @Test
+    fun theAddressesPassGooglesChecks() {
+        assumeTrue("CoolMall asks to log in before it shows any of this", shop.app == TestedApp.RedCart)
+        shop.start()
+        shop.openAddresses()
+        assertNoProblems()
+        shop.tap("Delete 12 Lantern Street, second floor")
+        shop.waitFor("Cancel")
+        assertNoProblems()
+        shop.back()
+        shop.waitUntilGone("Cancel")
+        shop.tap("Edit 12 Lantern Street, second floor")
+        shop.waitFor("Edit Address")
+        assertNoProblems()
+        shop.tap("Region: Harbor Quarter, Port Marlow, Westmark")
+        shop.waitFor("Please select region")
+        assertNoProblems()
+    }
+
+    @Test
     fun theReviewsPassGooglesChecks() {
         shop.start()
         shop.openJug()

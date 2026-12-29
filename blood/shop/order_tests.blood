@@ -29,7 +29,7 @@ test "buying now leads through the order to its details" {
     let labels = screen_labels(app)
     assert labels.contains("Confirm Order") && labels.contains("Small, ¥1190.00, quantity 3")
     assert labels.contains("Total: ¥3570.00")
-    assert labels.contains("Shipping to Kim, 1 Main Street, North, 555 0100")
+    assert labels.contains("Shipping to Kim, 1 Main Street, North, Port, Coast, 555 0100")
     order_step(mut app, .Submit)
     assert screen_labels(app).contains("Pay ¥3570")
     order_step(mut app, .ChooseMethod { index: 1u64 })
@@ -78,7 +78,7 @@ test "only what was ordered leaves the cart" {
 
 test "a coupon counts only for an order that is large enough, and is spent once" {
     let app = opened_shop(1u64)
-    app.order = .Some(Order { lines: [stub_order_line(1u64, 0u64, 1u64, 300u64)] })
+    app.order = .Some(Order { address: app.addresses.preferred(), lines: [stub_order_line(1u64, 0u64, 1u64, 300u64)] })
     app.pages.open(.Order)
     order_step(mut app, .Coupon { msg: .Open })
     assert !app.sheet_shown()

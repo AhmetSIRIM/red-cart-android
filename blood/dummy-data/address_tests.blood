@@ -1,0 +1,14 @@
+namespace dummy_data
+
+test "the first address lies in a region the reader can choose" {
+    let book = addresses()
+    let area = book.addresses[0].area
+    let found = false
+    for province in provinces() {
+        for city in province.cities {
+            assert !city.districts.is_empty()
+            if province.name == area.province && city.name == area.city { found = city.districts.contains(area.district) }
+        }
+    }
+    assert found && shop.AddressBook.restored(book.saved().view_of()) == .Some(book)
+}

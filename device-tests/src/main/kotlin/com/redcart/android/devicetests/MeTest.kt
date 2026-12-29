@@ -5,7 +5,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 
-/** The tab about the reader, and the orders it leads to. */
+/** The tab about the reader, and the orders and addresses it leads to. */
 class MeTest {
     @get:Rule
     val shop = ShopRobot()
@@ -63,6 +63,49 @@ class MeTest {
         shop.waitFor("My Orders: View All")
     }
 
+    @Test
+    fun aNewAddressIsStillThereAfterTheAppWasKilledAndTakesAnOrder() {
+        shop.start()
+        shop.openAddresses()
+        shop.writeAddress()
+        shop.tap("Save")
+        shop.waitUntilGone("Add Address")
+        shop.waitForAll("Ada Fox", "7 Mill Road")
+        shop.kill()
+        shop.start()
+        shop.openJug()
+        shop.startOrder()
+        shop.waitForAll("Shipping to Robin Vale")
+        shop.tap(shop.labels().first { it.startsWith("Shipping to Robin Vale") })
+        shop.waitFor("New Address")
+        shop.waitForAll("Ada Fox", "7 Mill Road")
+        shop.tap(shop.labels().first { it.startsWith("Ada Fox") })
+        shop.waitUntilGone("New Address")
+        shop.waitForAll("Shipping to Ada Fox")
+        shop.tap("Submit Order")
+        shop.waitFor("Pay ¥200")
+    }
+
+    @Test
+    fun anAddressGoesOnlyAfterAQuestion() {
+        shop.start()
+        shop.openAddresses()
+        shop.tap(DELETE)
+        shop.waitFor("Cancel")
+        shop.back()
+        shop.waitUntilGone("Cancel")
+        shop.tap(DELETE)
+        shop.tap("Delete")
+        shop.waitFor("No Addresses Here")
+        shop.back()
+        shop.waitUntilGone("New Address")
+        shop.tap("Home")
+        shop.openJug()
+        shop.startOrder()
+        shop.tap("Submit Order")
+        shop.waitFor("Please select shipping address")
+    }
+
     /** From nothing to an order that is not paid. */
     private fun orderAJug() {
         shop.start()
@@ -70,5 +113,9 @@ class MeTest {
         shop.startOrder()
         shop.tap("Submit Order")
         shop.waitFor("Pay ¥200")
+    }
+
+    private companion object {
+        const val DELETE = "Delete 12 Lantern Street, second floor"
     }
 }

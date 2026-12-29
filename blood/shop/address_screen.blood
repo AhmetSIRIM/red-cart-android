@@ -1,0 +1,241 @@
+/// The page with all addresses and the page to write one on, laid out as CoolMall's `AddressListScreen` and
+/// `AddressDetailScreen`: see `licenses/CoolMall.txt`.
+namespace shop
+
+/// The round face of a button on a card, and its icon.
+priv const CARD_BUTTON: f32 = 32.0
+priv const CARD_BUTTON_ICON: f32 = 18.0
+priv const DEFAULT_TAG_PAD: f32 = 6.0
+priv const CARD_BUTTONS: f32 = 2.0 * TOUCH_SIZE
+/// The street shows at least and at most this many lines at once.
+priv const STREET_LINES: f32 = 3.0
+priv const MOST_STREET_LINES: f32 = 5.0
+priv const FIELD_PAD: f32 = 16.0
+priv const SWITCH_WIDTH: f32 = 52.0
+priv const SWITCH_HEIGHT: f32 = 32.0
+
+pub const CONTACT_HINT: str = "Please enter contact person"
+pub const PHONE_HINT: str = "Please enter phone number"
+priv const AREA_HINT: str = "Please select region"
+pub const STREET_HINT: str = "Street, building number, etc."
+
+pub fn address_list_scroll_in(screen: ui.Id) -> ui.Id { screen.child("addresses").child("scroll") }
+
+pub fn address_scroll_in(screen: ui.Id) -> ui.Id { screen.child("address").child("scroll") }
+
+priv fn address_field_in(screen: ui.Id, key: str) -> ui.Id { address_scroll_in(screen).child("cards").child("fields").child(key).child("place").child("field") }
+
+/// The main button in a bar at the bottom of a page.
+priv fn draw_bottom_button<Msg>(label: str, s: ProductScreen, move pressed: Msg, mut v: ui.View<Msg>) {
+    let bar = v.style(ui.Style { bg: .Some(s.palette.card), shadow_blur: 8.0, shadow_alpha: 0.12, pad: ui.Insets { left: SCREEN_PAD, top: SMALL_GAP, right: SCREEN_PAD, bottom: SMALL_GAP + s.safe_area.bottom } })
+    v.row("bottom", ui.Box { style: bar }) { mut v => draw_main_button(label, .Fill, s, move pressed, mut v) }
+}
+
+priv fn draw_card_button<Msg>(key: str, icon: Icon, label: str, s: ProductScreen, move pressed: Msg, mut v: ui.View<Msg>) {
+    let disc = v.style(ui.Style { corners: .Circle, bg: .Some(s.palette.inset) })
+    let touch = touch_style(TOUCH_SIZE / 2.0, s.palette.ink.with_alpha(0.08), mut v)
+    v.stack(key, ui.Box { w: .Fixed(TOUCH_SIZE), h: .Fixed(TOUCH_SIZE) }) { mut v =>
+        v.row("place", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
+            v.row("disc", ui.Box { w: .Fixed(CARD_BUTTON), h: .Fixed(CARD_BUTTON), align: .Center, justify: .Center, style: disc }) { mut v => draw_icon(icon, "icon", CARD_BUTTON_ICON, s.palette.ink.with_alpha(0.5), mut v) }
+        }
+        v.decorative()
+        v.button_box("button", label, .Fill, .Fill, touch, move pressed)
+    }
+}
+
+priv fn draw_address_card<Msg>(address: Address, is_chosen: Option<bool>, s: ProductScreen, glyphs: GlyphWidths, send: |AddressListMsg| -> Msg, mut v: ui.View<Msg>) {
+    let id = address.id
+    let tag_width = if address.is_default { line_width("Default", s.sizes.small.size, 500u16, glyphs) + 2.0 * DEFAULT_TAG_PAD + SMALL_GAP } else { 0.0 }
+    let layout = lay_out_address(.Some(address.clone()), CARD_BUTTONS, tag_width, s, glyphs)
+    let tag = v.style(ui.Style { radius: 4.0, bg: .Some(accent_color()), pad: ui.Insets.xy(DEFAULT_TAG_PAD, 2.0) })
+    let tag_text = text_style(ui.Color.from_rgb(0xFFFFFFu32, 1.0), s.sizes.small.size, ui.FACE_MEDIUM, mut v)
+    let touch = touch_style(12.0, s.palette.ink.with_alpha(0.08), mut v)
+    let bottom = layout.height - layout.top_height
+    let said = "${layout.spoken}${if address.is_default { ", default" } else { "" }}"
+    v.stack("$id", ui.Box { h: .Fixed(layout.height) }) { mut v =>
+        draw_address_face(layout, CARD_BUTTONS, s, mut v)
+        v.decorative()
+        if address.is_default {
+            v.col("tag-place", ui.Box { h: .Fill, justify: .End }) { mut v =>
+                v.row("tag-row", ui.Box { h: .Fixed(bottom), align: .Center, justify: .End, pad: ui.Insets { right: SCREEN_PAD } }) { mut v =>
+                    v.row("tag", ui.Box { w: .Hug, style: tag }) { mut v => v.text("text", "Default", tag_text) }
+                }
+            }
+            v.decorative()
+        }
+        v.button_box("button", said, .Fill, .Fill, touch, send(.Tap { id }))
+        if is_chosen is .Some(chosen) { v.describe(if chosen { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "") }
+        v.row("actions", ui.Box { h: .Fixed(layout.top_height), align: .Center, justify: .End, pad: ui.Insets { right: SMALL_GAP / 2.0 } }) { mut v =>
+            draw_card_button("edit", .Pencil, "Edit ${address.street}", s, send(.Edit { id }), mut v)
+            draw_card_button("delete", .Bin, "Delete ${address.street}", s, send(.AskToDelete { id }), mut v)
+        }
+    }
+}
+
+/// Declares the page with all addresses. [chosen] is the one of the order below when a tap chooses another.
+pub fn draw_address_list<Msg>(book: AddressBook, chosen: Option<u64>, s: ProductScreen, glyphs: GlyphWidths, move back: Msg, send: |AddressListMsg| -> Msg, mut v: ui.View<Msg>) {
+    let page = v.style(ui.Style { bg: .Some(s.palette.page) })
+    let faint = text_style(s.palette.secondary, s.sizes.heading.size, ui.FACE_REGULAR, mut v)
+    v.col("addresses", ui.Box { h: .Fill, style: page }) { mut v =>
+        draw_page_bar("Shipping Address", s, .Some(move back), .None, mut v)
+        if book.addresses.is_empty() {
+            v.col("empty", ui.Box { h: .Fill, gap: SMALL_GAP, align: .Center, justify: .Center }) { mut v =>
+                draw_icon(.Pin, "icon", ERROR_ICON, s.palette.page.over_srgb(s.palette.ink, 0.2), mut v)
+                v.text("text", "No Addresses Here", faint)
+            }
+        } else {
+            v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
+                v.col("cards", ui.Box { gap: SCREEN_PAD, pad: ui.Insets.all(SCREEN_PAD) }) { mut v =>
+                    for address in book.addresses { draw_address_card(address, if chosen is .Some(id) { .Some(id == address.id) } else { .None }, s, glyphs, send, mut v) }
+                }
+            }
+        }
+        draw_bottom_button("New Address", s, send(.New), mut v)
+    }
+}
+
+/// What Android's editor will say about the height of a [street] that nobody has touched yet.
+priv fn street_text_height(street: str, s: ProductScreen, glyphs: GlyphWidths) -> f32 {
+    break_lines(street, s.sizes.heading.size, 400u16, std.num.max(s.width - 4.0 * SCREEN_PAD - 2.0 * FIELD_PAD, 1.0), 0u16, glyphs).len().to_f32() * s.sizes.heading.height
+}
+
+priv fn line_field_height(sizes: TextSizes) -> f32 { std.num.max(sizes.heading.height + 2.0 * FIELD_PAD, TOUCH_SIZE) }
+
+/// A label stands on the upper edge of its field, so it needs half of its height above.
+priv fn label_reach(sizes: TextSizes) -> f32 { sizes.small.height / 2.0 }
+
+/// How high the field for the street is, which grows with the text for a while. On a crowded page it is as high as fits.
+priv fn street_height(street: Writing, s: ProductScreen) -> f32 {
+    let line = s.sizes.heading.height
+    let shown = std.num.clamp(street.text_height, STREET_LINES * line, MOST_STREET_LINES * line)
+    if free_height(s) >= CROWDED_HEIGHT { return shown + 2.0 * FIELD_PAD }
+    std.num.clamp(free_height(s) - 2.0 * SCREEN_PAD - 2.0 * FIELD_PAD - label_reach(s.sizes), line, shown) + 2.0 * FIELD_PAD
+}
+
+/// How far to scroll so that [field] is above the keyboard. The area lies between the fields of one line and the street.
+priv fn address_field_offset(field: Field, area: Option<Area>, s: ProductScreen, glyphs: GlyphWidths) -> f32 {
+    let line = label_reach(s.sizes) + line_field_height(s.sizes) + SCREEN_PAD
+    SCREEN_PAD + match field {
+        .Phone => line
+        .Street => 2.0 * line + label_reach(s.sizes) + area_field_height(area, s, glyphs) + SCREEN_PAD
+        _ => 0.0
+    }
+}
+
+/// The edge around a field with its [label] on it, as Material draws it.
+priv fn draw_field_edge<Msg>(label: str, height: f32, s: ProductScreen, glyphs: GlyphWidths, mut v: ui.View<Msg>) {
+    let size = s.sizes.small
+    let edge = v.style(ui.Style { radius: 8.0, border_w: 1.0, border: .Some(s.palette.ink.with_alpha(0.6)) })
+    let gap = v.style(ui.Style { bg: .Some(s.palette.card), pad: ui.Insets.xy(4.0, 0.0) })
+    let text = text_style(s.palette.secondary, size.size, ui.FACE_REGULAR, mut v)
+    v.col("edge-place", ui.Box { pad: ui.Insets { top: label_reach(s.sizes) } }) { mut v => v.rect("edge", ui.Box { h: .Fixed(height), style: edge }) }
+    v.row("label-place", ui.Box { h: .Fixed(size.height), pad: ui.Insets { left: SCREEN_PAD } }) { mut v =>
+        v.row("label", ui.Box { w: .Fixed(line_width(label, size.size, 400u16, glyphs) + 10.0), style: gap }) { mut v => v.text("text", label, text) }
+    }
+    v.decorative()
+}
+
+priv fn draw_address_field<Msg>(key: str, label: str, hint: str, writing: Writing, has_lines: bool, height: f32, s: ProductScreen, glyphs: GlyphWidths, mut v: ui.View<Msg>) {
+    let field = v.style(ui.Style {
+        color: .Some(s.palette.ink.with_alpha(if writing.text.is_empty() { 0.6 } else { 1.0 })), font: if has_lines { written_font(s.sizes.heading) } else { ui.Font.sized(s.sizes.heading.size, ui.FACE_REGULAR) }
+        bg: .Some(ui.Color.clear()), hover_bg: .Some(ui.Color.clear()), pressed_bg: .Some(ui.Color.clear())
+        pad: if has_lines { ui.Insets.all(FIELD_PAD) } else { ui.Insets.xy(FIELD_PAD, 0.0) }
+    })
+    v.stack(key, ui.Box { h: .Fixed(height + label_reach(s.sizes)) }) { mut v =>
+        draw_field_edge(label, height, s, glyphs, mut v)
+        v.col("place", ui.Box { pad: ui.Insets { top: label_reach(s.sizes) } }) { mut v =>
+            v.platform_field_with_hint("field", label, hint, writing.text, writing.selection, writing.revision, has_lines, ui.FieldSpec { h: .Fixed(height), style: field })
+        }
+    }
+}
+
+priv fn area_words(area: Option<Area>) -> str { match area { .Some(chosen) => chosen.label(), .None => AREA_HINT.clone() } }
+
+priv fn area_lines(area: Option<Area>, s: ProductScreen, glyphs: GlyphWidths) -> Vec<str> {
+    break_lines(area_words(area), s.sizes.heading.size, 400u16, std.num.max(s.width - 4.0 * SCREEN_PAD - 2.0 * FIELD_PAD - ADDRESS_ARROW, 1.0), 0u16, glyphs)
+}
+
+priv fn area_field_height(area: Option<Area>, s: ProductScreen, glyphs: GlyphWidths) -> f32 {
+    std.num.max(area_lines(area, s, glyphs).len().to_f32() * s.sizes.heading.height + 2.0 * FIELD_PAD, TOUCH_SIZE)
+}
+
+/// Looks like a field, but a tap opens the sheet with the areas.
+priv fn draw_area_field<Msg>(area: Option<Area>, s: ProductScreen, glyphs: GlyphWidths, move open: Msg, mut v: ui.View<Msg>) {
+    let height = area_field_height(area, s, glyphs)
+    let size = s.sizes.heading
+    let words = area_words(area)
+    let lines = area_lines(area, s, glyphs)
+    let text = text_style(s.palette.ink.with_alpha(if area is .Some(_) { 1.0 } else { 0.6 }), size.size, ui.FACE_REGULAR, mut v)
+    let touch = touch_style(8.0, s.palette.ink.with_alpha(0.08), mut v)
+    v.stack("area", ui.Box { h: .Fixed(height + label_reach(s.sizes)) }) { mut v =>
+        draw_field_edge("Region", height, s, glyphs, mut v)
+        v.row("face", ui.Box { h: .Fill, align: .Center, justify: .SpaceBetween, pad: ui.Insets { left: FIELD_PAD, top: label_reach(s.sizes), right: SCREEN_PAD } }) { mut v =>
+            draw_lines(lines, "text", size.height, .Hug, text, mut v)
+            draw_icon(.Forward, "arrow", 16.0, s.palette.ink.with_alpha(0.4), mut v)
+        }
+        v.decorative()
+        v.button_box("button", "Region: $words", .Fill, .Fill, touch, move open)
+    }
+}
+
+priv fn draw_switch<Msg>(is_on: bool, s: ProductScreen, mut v: ui.View<Msg>) {
+    let on = std.num.clamp(v.spring("default-switch", if is_on { 1.0 } else { 0.0 }, motion.SETTLE), 0.0, 1.0)
+    let size = 16.0 + 8.0 * on
+    let track = v.style(ui.Style { corners: .Capsule, border_w: 2.0, border: .Some(if is_on { accent_color() } else { s.palette.ink.with_alpha(0.6) }), bg: .Some(if is_on { accent_color() } else { s.palette.inset }) })
+    let thumb = v.style(ui.Style { corners: .Circle, bg: .Some(if is_on { ui.Color.from_rgb(0xFFFFFFu32, 1.0) } else { s.palette.ink.with_alpha(0.6) }) })
+    let middle = 16.0 + 20.0 * on
+    v.row("switch", ui.Box { w: .Fixed(SWITCH_WIDTH), h: .Fixed(SWITCH_HEIGHT), align: .Center, pad: ui.Insets { left: middle - size / 2.0 }, style: track }) { mut v => v.rect("thumb", ui.Box { w: .Fixed(size), h: .Fixed(size), style: thumb }) }
+}
+
+priv fn draw_default_switch<Msg>(is_default: bool, s: ProductScreen, glyphs: GlyphWidths, move switch: Msg, mut v: ui.View<Msg>) {
+    let sizes = s.sizes
+    let card = card_style(s.palette, 0.0, mut v)
+    let width = std.num.max(s.width - 5.0 * SCREEN_PAD - SWITCH_WIDTH, 1.0)
+    let title = break_lines("Set as Default", sizes.heading.size, 400u16, width, 0u16, glyphs)
+    let tip = break_lines("This address will be used for orders first", sizes.body.size, 400u16, width, 0u16, glyphs)
+    let height = std.num.max(title.len().to_f32() * sizes.heading.height + ADDRESS_GAP + tip.len().to_f32() * sizes.body.height + 2.0 * SCREEN_PAD, TOUCH_SIZE)
+    let ink = text_style(s.palette.ink, sizes.heading.size, ui.FACE_REGULAR, mut v)
+    let second = text_style(s.palette.secondary, sizes.body.size, ui.FACE_REGULAR, mut v)
+    let touch = touch_style(12.0, s.palette.ink.with_alpha(0.08), mut v)
+    v.stack("default", ui.Box { h: .Fixed(height), style: card }) { mut v =>
+        v.row("face", ui.Box { h: .Fill, align: .Center, justify: .SpaceBetween, pad: ui.Insets.xy(SCREEN_PAD, 0.0) }) { mut v =>
+            v.col("texts", ui.Box { w: .Fixed(width), gap: ADDRESS_GAP }) { mut v =>
+                draw_lines(title, "title", sizes.heading.height, .Fill, ink, mut v)
+                draw_lines(tip, "tip", sizes.body.height, .Fill, second, mut v)
+            }
+            draw_switch(is_default, s, mut v)
+        }
+        v.decorative()
+        v.button_box("button", "Set as Default: This address will be used for orders first", .Fill, .Fill, touch, move switch)
+        v.describe(if is_default { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
+    }
+}
+
+/// Declares the page to write an address on.
+pub fn draw_address_form<Msg>(form: AddressForm, s: ProductScreen, glyphs: GlyphWidths, move back: Msg, send: |AddressMsg| -> Msg, mut v: ui.View<Msg>) {
+    let page = v.style(ui.Style { bg: .Some(s.palette.page) })
+    let card = card_style(s.palette, SCREEN_PAD, mut v)
+    let status_bar = v.style(ui.Style { bg: .Some(s.palette.card) })
+    let is_crowded = free_height(s) < CROWDED_HEIGHT
+    v.col("address", ui.Box { h: .Fill, style: page }) { mut v =>
+        if is_crowded {
+            v.rect("status-bar", ui.Box { h: .Fixed(s.safe_area.top), style: status_bar })
+        } else {
+            draw_page_bar(if form.id == 0u64 { "Add Address" } else { "Edit Address" }, s, .Some(move back), .None, mut v)
+        }
+        v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
+            v.col("cards", ui.Box { gap: SCREEN_PAD, pad: ui.Insets { left: SCREEN_PAD, top: SCREEN_PAD, right: SCREEN_PAD, bottom: SCREEN_PAD + if is_crowded { s.safe_area.bottom } else { 0.0 } } }) { mut v =>
+                v.col("fields", ui.Box { gap: SCREEN_PAD, style: card }) { mut v =>
+                    draw_address_field("contact", "Contact Person", CONTACT_HINT, form.contact, false, line_field_height(s.sizes), s, glyphs, mut v)
+                    draw_address_field("phone", "Phone Number", PHONE_HINT, form.phone, false, line_field_height(s.sizes), s, glyphs, mut v)
+                    draw_area_field(form.area, s, glyphs, send(.Area { msg: .Open }), mut v)
+                    draw_address_field("street", "Detail Address", STREET_HINT, form.street, true, street_height(form.street, s), s, glyphs, mut v)
+                }
+                draw_default_switch(form.is_default, s, glyphs, send(.SwitchDefault), mut v)
+                // The bar would leave no room for the fields.
+                if is_crowded { draw_main_button("Save", .Fill, s, send(.Save), mut v) }
+            }
+        }
+        if !is_crowded { draw_bottom_button("Save", s, send(.Save), mut v) }
+    }
+}

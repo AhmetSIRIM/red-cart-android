@@ -680,6 +680,27 @@ fun ShopRobot.openMe() {
     waitFor("My Orders: View All")
 }
 
+/** From any tab to the addresses of the reader. */
+fun ShopRobot.openAddresses() {
+    openMe()
+    scrollTo("Shipping Address")
+    tap("Shipping Address")
+    waitFor("New Address")
+}
+
+/** From the addresses to a new one with everything filled in, which is not saved. */
+fun ShopRobot.writeAddress() {
+    tap("New Address")
+    waitFor("Add Address")
+    write("Contact Person", "Ada Fox")
+    write("Phone Number", "555 0177")
+    write("Detail Address", "7 Mill Road, the red door on the other side of the yard")
+    scrollTo("Region: Please select region")
+    tap("Region: Please select region")
+    listOf("Eastvale", "Tarrow", "Windmill Lane").forEach(::tap)
+    waitFor("Region: Windmill Lane, Tarrow, Eastvale")
+}
+
 /** From the feed to the page to search on. */
 fun ShopRobot.openSearch() {
     tap("Search Products")

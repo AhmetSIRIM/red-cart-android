@@ -1,0 +1,185 @@
+/// The sheet that leads from a province over a city to a district, laid out as CoolMall's `RegionPickerModal`:
+/// see `licenses/CoolMall.txt`.
+namespace shop
+
+priv const AREA_MARK: f32 = 18.0
+
+@derive(Copy, Eq)
+pub enum AreaMsg {
+    Open
+    Sheet { msg: SheetMsg }
+    /// Goes back to the choice of a province or of a city.
+    Back { level: u64 }
+    /// A tap on this place in the list.
+    Choose { index: u64 }
+}
+
+/// What the reader has chosen so far, as places in the lists.
+@derive(Copy, Eq)
+pub struct AreaPicker {
+    pub sheet: Sheet = Sheet {}
+    priv province: Option<u64> = .None
+    priv city: Option<u64> = .None
+    priv district: Option<u64> = .None
+    /// 0 while the reader chooses a province, then 1 for the city and 2 for the district.
+    priv level: u64 = 0u64
+}
+
+/// An open picker as it is kept while Android recreates the activity.
+@derive(Copy, bind.Pack)
+priv struct SavedAreaPicker {
+    province: Option<u64>
+    city: Option<u64>
+    district: Option<u64>
+    level: u64
+}
+
+/// None while the sheet is closed.
+priv fn saved_area_picker(p: AreaPicker) -> Option<SavedAreaPicker> {
+    if p.sheet.shown { .Some(SavedAreaPicker { province: p.province, city: p.city, district: p.district, level: p.level }) } else { .None }
+}
+
+/// None when [saved] is not in the lists.
+priv fn restored_area_picker(saved: SavedAreaPicker, provinces: Vec<Province>) -> Option<AreaPicker> {
+    let chosen: u64 = 0u64
+    if saved.province is .Some(i) {
+        if i >= provinces.len() { return .None }
+        chosen = 1u64
+        if saved.city is .Some(j) {
+            if j >= provinces[i].cities.len() { return .None }
+            chosen = 2u64
+            if saved.district is .Some(k) && k >= provinces[i].cities[j].districts.len() { return .None }
+        }
+    }
+    if saved.level > chosen || (chosen < 2u64 && saved.district is .Some(_)) || (chosen == 0u64 && saved.city is .Some(_)) { return .None }
+    let picker = AreaPicker { province: saved.province, city: saved.city, district: saved.district, level: saved.level }
+    picker.sheet.open()
+    .Some(picker)
+}
+
+/// A picker that is at [area].
+priv fn picker_at(provinces: Vec<Province>, area: Area) -> AreaPicker {
+    let picker = AreaPicker {}
+    for i in 0u64..provinces.len() {
+        if provinces[i].name != area.province { continue }
+        picker.province = .Some(i)
+        picker.level = 1u64
+        for j in 0u64..provinces[i].cities.len() {
+            if provinces[i].cities[j].name != area.city { continue }
+            picker.city = .Some(j)
+            picker.level = 2u64
+            let districts = provinces[i].cities[j].districts
+            for k in 0u64..districts.len() { if districts[k] == area.district { picker.district = .Some(k) } }
+        }
+    }
+    picker
+}
+
+/// The names to choose from now.
+priv fn AreaPicker.names(p: AreaPicker, provinces: Vec<Province>) -> Vec<str> {
+    if p.level > 0u64 && p.province is .Some(i) {
+        let cities = provinces[i].cities
+        if p.level > 1u64 && p.city is .Some(j) { return cities[j].districts.clone() }
+        return [each.name.clone() for each in cities]
+    }
+    [each.name.clone() for each in provinces]
+}
+
+priv fn AreaPicker.chosen(p: AreaPicker) -> Option<u64> { if p.level == 0u64 { p.province } else if p.level == 1u64 { p.city } else { p.district } }
+
+/// Returns the area once its district is chosen. A sheet that opens starts at [area].
+pub fn AreaPicker.on(mut p: AreaPicker, msg: AreaMsg, provinces: Vec<Province>, area: Option<Area>, now_ns: u64) -> Option<Area> {
+    match msg {
+        .Open => {
+            p = if area is .Some(chosen) { picker_at(provinces, chosen) } else { AreaPicker {} }
+            p.sheet.open()
+        }
+        .Sheet { msg } => p.sheet.on(msg, now_ns)
+        .Back { level } => {
+            if !p.sheet.shown || level >= p.level { return .None }
+            p.level = level
+            p.district = .None
+            if level == 0u64 { p.city = .None }
+        }
+        .Choose { index } => {
+            // The list may have changed since the finger went down.
+            if !p.sheet.shown || index >= p.names(provinces).len() { return .None }
+            if p.level == 0u64 {
+                p = AreaPicker { sheet: p.sheet, province: .Some(index), level: 1u64 }
+            } else if p.level == 1u64 {
+                p = AreaPicker { city: .Some(index), district: .None, level: 2u64, ..p }
+            } else {
+                p.district = .Some(index)
+                p.sheet.close()
+                let province = provinces[p.province?]
+                let city = province.cities[p.city?]
+                return .Some(Area { province: province.name.clone(), city: city.name.clone(), district: city.districts[index].clone() })
+            }
+        }
+    }
+    .None
+}
+
+/// A step that is done or at work, which a tap goes back to.
+priv fn draw_area_step<Msg>(level: u64, name: Option<str>, is_now: bool, s: ProductScreen, glyphs: GlyphWidths, move back: Msg, mut v: ui.View<Msg>) {
+    let size = s.sizes.body
+    let label = name ?? "Select"
+    let face = v.style(ui.Style { corners: .Capsule, bg: .Some(if is_now { accent_color() } else { s.palette.inset }) })
+    let text = v.style(ui.Style { color: .Some(if is_now { ui.Color.from_rgb(0xFFFFFFu32, 1.0) } else { s.palette.ink }), font: ui.Font.aligned(size.size, ui.FACE_REGULAR, .Center) })
+    let width = std.num.max(line_width(label, size.size, 400u16, glyphs) + 2.0 * SCREEN_PAD, TOUCH_SIZE)
+    let touch = touch_style(TOUCH_SIZE / 2.0, s.palette.ink.with_alpha(0.12), mut v)
+    let height = std.num.max(size.height + SMALL_GAP, TOUCH_SIZE)
+    v.stack("$level", ui.Box { w: .Fixed(width), h: .Fixed(height) }) { mut v =>
+        v.row("place", ui.Box { h: .Fill, align: .Center }) { mut v =>
+            v.col("face", ui.Box { h: .Fixed(size.height + SMALL_GAP), justify: .Center, style: face }) { mut v => v.text_box("text", label, .Fill, .Fixed(size.height), text) }
+        }
+        v.decorative()
+        v.button_box("button", "${["Province", "City", "District"][level]}: $label", .Fill, .Fill, touch, move back)
+    }
+}
+
+/// How the steps stand in rows.
+priv fn area_step_rows(names: Vec<Option<str>>, room: f32, s: ProductScreen, glyphs: GlyphWidths) -> Vec<Vec<u64>> {
+    flow_rows([std.num.max(line_width(name ?? "Select", s.sizes.body.size, 400u16, glyphs) + 2.0 * SCREEN_PAD, TOUCH_SIZE) for name in names], room)
+}
+
+pub fn draw_area_picker<Msg: std.Clone>(p: AreaPicker, provinces: Vec<Province>, s: ProductScreen, glyphs: GlyphWidths, send: |AreaMsg| -> Msg, mut v: ui.View<Msg>) {
+    let frame = SheetFrame { title: "Please select region", back: s.palette.card, handle: s.palette.outline, end_height: 0.0 }
+    let steps: Vec<Option<str>> = [if p.province is .Some(i) { .Some(provinces[i].name.clone()) } else { .None }]
+    if p.province is .Some(i) {
+        steps.push(if p.city is .Some(j) { .Some(provinces[i].cities[j].name.clone()) } else { .None })
+        if p.city is .Some(j) { steps.push(if p.district is .Some(k) { .Some(provinces[i].cities[j].districts[k].clone()) } else { .None }) }
+    }
+    steps.truncate(p.level + 1u64)
+    let rows = area_step_rows(steps, sheet_inner_width(s), s, glyphs)
+    let names = p.names(provinces)
+    let chosen = p.chosen()
+    let height = std.num.max(s.sizes.heading.height + 2.0 * SHEET_PAD, TOUCH_SIZE)
+    let ink = text_style(s.palette.ink, s.sizes.heading.size, ui.FACE_REGULAR, mut v)
+    let line = v.style(ui.Style { bg: .Some(s.palette.outline) })
+    let touch = touch_style(8.0, s.palette.ink.with_alpha(0.08), mut v)
+    draw_sheet("areas", p.sheet, frame, s, send(.Sheet { msg: .Close }), { mut v => v.on_drag({ event => .Some(send(.Sheet { msg: .Drag { event } })) }) }, { mut v =>
+        v.col("steps", ui.Box {}) { mut v =>
+            for r in 0u64..rows.len() {
+                v.row("$r", ui.Box { gap: SMALL_GAP }) { mut v =>
+                    for level in rows[r] { draw_area_step(level, steps[level], level == p.level, s, glyphs, send(.Back { level }), mut v) }
+                }
+            }
+        }
+        v.rect("line", ui.Box { h: .Fixed(0.5), style: line })
+        v.col("level-${p.level}", ui.Box {}) { mut v =>
+            for i in 0u64..names.len() {
+                let is_chosen = chosen == .Some(i)
+                v.stack("$i", ui.Box { h: .Fixed(height) }) { mut v =>
+                    v.row("face", ui.Box { h: .Fill, align: .Center, justify: .SpaceBetween }) { mut v =>
+                        v.text("name", names[i], ink)
+                        if is_chosen { draw_icon(.CheckedCircle, "mark", AREA_MARK, accent_color(), mut v) }
+                    }
+                    v.decorative()
+                    v.button_box("button", names[i], .Fill, .Fill, touch, send(.Choose { index: i }))
+                    v.describe(if is_chosen { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
+                }
+            }
+        }
+    }, { mut v => v.rect("nothing", ui.Box { h: .Fixed(0.0) }) }, mut v)
+}

@@ -1,0 +1,177 @@
+namespace shop
+
+priv fn list_tap(mut app: Shop, msg: AddressListMsg) { app.on(Msg.Addresses { msg }, mut ui.Cmds.new<Msg>()) }
+
+priv fn form_tap(mut app: Shop, msg: AddressMsg) { app.on(Msg.Address { msg }, mut ui.Cmds.new<Msg>()) }
+
+priv fn area_tap(mut app: Shop, msg: AreaMsg) { form_tap(mut app, .Area { msg }) }
+
+priv fn fill_form(mut app: Shop) {
+    app.address_form.contact = Writing.starting(" Lee ")
+    app.address_form.phone = Writing.starting("555 0101")
+    app.address_form.street = Writing.starting("2 Side Street")
+    area_tap(mut app, .Open)
+    for _ in 0..3 { area_tap(mut app, .Choose { index: 0u64 }) }
+}
+
+test "the reader's tab leads to the addresses, where a tap opens one" {
+    let app = me_shop(0u64)
+    assert screen_labels(app).contains("Shipping Address")
+    me_step(mut app, .OpenAddresses)
+    let labels = screen_labels(app)
+    assert labels.contains("Kim, 1 Main Street, North, Port, Coast, 555 0100") && labels.contains("Edit 1 Main Street")
+    // Nothing is said twice.
+    assert !labels.contains("1 Main Street") && !labels.contains("Default")
+    list_tap(mut app, .Tap { id: 1u64 })
+    assert app.pages.front() == .Some(.Address) && app.address_form.contact.text == "Kim"
+    assert screen_labels(app).contains("Region: North, Port, Coast")
+}
+
+test "an address is kept once everything is filled in" {
+    let app = me_shop(0u64)
+    me_step(mut app, .OpenAddresses)
+    list_tap(mut app, .New)
+    form_tap(mut app, .Save)
+    assert app.shows(.Address) && app.addresses.addresses.len() == 1u64
+    fill_form(mut app)
+    form_tap(mut app, .SwitchDefault)
+    form_tap(mut app, .Save)
+    assert !app.shows(.Address) && app.addresses.addresses.len() == 2u64
+    assert app.addresses.preferred() is .Some(kept) && kept.contact == "Lee" && kept.area == stub_area()
+}
+
+test "the sheet leads from the province to the district, and back" {
+    let app = me_shop(0u64)
+    app.provinces.push(Province { name: "Hills", cities: [City { name: "Top", districts: ["East"] }] })
+    open_address_form(mut app, AddressForm {})
+    area_tap(mut app, .Choose { index: 0u64 })
+    assert app.address_form.picker == AreaPicker {}
+    area_tap(mut app, .Open)
+    assert app.sheet_shown() && screen_labels(app).contains("Hills")
+    area_tap(mut app, .Choose { index: 0u64 })
+    area_tap(mut app, .Choose { index: 0u64 })
+    assert screen_labels(app).contains("South")
+    area_tap(mut app, .Back { level: 0u64 })
+    assert !screen_labels(app).contains("City: Select")
+    area_tap(mut app, .Choose { index: 1u64 })
+    area_tap(mut app, .Choose { index: 7u64 })
+    area_tap(mut app, .Choose { index: 0u64 })
+    assert app.address_form.area is .None
+    area_tap(mut app, .Choose { index: 0u64 })
+    assert !app.sheet_shown() && app.address_form.area == .Some(Area { province: "Hills", city: "Top", district: "East" })
+    // It opens again where the reader has left it.
+    area_tap(mut app, .Open)
+    assert screen_labels(app).contains("Province: Hills") && screen_labels(app).contains("District: East")
+}
+
+test "an address goes only after a question" {
+    let app = me_shop(0u64)
+    me_step(mut app, .OpenAddresses)
+    list_tap(mut app, .Delete)
+    list_tap(mut app, .AskToDelete { id: 1u64 })
+    assert app.sheet_shown() && screen_labels(app).contains("Delete Address: Are you sure to delete this address?")
+    list_tap(mut app, .KeepIt)
+    list_tap(mut app, .Delete)
+    assert app.addresses.addresses.len() == 1u64
+    list_tap(mut app, .AskToDelete { id: 1u64 })
+    list_tap(mut app, .Delete)
+    assert app.addresses.addresses.is_empty() && screen_labels(app).contains("No Addresses Here")
+}
+
+test "an order takes the address that the reader chooses" {
+    let app = ordering_shop()
+    let second = app.addresses.keep(Address { contact: "Lee", ..stub_address(0u64) })
+    order_step(mut app, .ChooseAddress)
+    assert app.pages.front() == .Some(.Addresses)
+    list_tap(mut app, .Tap { id: second.id })
+    assert app.pages.front() == .Some(.Order) && app.order is .Some(order) && order.address == .Some(second)
+    order_step(mut app, .Submit)
+    order_step(mut app, .ChooseAddress)
+    assert app.pages.front() == .Some(.Order)
+}
+
+test "an order that waits follows its address, and none is sent without one" {
+    let app = ordering_shop()
+    order_step(mut app, .ChooseAddress)
+    list_tap(mut app, .AskToDelete { id: 1u64 })
+    list_tap(mut app, .Delete)
+    app.pages.close_front()
+    assert screen_labels(app).contains("No shipping address selected, tap to add one")
+    order_step(mut app, .Submit)
+    assert app.order is .Some(order) && order.page == .Confirm && app.orders.orders.is_empty()
+    order_step(mut app, .ChooseAddress)
+    list_tap(mut app, .New)
+    fill_form(mut app)
+    form_tap(mut app, .Save)
+    assert app.order is .Some(waiting) && waiting.address is .Some(address) && address.contact == "Lee"
+}
+
+test "a half written address comes back, and a page that makes no sense does not" {
+    let app = me_shop(0u64)
+    me_step(mut app, .OpenAddresses)
+    list_tap(mut app, .New)
+    app.address_form.contact = Writing.starting("Le")
+    form_tap(mut app, .SwitchDefault)
+    let again = new_shop()
+    assert again.restore(app.saved_state(0.0).view_of())
+    assert again.pages.shown() == [Page.Addresses, Page.Address] && again.address_form.contact.text == "Le" && again.address_form.is_default
+    assert !again.sheet_shown()
+    area_tap(mut app, .Open)
+    area_tap(mut app, .Choose { index: 0u64 })
+    let choosing = new_shop()
+    assert choosing.restore(app.saved_state(0.0).view_of()) && choosing.sheet_shown() && choosing.address_form.picker == app.address_form.picker
+    let fewer = new_shop()
+    fewer.provinces = []
+    assert !fewer.restore(app.saved_state(0.0).view_of())
+    // The choice belongs to an order, and there is none.
+    app.pages.close_front()
+    app.address_list.chooses = true
+    let other = new_shop()
+    assert !other.restore(app.saved_state(0.0).view_of())
+}
+
+test "an address that is gone while it is written is kept as a new one" {
+    let app = me_shop(0u64)
+    me_step(mut app, .OpenAddresses)
+    list_tap(mut app, .Edit { id: 1u64 })
+    app.address_form.id = 9u64
+    form_tap(mut app, .Save)
+    assert [each.id for each in app.addresses.addresses] == [1u64, 2u64]
+    while !app.addresses.is_full() { let _ = app.addresses.keep(stub_address(0u64)) }
+    list_tap(mut app, .Edit { id: 1u64 })
+    app.address_form.id = 99u64
+    form_tap(mut app, .Save)
+    assert app.shows(.Address) && app.addresses.addresses.len() == MOST_ADDRESSES
+}
+
+test "a low page can still be saved" {
+    let app = me_shop(0u64)
+    me_step(mut app, .OpenAddresses)
+    list_tap(mut app, .Edit { id: 1u64 })
+    app.safe_area = ui.Insets { bottom: 400.0 }
+    let _ = app.show(PHONE, 0.0)
+    assert screen_labels(app).contains("Save")
+}
+
+test "there is no room for more than the most addresses" {
+    let app = me_shop(0u64)
+    while !app.addresses.is_full() { let _ = app.addresses.keep(stub_address(0u64)) }
+    me_step(mut app, .OpenAddresses)
+    list_tap(mut app, .New)
+    assert app.pages.front() == .Some(.Addresses)
+}
+
+test "a long street has room for its text, on a narrow screen more than on a wide one" {
+    let app = started_shop(PHONE)
+    app.addresses.keep(Address { street: "a long street ".repeat(20u64), ..stub_address(1u64) })
+    open_addresses(mut app, false)
+    app.on(Msg.Addresses { msg: .Edit { id: 1u64 } }, mut ui.Cmds.new<Msg>())
+    let narrow = app.address_form.street.text_height
+    let _ = app.show(ui.Size { w: 2.0 * PHONE.w, h: PHONE.h }, 0.0)
+    let wide = app.address_form.street.text_height
+    assert wide > 0.0 && wide < narrow
+    let again = started_shop(PHONE)
+    assert again.restore(app.saved_state(0.0).view_of())
+    let _ = again.show(ui.Size { w: PHONE.w + 1.0, h: PHONE.h }, 0.0)
+    assert again.address_form.street.text_height == narrow
+}

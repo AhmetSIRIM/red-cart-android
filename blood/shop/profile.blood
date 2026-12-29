@@ -1,0 +1,7 @@
+namespace shop
+
+/// Who reads the shop.
+pub struct Profile {
+    pub name: str
+    pub phone: str
+}

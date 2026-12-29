@@ -30,6 +30,13 @@ priv fn editor_for(app: shop.Shop, field: shop.Field) -> Option<ui.android.Edito
             height: writing.text_height + EDITOR_PAD, max_height: shop.PAST_THE_END, ..editor
         }
         .Results | .Search => ui.android.Editor { placeholder: shop.SEARCH_HINT, action: .Search, ..editor }
+        .Contact => ui.android.Editor { placeholder: shop.CONTACT_HINT, action: .Done, ..editor }
+        // Blood has no keyboard for phone numbers, and the one for numbers refuses a plus sign and a space.
+        .Phone => ui.android.Editor { placeholder: shop.PHONE_HINT, action: .Done, ..editor }
+        .Street => ui.android.Editor {
+            placeholder: shop.STREET_HINT, keyboard: .Message, action: .Newline
+            height: writing.text_height + EDITOR_PAD, max_height: shop.PAST_THE_END, ..editor
+        }
         .LeastPrice => ui.android.Editor { placeholder: shop.LEAST_PRICE_HINT, keyboard: .Number, action: .Done, ..editor }
         .MostPrice => ui.android.Editor { placeholder: shop.MOST_PRICE_HINT, keyboard: .Number, action: .Done, ..editor }
     })
