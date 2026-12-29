@@ -2,7 +2,7 @@
 namespace shop
 
 @derive(Copy)
-pub enum Icon { Back, Forward, Share, Box, Cart, Headset, Plus, Minus, List, Tiles, Circle, CheckedCircle, Up, Down, Coupon, Shop, Money, Offline, Search, Filter, Close, Bin, Person, Truck, Bubble, Refund, Pencil, Pin }
+pub enum Icon { Back, Forward, Share, Box, Cart, Headset, Plus, Minus, List, Tiles, Circle, CheckedCircle, Up, Down, Coupon, Shop, Money, Offline, Search, Filter, Close, Bin, Person, Truck, Bubble, Refund, Pencil, Pin, Footprint }
 
 /// Straight lines on a 24 by 24 grid, as x and y of both ends.
 priv fn icon_lines(icon: Icon) -> Vec<[f32; 4]> {
@@ -51,7 +51,7 @@ priv fn icon_lines(icon: Icon) -> Vec<[f32; 4]> {
             [3.5, 6.0, 20.5, 6.0], [8.5, 6.0, 8.5, 3.0], [8.5, 3.0, 15.5, 3.0], [15.5, 3.0, 15.5, 6.0]
             [5.5, 6.0, 6.5, 21.0], [6.5, 21.0, 17.5, 21.0], [17.5, 21.0, 18.5, 6.0], [10.0, 10.5, 10.0, 16.5], [14.0, 10.5, 14.0, 16.5]
         ]
-        .Person => []
+        .Person | .Footprint => []
         .Truck => [
             [2.5, 5.5, 14.5, 5.5], [14.5, 5.5, 14.5, 17.0], [2.5, 5.5, 2.5, 17.0], [14.5, 9.5, 18.5, 9.5], [18.5, 9.5, 21.5, 13.0], [21.5, 13.0, 21.5, 17.0]
             [2.5, 17.0, 5.0, 17.0], [9.0, 17.0, 15.5, 17.0], [19.5, 17.0, 21.5, 17.0]
@@ -83,6 +83,7 @@ priv fn icon_arcs(icon: Icon) -> Vec<[f32; 5]> {
         .Refund => [[14.5, 14.0, 5.5, 0.75, 1.25]]
         .Circle | .CheckedCircle | .Money => [[12.0, 12.0, 9.5, 0.0, 1.0]]
         .Back | .Forward | .Box | .Plus | .Minus | .List | .Tiles | .Up | .Down | .Coupon | .Filter | .Close | .Bin | .Bubble | .Pencil => []
+        .Footprint => [[8.5, 6.5, 3.2, 0.0, 1.0], [8.5, 14.0, 1.8, 0.0, 1.0], [16.0, 11.5, 3.2, 0.0, 1.0], [16.0, 19.0, 1.8, 0.0, 1.0]]
     }
 }
 

@@ -30,6 +30,8 @@ pub enum Msg {
     Address { msg: AddressMsg }
     /// Something on the page with the received coupons.
     Coupons { msg: CouponMsg }
+    /// Something on the page with all products the reader has looked at.
+    Footprints { msg: FootprintMsg }
     Me { msg: MeMsg }
     /// Asks once more for what did not come.
     RetryFeed
@@ -78,6 +80,8 @@ pub struct Shop {
     pub address_list: AddressList
     pub address_form: AddressForm
     pub footprints: Footprints
+    /// The same products as the page with all of them shows them.
+    priv trail: Feed
     /// The ids of the coupons that show their instructions on the page with all of them.
     priv explained_coupons: Vec<u64>
     priv me: Me
@@ -103,7 +107,7 @@ pub fn Shop.new(move profile: Profile, move addresses: AddressBook, move provinc
     Shop {
         safe_area: ui.Insets.all(0.0), text_sizes: TextSizes {}, palette: Palette.light(), glyphs: move glyphs, profile: move profile, addresses: move addresses, provinces: move provinces, photos: PhotoStore.new()
         tab: .Home, feed: Feed.new(), cart_tab: ScrollPlace {}, pages: PageStack.new(), search: Search {}, history: SearchHistory {}, product: .None, arrival: .Here, coupon_sheet: CouponSheet {}, wallet: CouponWallet {}, comment_list: CommentList {}, results: Results.new(ResultQuery {}), types: TypeList {}, category: Category {}
-        cart: Cart {}, unchecked: [], order: .None, orders: OrderBook {}, order_list: OrderList {}, address_list: AddressList {}, address_form: AddressForm {}, footprints: Footprints {}, explained_coupons: [], me: Me {}, order_turned_ns: 0u64, toast: Toast {}, height: 0.0, clock: 0i64, now_ns: 0u64, wants_stillness: false
+        cart: Cart {}, unchecked: [], order: .None, orders: OrderBook {}, order_list: OrderList {}, address_list: AddressList {}, address_form: AddressForm {}, footprints: Footprints {}, trail: Feed.shaped(.Tiles), explained_coupons: [], me: Me {}, order_turned_ns: 0u64, toast: Toast {}, height: 0.0, clock: 0i64, now_ns: 0u64, wants_stillness: false
         restored: .None, is_resumed: false, glyphs_changed: false, outbox: []
     }
 }
@@ -137,6 +141,7 @@ pub fn Shop.page_scroll(s: Shop) -> Option<ui.Id> {
         .Addresses => if s.addresses.addresses.is_empty() { .None } else { .Some(address_list_scroll_in(root)) }
         .Address => .Some(address_scroll_in(root))
         .Coupons => if s.wallet.received.is_empty() { .None } else { .Some(coupon_scroll_in(root)) }
+        .Footprints => if s.footprints.products.is_empty() { .None } else { .Some(footprint_scroll_in(root)) }
     }
 }
 
@@ -165,6 +170,7 @@ pub fn Shop.page_scrolled(mut s: Shop, offset: f32) -> bool {
         s.results.filter.place.offset = offset
         return false
     }
+    if front == .Some(.Footprints) { return show_trail(mut s, offset) }
     if front is .None && s.tab == .Category { return types_scrolled(mut s, offset) }
     if front is .None && s.tab == .Me {
         s.me.place.offset = offset
@@ -180,7 +186,7 @@ pub fn Shop.page_scrolled(mut s: Shop, offset: f32) -> bool {
     s.pages.scrolled(page, offset)
     match page {
         .Product => bar_opacity(before) != bar_opacity(offset)
-        .Search | .Results | .Comments | .Addresses | .Address | .Coupons => false
+        .Search | .Results | .Comments | .Addresses | .Address | .Coupons | .Footprints => false
         .Cart => brings_other_lines(s, product_screen(s, s.feed.width, 1.0), before, offset)
         .Orders => brings_other_orders(s, before, offset)
         .Order => order_changes(s, before, offset)
@@ -193,7 +199,7 @@ pub fn Shop.list_end(s: Shop) -> Option<ui.Id> {
     let scroll = s.page_scroll()?
     match s.pages.front()? {
         .Comments => .Some(scroll.child("cards").child("footer"))
-        .Search | .Results | .Product | .Cart | .Orders | .Order | .Addresses | .Address | .Coupons => .None
+        .Search | .Results | .Product | .Cart | .Orders | .Order | .Addresses | .Address | .Coupons | .Footprints => .None
     }
 }
 
@@ -210,7 +216,7 @@ pub fn Shop.shows_spinner(s: Shop) -> bool {
         .Results => if s.results.filter.shown { s.types.state == .Loading } else { s.results.found.pages.state == .Loading }
         .Product => s.product is .None && !(s.arrival is .Failed { .. })
         .Comments => s.comment_list.pages.state == .Loading
-        .Cart | .Orders | .Order | .Addresses | .Address | .Coupons => false
+        .Cart | .Orders | .Order | .Addresses | .Address | .Coupons | .Footprints => false
     }
 }
 
@@ -250,7 +256,7 @@ pub fn Shop.sheet_shown(s: Shop) -> bool {
         .Some(.Results) => s.results.filter.shown
         .Some(.Addresses) => s.address_list.asks
         .Some(.Address) => s.address_form.picker.sheet.shown
-        .Some(.Search) | .Some(.Comments) | .Some(.Cart) | .Some(.Orders) | .Some(.Coupons) | .None => false
+        .Some(.Search) | .Some(.Comments) | .Some(.Cart) | .Some(.Orders) | .Some(.Coupons) | .Some(.Footprints) | .None => false
     }
 }
 
@@ -264,6 +270,7 @@ pub fn Shop.wanted_photos(s: Shop, limit: u64) -> Vec<Photo> {
     match s.pages.front() {
         .None => tab_photos(s, limit)
         .Some(.Search) | .Some(.Addresses) | .Some(.Address) | .Some(.Coupons) => []
+        .Some(.Footprints) => s.trail.wanted_photos(limit)
         .Some(.Results) => results_photos(s, limit)
         .Some(.Product) | .Some(.Comments) => product_photos(s, limit)
         .Some(.Cart) => photos_near_lines(s, product_screen(s, s.feed.width, 1.0), s.pages.offset_of(.Cart), limit)
@@ -311,6 +318,7 @@ priv fn draw_page(s: Shop, page: Page, width: f32, slid: f32, mut v: ui.View<Msg
         .Orders => draw_order_list(s.orders.with_status(s.order_list.status), s.order_list, offset, s.photos, screen, s.glyphs, Msg.Close { page }, { msg => Msg.Orders { msg } }, mut v)
         .Addresses => draw_address_list(s.addresses, chosen_address(s), screen, s.glyphs, Msg.Close { page }, { msg => Msg.Addresses { msg } }, mut v)
         .Coupons => draw_coupon_page(s, width, mut v)
+        .Footprints => draw_footprint_page(s, width, mut v)
         .Address => draw_address_form(s.address_form, screen, s.glyphs, Msg.Close { page }, { msg => Msg.Address { msg } }, mut v)
         .Order => {
             let .Some(order) = s.order else { return }
@@ -340,6 +348,7 @@ priv fn comes_from_front(s: Shop, msg: Msg) -> bool {
         .Addresses => .Some(.Addresses)
         .Address => .Some(.Address)
         .Coupons => .Some(.Coupons)
+        .Footprints => .Some(.Footprints)
     }
     from == s.pages.front()
 }
@@ -381,7 +390,7 @@ impl ui.App<Msg> for Shop {
                 .Some(.Results) => draw_filter_dialog(s.results.filter, s.types, s.photos, product_screen(s, width, 1.0), s.glyphs, { msg => Msg.Results { msg: .Filter { msg } } }, mut v)
                 .Some(.Addresses) => draw_delete_question(s, width, mut v)
                 .Some(.Address) => draw_area_sheet(s, width, mut v)
-                .Some(.Search) | .Some(.Comments) | .Some(.Cart) | .Some(.Orders) | .Some(.Coupons) | .None => {}
+                .Some(.Search) | .Some(.Comments) | .Some(.Cart) | .Some(.Orders) | .Some(.Coupons) | .Some(.Footprints) | .None => {}
             }
             draw_toast(s.toast, product_screen(s, width, 1.0), s.glyphs, mut v)
         }
@@ -408,6 +417,7 @@ impl ui.App<Msg> for Shop {
             .Addresses { msg } => on_address_list(mut s, msg, mut cmds)
             .Address { msg } => on_address(mut s, msg, mut cmds)
             .Coupons { msg } => on_coupon_page(mut s, msg)
+            .Footprints { msg } => on_footprints(mut s, msg)
             .Me { msg } => on_me(mut s, msg)
             .RetryFeed => s.feed.pages.retry()
             .RetryProduct => retry_product(mut s)

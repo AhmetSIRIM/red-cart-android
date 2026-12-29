@@ -119,6 +119,27 @@ class MeTest {
         shop.waitForField("500")
     }
 
+    @Test
+    fun allProductsThatWereLookedAtCanBeOpenedAndForgotten() {
+        shop.start()
+        shop.openJug()
+        shop.back()
+        shop.waitFor("All Products")
+        shop.openMe()
+        shop.scrollTo("My Footprint: View All")
+        shop.tap("My Footprint: View All")
+        shop.waitFor("Clear (1)")
+        shop.tap(shop.labels().first { it.startsWith("Copper Amber Jug,") })
+        shop.waitFor("Add to Cart")
+        shop.back()
+        shop.waitUntilGone("Add to Cart")
+        shop.tap("Clear (1)")
+        shop.waitFor("No Footprints Here")
+        shop.back()
+        shop.waitUntilGone("No Footprints Here")
+        shop.waitUntilGone("My Footprint: View All")
+    }
+
     /** From nothing to an order that is not paid. */
     private fun orderAJug() {
         shop.start()

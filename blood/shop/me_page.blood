@@ -6,6 +6,7 @@ pub enum MeMsg {
     OpenOrders { status: OrderStatus }
     OpenAddresses
     OpenCoupons
+    OpenFootprints
     /// A tap on a product the reader has looked at.
     Open { product: u64 }
     /// A finger on the [product], or between two of them.
@@ -28,6 +29,7 @@ priv fn on_me(mut s: Shop, msg: MeMsg) {
     match msg {
         .OpenOrders { status } => s.open_orders(status)
         .OpenCoupons => open_coupons(mut s)
+        .OpenFootprints => open_footprints(mut s)
         .OpenAddresses => open_addresses(mut s, false)
         .Open { product } => s.open_product(product)
         .SlideFootprints { product, event } => {

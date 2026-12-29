@@ -55,9 +55,12 @@ test "a coupon that expires before the order is made does not count" {
     assert app.order is .Some(made) && made.page == .Pay
 }
 
-test "the page of the coupons comes back" {
-    let app = me_shop(0u64)
-    me_step(mut app, .OpenCoupons)
-    let again = new_shop()
-    assert again.restore(app.saved_state(0.0).view_of()) && again.pages.shown() == [Page.Coupons]
+test "the pages of the coupons and of the footprints come back" {
+    let app = me_shop(3u64)
+    for step in [MeMsg.OpenCoupons, .OpenFootprints] {
+        me_step(mut app, step)
+        let again = new_shop()
+        assert again.restore(app.saved_state(0.0).view_of()) && again.pages.shown() == app.pages.shown()
+        app.pages.close_front()
+    }
 }

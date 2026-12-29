@@ -134,6 +134,13 @@ pub fn Feed.fit(mut f: Feed, width: f32, sizes: TextSizes, glyphs: GlyphWidths) 
     for card in move placed { f.place(move card.product, glyphs) }
 }
 
+/// Shows [products], which come from the device and are all there are.
+pub fn Feed.fill(mut f: Feed, products: Vec<Product>, width: f32, sizes: TextSizes, glyphs: GlyphWidths) {
+    f.cards = []
+    f.fit(width, sizes, glyphs)
+    for product in products { f.place(product.clone(), glyphs) }
+}
+
 /// The first card in view at a scroll position, and what share of it is scrolled away.
 @derive(Copy, Eq, Show, bind.Pack)
 pub struct FeedAnchor { index: u64, hidden: f32 }

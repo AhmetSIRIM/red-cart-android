@@ -126,7 +126,7 @@ priv fn draw_footprints<Msg>(me: Me, products: Vec<Product>, photos: PhotoStore,
     let room = footprints_room(s.width)
     let gone = drawn_offset("footprints-offset", me.footprints, length, room, mut v)
     v.col("footprints", ui.Box { style: card }) { mut v =>
-        draw_card_title("My Footprint", s, mut v)
+        draw_order_row("title", .Some(.Footprint), "My Footprint", .Text { text: "View All" }, .Some(send(.OpenFootprints)), s, glyphs, mut v)
         v.row("place", ui.Box { h: .Fixed(FOOTPRINT), pad: ui.Insets.xy(SCREEN_PAD, 0.0) }) { mut v =>
             v.row("window", ui.Box { w: .Fixed(room), h: .Fixed(FOOTPRINT), style: clip }) { mut v =>
                 v.row("slot", ui.Box { w: .Fixed(std.num.max(length - gone, 1.0)), h: .Fixed(FOOTPRINT), gap: GAP, justify: .End }) { mut v =>

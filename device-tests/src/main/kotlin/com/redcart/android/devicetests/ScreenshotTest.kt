@@ -135,6 +135,13 @@ class ScreenshotTest {
         shop.tap("Coupons")
         shop.waitFor("Use Now: For the whole table")
         compare("my-coupons")
+        shop.back()
+        shop.waitUntilGone("Use Now: For the whole table")
+        shop.scrollTo("My Footprint: View All")
+        shop.tap("My Footprint: View All")
+        shop.waitFor("Clear (1)")
+        shop.waitForPhotos()
+        compare("footprints")
         assertEquals("", changed.joinToString("\n"))
     }
 
