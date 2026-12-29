@@ -182,6 +182,19 @@ class AccessibilityTest {
     }
 
     @Test
+    fun theGuidePassesGooglesChecks() {
+        assumeTrue("CoolMall has another guide", shop.app == TestedApp.RedCart)
+        shop.replaceSavedGuide(seen = false)
+        shop.start()
+        shop.waitFor("Red Cart, an Experiment")
+        assertNoProblems()
+        shop.choose("Next page")
+        shop.waitFor("Every Pixel by Blood")
+        shop.choose("Previous page")
+        shop.waitFor("Red Cart, an Experiment")
+    }
+
+    @Test
     fun theFeedbackPassesGooglesChecks() {
         assumeTrue("CoolMall asks to log in before it shows any of this", shop.app == TestedApp.RedCart)
         shop.start()

@@ -16,7 +16,7 @@ pre-alpha, and the tests show us where it still breaks.
 | Data robustness   | Damaged, outdated and very long data                                   | Every night        |          | `./gradlew :device-tests:connectedDeviceTestAndroidTest -Ptest=DataRobustness`   |
 | Loading           | A slow, silent or broken server                                        | Every night        |          | `./gradlew :device-tests:connectedDeviceTestAndroidTest -Ptest=Loading`          |
 | Accessibility     | Labels, touch areas, screen reader actions                             | Every night        | Yes      | `./gradlew :device-tests:connectedDeviceTestAndroidTest -Ptest=Accessibility`    |
-| Screenshot        | Dark theme, large text, landscape                                      | By hand            |          | `./gradlew :device-tests:connectedDeviceTestAndroidTest -Ptest=Screenshot`       |
+| Screenshot        | Dark theme, large text, landscape, Turkish                             | By hand            |          | `./gradlew :device-tests:connectedDeviceTestAndroidTest -Ptest=Screenshot`       |
 | Startup benchmark | Time until the app can be used                                         | Every night        | Yes      | `./gradlew :device-tests:connectedDeviceTestAndroidTest -Ptest=StartupBenchmark` |
 | Frame benchmark   | Stutter while scrolling                                                | By hand            | Yes      | `./gradlew :device-tests:connectedDeviceTestAndroidTest -Ptest=FrameBenchmark`   |
 | Memory leak       | Memory kept after a screen is recreated                                | Every night        | Yes      | `./gradlew :device-tests:connectedDeviceTestAndroidTest -Ptest=MemoryLeak`       |
@@ -145,7 +145,8 @@ gives the answers that `./gradlew :app:recordAnswers` has recorded from the real
 
 ### Screenshot
 
-- Compare every screen with a saved picture: light, dark, landscape, and text at 200%.
+- Compare every screen with a saved picture: light, dark, landscape, and text at 200%. A few
+  screens also have one in Turkish.
 
   Why: other tests read labels. They do not see a wrong color or a text that is cut off.
 

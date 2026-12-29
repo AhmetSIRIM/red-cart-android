@@ -28,6 +28,7 @@ priv enum SavedContent {
     Feedback
     NewFeedback { form: SavedFeedbackForm }
     Chat { text: str }
+    Guide { page: u64 }
 }
 
 @derive(bind.Pack)
@@ -81,6 +82,7 @@ priv fn saved_page(s: Shop, page: Page) -> Option<SavedPage> {
         .About => SavedContent.About
         .Profile => SavedContent.Profile
         .Legal => SavedContent.Legal { kind: s.legal_kind }
+        .Guide => SavedContent.Guide { page: s.guide.place.page }
         .Feedback => SavedContent.Feedback
         .Chat => SavedContent.Chat { text: s.chat.writing.text.clone() }
         .NewFeedback => SavedContent.NewFeedback { form: saved_feedback_form(s.feedback_form) }
@@ -135,6 +137,7 @@ priv fn restore_page(mut s: Shop, saved: SavedPage) -> bool {
         .About => { s.pages.open(.About); true }
         .Profile => { s.pages.open(.Profile); true }
         .Legal { kind } => { open_legal(mut s, kind); true }
+        .Guide { page } => restore_guide_page(mut s, page)
         .Feedback => { s.pages.open(.Feedback); true }
         .Chat { text } => restore_chat_page(mut s, text)
         .NewFeedback { form } => restore_feedback_form(mut s, form)

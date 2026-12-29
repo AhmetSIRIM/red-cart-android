@@ -50,7 +50,10 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         device.shell("pm clear ${app.id}")
         // The tests look for English words. Older Android versions, which lack this command, have to be in English.
         device.shell("cmd locale set-app-locales ${app.id} --locales en")
-        if (app == TestedApp.RedCart) server = StubServer()
+        if (app == TestedApp.RedCart) {
+            server = StubServer()
+            replaceSavedGuide(seen = true)
+        }
         if (app == TestedApp.CoolMall) passIntroduction()
     }
 
@@ -104,6 +107,9 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
 
     /** Puts [bytes] in place of the saved search history. */
     fun replaceSavedSearches(bytes: ByteArray) = prepareStorage("--es searches ${bytes.inBase64()}")
+
+    /** Lets the next start begin as the first one does, or as the ones after it. */
+    fun replaceSavedGuide(seen: Boolean) = prepareStorage("--es guide ${savedGuide(seen).inBase64()}")
 
     /** Lets every attempt to save the cart fail, as on a phone without free space. */
     fun refuseToSave() = prepareStorage("--ez read_only true")
@@ -369,6 +375,12 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         waitFor(label)
     }
 
+    /** Drags the page on which [label] stands to the left, far enough for the next one to take its place. */
+    fun turnPage(label: String) {
+        val y = onceStill(label) { it.visibleCenter.y }
+        device.swipe(device.displayWidth * 7 / 8, y, device.displayWidth / 8, y, SLIDE_STEPS)
+    }
+
     /** Presses the button called [label] as a screen reader does, without touching the screen. */
     fun press(label: String) {
         waitFor(label)
@@ -393,7 +405,6 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         device.waitForIdle()
     }
 
-    /** A screen reader says the texts inside a button as part of the button. */
     /** Chooses [action] from the ones that a screen reader offers on some item. */
     fun choose(action: String) {
         val deadline = SystemClock.uptimeMillis() + TIMEOUT
@@ -408,6 +419,7 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
 
     private fun AccessibilityNodeInfo.offers(action: String): Int? = actionList.firstOrNull { it.label?.toString() == action }?.id
 
+    /** A screen reader says the texts inside a button as part of the button. */
     private fun AccessibilityNodeInfo.speaks(label: String): Boolean =
         (contentDescription ?: text)?.toString() == label ||
             (0 until childCount).any { place -> getChild(place)?.let { !it.isClickable && it.speaks(label) } == true }
@@ -802,6 +814,12 @@ private class SavedFile(name: String) {
     fun put(text: String) = text.toByteArray().let { put(it.size); content.write(it) }
 
     fun toByteArray(): ByteArray = content.toByteArray()
+}
+
+/** Whether the reader has seen the guide, as `Guide.saved` in `guide.blood` writes it. */
+fun savedGuide(seen: Boolean): ByteArray = SavedFile("guide").run {
+    put(if (seen) 1 else 0)
+    toByteArray()
 }
 
 /** The search history as `SearchHistory.saved` in `search.blood` writes it, the latest of the [keywords] first. */

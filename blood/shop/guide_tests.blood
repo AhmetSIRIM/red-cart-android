@@ -1,0 +1,66 @@
+namespace shop
+
+priv fn guide_step(mut app: Shop, msg: GuideMsg) { app.on(Msg.Guide { msg }, mut ui.Cmds.new<Msg>()) }
+
+priv fn introduced_shop() -> Shop {
+    let app = started_shop(PHONE)
+    app.introduce()
+    app
+}
+
+test "the guide opens until it was closed once" {
+    let app = introduced_shop()
+    assert app.pages.front() == .Some(.Guide) && screen_labels(app).contains("Red Cart, an Experiment")
+    let again = started_shop(PHONE)
+    assert again.restore_guide(app.guide.saved().view_of())
+    again.introduce()
+    assert again.shows(.Guide)
+    app.on(Msg.Close { page: .Guide }, mut ui.Cmds.new<Msg>())
+    assert app.pages.front() is .None
+    let later = started_shop(PHONE)
+    assert later.restore_guide(app.guide.saved().view_of())
+    later.introduce()
+    assert !later.shows(.Guide) && !later.restore_guide("garbage")
+}
+
+test "the button leads through the guide and out of it" {
+    let app = introduced_shop()
+    for i in 0u64..GUIDE_LENGTH - 1u64 {
+        assert app.guide.place.page == i && screen_labels(app).contains("Continue")
+        guide_step(mut app, .Next)
+    }
+    let labels = screen_labels(app)
+    assert labels.contains("Get Started") && !labels.contains("Continue") && labels.contains("Two Apps to Compare")
+    guide_step(mut app, .Next)
+    assert !app.shows(.Guide) && app.guide.seen
+}
+
+test "a screen reader turns the pages of the guide both ways" {
+    let app = started_shop(PHONE)
+    assert app.guide_item() is .None
+    app.introduce()
+    assert app.guide_item() is .Some(_) && app.guide_page_beside(.Previous) is .None && app.guide_page_beside(.Next) == .Some(1u64)
+    app.show_guide_page(GUIDE_LENGTH - 1u64)
+    assert app.guide_page_beside(.Next) is .None && app.guide_page_beside(.Previous) == .Some(GUIDE_LENGTH - 2u64)
+}
+
+test "a finger turns the pages of the guide, but not beyond its ends" {
+    let app = introduced_shop()
+    for (way, page) in [(300.0f32, 0u64), (-300.0, 1u64), (-20.0, 1u64), (300.0, 0u64)] {
+        for (kind, dx) in [(ui.DragKind.Start, 0.0f32), (.Move, way), (.End, way)] {
+            app.now_ns += LATER_NS
+            guide_step(mut app, .Drag { event: finger(kind, dx) })
+        }
+        assert app.guide.place.page == page
+    }
+}
+
+test "the guide comes back at its page" {
+    let app = introduced_shop()
+    guide_step(mut app, .Next)
+    let turned = new_shop()
+    assert turned.restore(app.saved_state(0.0).view_of())
+    turned.introduce()
+    assert turned.shows(.Guide) && turned.guide.place.page == 1u64
+    assert !restore_guide_page(mut turned, GUIDE_LENGTH)
+}

@@ -20,6 +20,7 @@ pub enum SettingsMsg {
     SetLanguage { language: LanguageChoice }
     Sheet { msg: SheetMsg }
     OpenLegal { kind: LegalKind }
+    OpenGuide
     OpenAbout
 }
 
@@ -110,6 +111,7 @@ priv fn on_settings(mut s: Shop, msg: SettingsMsg) {
         }
         .Sheet { msg } => s.settings.sheet.on(msg, s.now_ns)
         .OpenLegal { kind } => open_legal(mut s, kind)
+        .OpenGuide => open_guide(mut s)
         .OpenAbout => s.pages.open(.About)
     }
 }

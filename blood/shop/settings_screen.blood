@@ -60,6 +60,8 @@ pub fn draw_settings<Msg>(appearance: Appearance, s: ProductScreen, glyphs: Glyp
         }
         draw_section(s.say("General"), s, mut v)
         v.col("general", ui.Box { style: card }) { mut v =>
+            draw_order_row("guide", .None, s.say("App Guide"), .Text { text: "" }, .Some(send(.OpenGuide)), s, glyphs, mut v)
+            draw_line_between("line", s, mut v)
             draw_order_row("about", .None, s.say("About App"), .Text { text: "" }, .Some(send(.OpenAbout)), s, glyphs, mut v)
         }
     }, mut v)

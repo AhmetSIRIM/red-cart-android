@@ -1,6 +1,7 @@
 package com.redcart.android.devicetests
 
 import android.os.Build
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -249,6 +250,31 @@ class MeTest {
         shop.waitFor("All Products")
         shop.speakTurkish()
         shop.waitFor("Tüm Ürünler")
+    }
+
+    @Test
+    fun theGuideComesOnTheFirstStartOnlyAndFromTheSettings() {
+        shop.replaceSavedGuide(seen = false)
+        shop.start()
+        shop.waitFor("Red Cart, an Experiment")
+        shop.turnPage("Red Cart, an Experiment")
+        shop.waitFor("Every Pixel by Blood")
+        shop.tap("Continue")
+        shop.waitFor("A Whole Order, Step by Step")
+        shop.tap("Continue")
+        shop.waitFor("Two Apps to Compare")
+        shop.tap("Get Started")
+        shop.waitFor("All Products")
+        shop.kill()
+        shop.start()
+        shop.waitFor("All Products")
+        assertFalse(shop.turnsUp("Skip"))
+        shop.openSettings()
+        shop.scrollTo("App Guide")
+        shop.tap("App Guide")
+        shop.waitFor("Red Cart, an Experiment")
+        shop.tap("Skip")
+        shop.waitFor("Privacy & Agreement")
     }
 
     @Test
