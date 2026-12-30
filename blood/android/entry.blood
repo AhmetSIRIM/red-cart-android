@@ -10,8 +10,6 @@ priv struct Session {
     reader_waits: bool = false
     /// Which connection carries the requests. None until MainActivity sends its number.
     connection: Option<i32> = .None
-    /// Since when a spinner turns and the reader does nothing.
-    waiting_since: Option<u64> = .None
     /// What Android gets to keep while it recreates the activity.
     saved_state: Vec<u8> = []
     cart_file: KeptFile = KeptFile { name: "cart" }
@@ -172,23 +170,6 @@ priv fn take_answer(mut session: Session, bytes: [u8]) needs { AndroidLog } {
     }
     if answer.outcome is .Failed { reason } { AndroidLog.warn("${std.text.show(answer.request)} failed: $reason") }
     if session.app.take_answer(move answer) { session.surface.inner.window.invalidate() }
-}
-
-/// Long enough for a page to slide in. A fling comes as events that scroll, so the wait begins after it.
-priv const SETTLE_NS: u64 = 500_000_000u64
-
-/// The usual rate while the reader only waits, since a spinner needs no more. While something moves at the highest rate,
-/// BloodView also keeps the tree from services other than a screen reader that explores by touch, so they would not hear
-/// that the page is loading.
-priv fn frame_rate(mut session: Session, ev: ui.engine.HostEvent) -> ui.FrameRate {
-    if !session.app.shows_spinner() {
-        session.waiting_since = .None
-        return .Auto
-    }
-    let comes_alone = ev.kind == ui.engine.EV_TICK || ev.kind == ui.android.EV_ACCESS || ev.kind == ui.android.EV_EXTERNAL
-    let since = if comes_alone { session.waiting_since ?? ev.t_ns } else { ev.t_ns }
-    session.waiting_since = .Some(since)
-    if ev.t_ns > since + SETTLE_NS { .Normal } else { .Auto }
 }
 
 priv fn send_requests(mut session: Session) needs { ServerBridge } {
@@ -371,8 +352,6 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
         session.editor_state = editor_state(session)
         // Any number but zero opens the keyboard.
         let editor_bytes = if !session.editor_state.is_empty() { 1u32 } else { 0u32 }
-        let rate = frame_rate(mut session, ev)
-        session.surface.inner.window.set_frame_rate(rate)
         session.surface.view_requests(handle, editor_bytes, dirty) | back | pull
     }
 }
