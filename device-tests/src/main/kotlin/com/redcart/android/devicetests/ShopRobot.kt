@@ -315,10 +315,12 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
 
     /** Types [text] into the field called [label], does [meanwhile], and puts the keyboard away. */
     fun write(label: String, text: String, meanwhile: () -> Unit = {}) {
-        type(label, text)
+        val end = type(label, text)
         meanwhile()
         device.pressBack()
         waitForKeyboard(shown = false)
+        // The page takes the room of the keyboard back a moment later, and what is at its bottom moves with it.
+        waitForEnd(end)
     }
 
     /**
@@ -331,25 +333,40 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         waitForKeyboard(shown = false)
     }
 
-    /** Types [text] into the field called [label], which then holds [whole], and leaves the keyboard open. */
-    fun type(label: String, text: String, whole: String = text) {
+    /** Types [text] into the field called [label], which then holds [whole], and leaves the keyboard open. Returns where the page ended before. */
+    fun type(label: String, text: String, whole: String = text): Int {
         // The title above the field may read the same.
         val field = By.pkg(app.id).text(label).clickable(true)
         // A page that still slides in has no field yet, and must not be scrolled for that.
         repeat(MAX_SCROLLS) { if (device.wait(Until.findObject(field), APPEARS)?.isInReach() != true) scrollDown() }
-        typeHere(label, text, whole)
+        return typeHere(label, text, whole)
     }
 
     /** The same for a field that needs no scrolling. */
-    fun typeHere(label: String, text: String, whole: String = text) {
+    fun typeHere(label: String, text: String, whole: String = text): Int {
         val field = By.pkg(app.id).text(label).clickable(true)
-        onceStill(label, look = { checkNotNull(device.wait(Until.findObject(field), TIMEOUT)) { "no field is called \"$label\" among ${labels()}" } }) { it.click() }
+        val look = { checkNotNull(device.wait(Until.findObject(field), TIMEOUT)) { "no field is called \"$label\" among ${labels()}" } }
+        val end = onceStill(label, look) { item -> pageEnd().also { item.click() } }
         waitForKeyboard(shown = true)
         // The tap may have put the caret between two letters.
         device.pressKeyCode(KeyEvent.KEYCODE_MOVE_END)
         device.shell("input text ${text.replace(" ", "%s")}")
         // The page may still move out of the keyboard's way.
         onceStill(whole) {}
+        return end
+    }
+
+    /** The lowest edge of what scrolls on the screen. */
+    private fun pageEnd(): Int =
+        instrumentation.uiAutomation.rootInActiveWindow?.outermostScrolling().orEmpty()
+            .maxOfOrNull { Rect().also(it::getBoundsInScreen).bottom } ?: 0
+
+    private fun waitForEnd(end: Int) {
+        val deadline = SystemClock.uptimeMillis() + TIMEOUT
+        while (pageEnd() < end) {
+            check(SystemClock.uptimeMillis() < deadline) { "the page ends at ${pageEnd()} and not at $end" }
+            SystemClock.sleep(POLL)
+        }
     }
 
     /** Waits for a field that holds [text], which other items on the screen may say as well. */
