@@ -14,7 +14,7 @@ extern service WaitingThread { fn answer(waiting: u64, bytes: [u8]) = "red_cart_
 pub fn fetch(address: [u8], request: [u8], waiting: u64) {
     let server = std.text.from_utf8_lossy(address)
     let config = http.ClientFetchConfig { allow_http: server.starts_with(CLEARTEXT), allow_private_ips: true }
-    provide { WaitingThread, AndroidLog, std.sys.Host, http.DnsLookup, http.ClientFetch(config) } {
+    provide { WaitingThread, AndroidLog, std.sys.Host, tls.Unaudited, http.DnsLookup, http.ClientFetch(config) } {
         let .Some(asked) = shop.Request.unpacked(request) else {
             AndroidLog.warn("a request was lost on its way to the server")
             return
