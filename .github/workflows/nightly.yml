@@ -59,4 +59,5 @@ jobs:
           name: android11SmallPhone-${{ matrix.part }}
           path: |
             device-tests/build/reports/androidTests/managedDevice
+            device-tests/build/outputs/androidTest-results/managedDevice/**/logcat-*.txt
             device-tests/build/outputs/managed_device_android_test_additional_output
