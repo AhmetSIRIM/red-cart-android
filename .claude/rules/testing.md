@@ -38,6 +38,9 @@ device before, and get its products from us:
 Red Cart needs none of this. In the device tests it gets its products from a server inside the test itself, which
 gives the answers that `./gradlew :app:recordAnswers` has recorded from the real one.
 
+To compare the speed of the two apps, let Red Cart ask the computer as well: start `./gradlew :app:serveProducts`, run
+`adb reverse tcp:8002 tcp:8001`, and add `-Pserver=computer` to the command of Red Cart.
+
 ## All tests
 
 - After changing the products or the product server, record its answers again with `./gradlew :app:recordAnswers`.
@@ -159,6 +162,10 @@ gives the answers that `./gradlew :app:recordAnswers` has recorded from the real
 
 ### Startup benchmark
 
+- For a comparison with CoolMall, let both apps get their products from the server on the computer.
+
+  Why: the server inside the test is closer to the app, so Red Cart would wait less for its products than CoolMall.
+
 - Measure cold starts, until the feed can be used. Take the numbers that count from a release
   build on a real phone.
 
@@ -176,7 +183,7 @@ gives the answers that `./gradlew :app:recordAnswers` has recorded from the real
 ### Frame benchmark
 
 - Measure when frames reach the screen, as Android's compositor sees them. Fling the feed from its top every
-  time. Release build and real phone, as for the startup.
+  time. Release build, real phone and one server for both apps, as for the startup.
 
   Why: Blood draws with Vulkan, and Android's usual tools see only frames that Android draws itself.
   Further down the feed CoolMall stops to load more products, which would count as stutter.

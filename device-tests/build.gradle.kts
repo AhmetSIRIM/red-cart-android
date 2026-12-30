@@ -22,6 +22,8 @@ android {
         }
         // "-Papp=CoolMall" uses the app we compare ours with, which has to be on the device already.
         providers.gradleProperty("app").orNull?.let { testInstrumentationRunnerArguments["app"] = it }
+        // "-Pserver=computer" lets our app ask the server on the computer, as CoolMall does. Without it, the test brings one.
+        providers.gradleProperty("server").orNull?.let { testInstrumentationRunnerArguments["server"] = it }
         // "-Ppatience=4" gives a slow device four times as long, wherever the tests wait for the app.
         providers.gradleProperty("patience").orNull?.let { testInstrumentationRunnerArguments["patience"] = it }
     }

@@ -33,9 +33,11 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val device = UiDevice.getInstance(instrumentation)
     private val frames = FrameTimes(device, app)
-    /** Where our own app gets its products. CoolMall asks the server on the computer. */
+    /** Where our own app gets its products, unless [asksComputer]. CoolMall always asks the server on the computer. */
     lateinit var server: StubServer
         private set
+    /** Set by `-Pserver=computer`, so that both apps of a comparison wait for the same server. */
+    private val asksComputer = InstrumentationRegistry.getArguments().getString("server") == "computer"
     private lateinit var fontScale: String
     private lateinit var nightMode: String
     private lateinit var turnsByItself: String
@@ -51,7 +53,7 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         // The tests look for English words. Older Android versions, which lack this command, have to be in English.
         device.shell("cmd locale set-app-locales ${app.id} --locales en")
         if (app == TestedApp.RedCart) {
-            server = StubServer()
+            if (!asksComputer) server = StubServer()
             replaceSavedGuide(seen = true)
         }
         if (app == TestedApp.CoolMall) passIntroduction()
