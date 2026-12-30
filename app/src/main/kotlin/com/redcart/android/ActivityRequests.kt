@@ -23,7 +23,9 @@ object ActivityRequests {
     /** Makes the bars of Android fit a shop that is [dark], whatever the rest of the phone looks like. */
     @JvmStatic
     fun fitBars(dark: Boolean) {
-        shown.get()?.fitBars(dark)
+        // The shop asks from its own thread. Older Android versions end an app that changes its window there. Another
+        // activity may be on the screen by the time the main thread gets to it.
+        shown.get()?.runOnUiThread { shown.get()?.fitBars(dark) }
     }
 
     /** Shows the page with this [address] in a browser, or says [refusal] when there is none. */
