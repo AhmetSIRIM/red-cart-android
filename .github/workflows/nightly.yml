@@ -18,6 +18,11 @@ jobs:
     # Only the x86_64 runners can run Android emulators. Android translates our arm64 code there.
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    # All tests together take too long for one emulator of GitHub.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2]
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -44,14 +49,14 @@ jobs:
       - name: Run the device tests
         # The emulator has no graphics card and draws only a few frames a second. The tests wait longer for that, and
         # stutter cannot be measured.
-        run: ./gradlew :device-tests:android11SmallPhoneDeviceTestAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect -Ppatience=6 -Pskip=FrameBenchmark
+        run: ./gradlew :device-tests:android11SmallPhoneDeviceTestAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect -Ppatience=6 -Pskip=FrameBenchmark -Pandroid.testInstrumentationRunnerArguments.numShards=3 -Pandroid.testInstrumentationRunnerArguments.shardIndex=${{ matrix.part }}
       - name: Check that tests ran
         run: scripts/check-device-tests-ran.sh android11SmallPhone
       - name: Keep the reports
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: android11SmallPhone
+          name: android11SmallPhone-${{ matrix.part }}
           path: |
             device-tests/build/reports/androidTests/managedDevice
             device-tests/build/outputs/managed_device_android_test_additional_output
