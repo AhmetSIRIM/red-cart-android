@@ -153,7 +153,7 @@ priv fn draw_chat_bar<Msg>(writing: Writing, s: ProductScreen, move submit: Msg,
 }
 
 /// Declares the page with only those messages that are near the scroll position [offset].
-pub fn draw_chat<Msg>(chat: Chat, profile: Profile, offset: f32, s: ProductScreen, glyphs: GlyphWidths, move back: Msg, send: |ChatMsg| -> Msg, mut v: ui.View<Msg>) {
+pub fn draw_chat<Msg>(chat: Chat, offset: f32, s: ProductScreen, move back: Msg, send: |ChatMsg| -> Msg, mut v: ui.View<Msg>) {
     let page = v.style(ui.Style { bg: .Some(s.palette.page) })
     let status_bar = v.style(ui.Style { bg: .Some(s.palette.card) })
     let messages = chat.log.messages
@@ -166,13 +166,12 @@ pub fn draw_chat<Msg>(chat: Chat, profile: Profile, offset: f32, s: ProductScree
         if messages.is_empty() {
             draw_nothing_here(.Headset, s.say("How can we help you?"), s, mut v)
         } else {
-            let rows = lay_out_chat(chat.log, profile, s, glyphs)
-            let (first, last) = messages_in_view(rows, offset, chat_end(rows, chat.writing, s), s.height)
+            let (first, last) = messages_in_view(chat.rows, offset, chat_end(chat.rows, chat.writing, s), s.height)
             v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
                 v.col("messages", ui.Box { pad: ui.Insets { left: SCREEN_PAD, top: SMALL_GAP, right: SCREEN_PAD, bottom: SMALL_GAP } }) { mut v =>
-                    for i in 0..messages.len() {
-                        if i >= first && i < last { draw_message(messages[i], rows[i], i + 1u64 == messages.len(), s, send, mut v) }
-                        else { v.rect("${messages[i].id}", ui.Box { h: .Fixed(rows[i].height) }) }
+                    for i in 0..chat.rows.len() {
+                        if i >= first && i < last { draw_message(messages[i], chat.rows[i], i + 1u64 == messages.len(), s, send, mut v) }
+                        else { v.rect("${messages[i].id}", ui.Box { h: .Fixed(chat.rows[i].height) }) }
                     }
                 }
             }

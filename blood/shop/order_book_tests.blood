@@ -20,6 +20,13 @@ test "the latest order comes first and the oldest is forgotten" {
     assert book.orders[0].ordered_at == MOST_ORDERS.to_i64() && book.orders[MOST_ORDERS - 1u64].ordered_at == 1i64
 }
 
+test "a changed order keeps its place" {
+    let book = OrderBook {}
+    for time in [5i64, 6i64, 7i64] { book.keep(stub_order(time)) }
+    book.keep(Order { paid_at: .Some(9i64), ..stub_order(6i64) })
+    assert [order.ordered_at for order in book.orders] == [7i64, 6i64, 5i64] && book.orders[1].paid_at is .Some(9i64)
+}
+
 test "orders survive a restart" {
     let book = OrderBook {}
     book.keep(stub_order(5i64))
@@ -28,6 +35,18 @@ test "orders survive a restart" {
     let again = new_shop()
     assert again.restore_orders(bytes.view_of())
     assert again.orders.saved() == bytes && again.orders.orders[0].paid_at is .Some(9i64)
+}
+
+test "every change of the orders gives them another revision" {
+    let app = ordering_shop()
+    let before = app.orders.revision
+    order_step(mut app, .Submit)
+    let submitted = app.orders.revision
+    assert submitted != before
+    order_step(mut app, .Pay)
+    let paid = app.orders.revision
+    assert paid != submitted
+    assert app.restore_orders(OrderBook { orders: [stub_order(5i64)] }.saved().view_of()) && app.orders.revision != paid
 }
 
 test "a file that holds no orders is refused" {

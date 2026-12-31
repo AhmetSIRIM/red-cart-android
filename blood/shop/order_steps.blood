@@ -51,7 +51,7 @@ pub fn Order.status(o: Order, now: i64) -> OrderStatus {
     if o.refund is .Some(_) { return .Refund }
     let .Some(paid_at) = o.paid_at else { return .PendingPayment }
     if o.received_at is .None { return if now < paid_at + STEP_SECONDS { .PendingShipment } else { .PendingReceipt } }
-    if o.unreviewed().is_empty() { .Completed } else { .PendingReview }
+    if o.has_unreviewed() { .PendingReview } else { .Completed }
 }
 
 /// The state in words, which say more about a refund than the name of its tab.
@@ -79,6 +79,16 @@ pub fn Order.review_of(o: Order, product: u64) -> Option<OrderReview> {
 }
 
 pub fn Order.unreviewed(o: Order) -> Vec<OrderLine> { [line.clone() for line in o.products() if o.review_of(line.product) is .None] }
+
+/// Whether `unreviewed` has any, without a copy of them.
+priv fn Order.has_unreviewed(o: Order) -> bool {
+    for line in o.lines {
+        let is_reviewed = false
+        for review in o.reviews { if review.product == line.product { is_reviewed = true } }
+        if !is_reviewed { return true }
+    }
+    false
+}
 
 /// The buttons for an order in the state it is in, the main one last.
 pub fn Order.steps_ahead(o: Order, now: i64) -> Vec<OrderMsg> {

@@ -72,10 +72,21 @@ test "a message that was on its way when the app ended is sent again" {
 
 test "only the messages near the screen are drawn, the last ones first" {
     let app = chatting_shop()
-    for i in 0u64..100u64 { let _ = app.chat.log.add("Number $i", false, 1798329599i64) }
+    let log = ChatLog {}
+    for i in 0u64..100u64 { let _ = log.add("Number $i", false, 1798329599i64) }
+    assert app.restore_chat(log.saved().view_of())
     app.pages.scroll(.Chat, PAST_THE_END)
     let labels = screen_labels(app)
     assert labels.contains("Customer Service: Number 99") && !labels.contains("Customer Service: Number 0")
+}
+
+test "the messages fit the window again when it gets narrower" {
+    let app = chatting_shop()
+    let _ = say(mut app, "Where is the jug that I ordered last week, and when will it arrive at my door?")
+    let _ = app.show(ui.Size { w: 400.0, h: 800.0 }, 0.0)
+    let lines = app.chat.rows[0].lines.len()
+    let _ = app.show(ui.Size { w: 240.0, h: 800.0 }, 0.0)
+    assert app.chat.rows[0].lines.len() > lines
 }
 
 test "a half-written message comes back" {

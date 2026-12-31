@@ -45,7 +45,7 @@ priv fn order_actions_height(order: Order, now: i64, s: ProductScreen, glyphs: G
 
 priv fn status_value(order: Order, now: i64, s: ProductScreen) -> RowValue { .Text { text: s.say(order.state(now)) } }
 
-priv fn lay_out_orders(orders: Vec<Order>, now: i64, s: ProductScreen, glyphs: GlyphWidths) -> Vec<OrderCard> {
+priv fn lay_out_orders(orders: Vec<view Order>, now: i64, s: ProductScreen, glyphs: GlyphWidths) -> Vec<OrderCard> {
     let cards: Vec<OrderCard> = []
     let top = SCREEN_PAD
     for order in orders {
@@ -156,7 +156,7 @@ priv fn draw_order_card<Msg>(order: Order, card: OrderCard, now: i64, photos: Ph
 }
 
 /// Declares the page with only those [orders] that are near the scroll position [offset].
-pub fn draw_order_list<Msg>(orders: Vec<Order>, list: OrderList, now: i64, offset: f32, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, move back: Msg, send: |OrderListMsg| -> Msg, mut v: ui.View<Msg>) {
+pub fn draw_order_list<Msg>(orders: Vec<view Order>, list: OrderList, now: i64, offset: f32, photos: PhotoStore, s: ProductScreen, glyphs: GlyphWidths, move back: Msg, send: |OrderListMsg| -> Msg, mut v: ui.View<Msg>) {
     let page = v.style(ui.Style { bg: .Some(s.palette.page) })
     v.col("list", ui.Box { h: .Fill, style: page }) { mut v =>
         draw_page_bar(s.say("Order List"), s, .Some(move back), .None, mut v)

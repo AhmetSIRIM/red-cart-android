@@ -71,6 +71,11 @@ class MainActivity : Activity() {
      */
     override fun onCreateOptionsMenu(menu: Menu) = false
 
+    override fun onPause() {
+        super.onPause()
+        shop.postEvent(LEAVE_EVENT, byteArrayOf())
+    }
+
     /** Lets the next activity go on with the requests of this one, for example after a rotation. */
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
@@ -109,6 +114,7 @@ class MainActivity : Activity() {
         const val CHAT_FILE_EVENT = -13
         const val LANGUAGE_EVENT = -14
         const val GUIDE_FILE_EVENT = -15
+        const val LEAVE_EVENT = -16
         const val CONNECTION = "connection"
         const val PHOTOS = "dummy-data/product-photos"
 

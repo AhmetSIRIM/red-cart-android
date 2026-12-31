@@ -16,6 +16,8 @@ priv struct Session {
     wallet_file: KeptFile = KeptFile { name: "coupons" }
     history_file: KeptFile = KeptFile { name: "search history" }
     orders_file: KeptFile = KeptFile { name: "orders" }
+    /// Which orders `orders_file` was last given.
+    orders_revision: u64 = 0u64
     footprints_file: KeptFile = KeptFile { name: "footprints" }
     addresses_file: KeptFile = KeptFile { name: "addresses" }
     appearance_file: KeptFile = KeptFile { name: "appearance" }
@@ -60,6 +62,8 @@ priv const CHAT_FILE_EVENT: i32 = -13
 priv const LANGUAGE_EVENT: i32 = -14
 /// The path of the file that keeps whether the reader has seen the guide.
 priv const GUIDE_FILE_EVENT: i32 = -15
+/// Not a photo number. MainActivity sends it without bytes when the reader leaves the app.
+priv const LEAVE_EVENT: i32 = -16
 
 priv fn scaled(curve: [u8], line: shop.LineSize) -> shop.LineSize {
     line.resized(ui.android.scaled_size(curve, line.size))
@@ -251,7 +255,7 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
             session.surface.inner.window.invalidate()
         } else if kind == ui.android.EV_EXTERNAL {
             // MainActivity sends the theme and the language of the phone, the version, the paths of the files to keep, the connection to the server,
-            // and each photo file with its number. The connection sends the answers.
+            // each photo file with its number, and when the reader leaves. The connection sends the answers.
             if ev.a == DARK_MODE_EVENT {
                 session.dark_bars = text == [1u8]
                 session.app.follow_system(session.dark_bars)
@@ -279,6 +283,8 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
                 load_chat(mut session, text)
             } else if ev.a == GUIDE_FILE_EVENT {
                 load_guide(mut session, text)
+            } else if ev.a == LEAVE_EVENT {
+                catch_up_files(mut session)
             } else if ev.a == VERSION_EVENT {
                 session.app.version = shown_version(text)
             } else if ev.a == CONNECTION_EVENT {
@@ -336,7 +342,11 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
         keep(mut session.cart_file, session.app.cart.saved())
         keep(mut session.wallet_file, session.app.wallet.saved())
         keep(mut session.history_file, session.app.history.saved())
-        keep(mut session.orders_file, session.app.orders.saved())
+        // The largest of all, and an event comes several times in each frame.
+        if session.app.orders.revision != session.orders_revision {
+            keep(mut session.orders_file, session.app.orders.saved())
+            session.orders_revision = session.app.orders.revision
+        }
         keep(mut session.footprints_file, session.app.footprints.saved())
         keep(mut session.addresses_file, session.app.addresses.saved())
         keep(mut session.appearance_file, session.app.appearance.saved())

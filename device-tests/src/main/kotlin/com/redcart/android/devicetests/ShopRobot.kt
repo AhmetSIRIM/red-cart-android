@@ -119,11 +119,18 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
     /** Lets every attempt to save the cart fail, as on a phone without free space. */
     fun refuseToSave() = prepareStorage("--ez read_only true")
 
+    /** Lets the running app save again. */
+    fun allowToSave() = changeStorage("--ez read_only false")
+
     private fun prepareStorage(extras: String) {
+        changeStorage(extras)
+        kill()
+    }
+
+    private fun changeStorage(extras: String) {
         assumeTrue("only our own app lets the tests prepare its storage", app == TestedApp.RedCart)
         val answer = device.shell("am broadcast --include-stopped-packages -n ${app.id}/.StorageReceiver $extras")
         check("result=1" in answer) { answer }
-        kill()
     }
 
     /** The id of the app's process, which changes when the app crashes, or nothing while it does not run. */

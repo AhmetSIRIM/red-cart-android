@@ -4,6 +4,8 @@ namespace shop
 pub struct Chat {
     pub log: ChatLog = ChatLog {}
     pub writing: Writing = Writing {}
+    /// The messages of [log] as the page shows them, which `fit_chat` renews after every change.
+    priv rows: Vec<ChatRow> = []
 }
 
 @derive(Copy, Eq)
@@ -13,8 +15,15 @@ pub enum ChatMsg {
     Retry { id: u64 }
 }
 
+/// Lays out the messages for the page. Until the window has a size there is nothing to lay out.
+priv fn fit_chat(mut s: Shop) {
+    if s.feed.width <= 0.0 { return }
+    s.chat.rows = lay_out_chat(s.chat.log, s.profile, product_screen(s, s.feed.width, 1.0), s.glyphs)
+}
+
 priv fn open_chat(mut s: Shop) {
     s.pages.open(.Chat)
+    fit_chat(mut s)
     s.pages.scroll(.Chat, PAST_THE_END)
 }
 
@@ -24,11 +33,16 @@ priv fn on_chat(mut s: Shop, msg: ChatMsg) {
             let text = s.chat.writing.text.trim().clone()
             if text.is_empty() { return }
             let id = s.chat.log.add(text.clone(), true, s.clock)
+            fit_chat(mut s)
             s.outbox.push(.Chat { id, text })
             s.replace_writing(.Chat, "")
             s.pages.scroll(.Chat, PAST_THE_END)
         }
-        .Retry { id } => { if s.chat.log.turn(id, .Failed, .Sending) is .Some(text) { s.outbox.push(.Chat { id, text }) } }
+        .Retry { id } => {
+            let .Some(text) = s.chat.log.turn(id, .Failed, .Sending) else { return }
+            fit_chat(mut s)
+            s.outbox.push(.Chat { id, text })
+        }
     }
 }
 
@@ -40,6 +54,7 @@ priv fn take_reply(mut s: Shop, id: u64, move outcome: Outcome) -> bool {
         if s.chat.log.turn(id, .Sending, .Done) is .None { return false }
         let _ = s.chat.log.add(move text, false, s.clock)
     } else if s.chat.log.turn(id, .Sending, .Failed) is .None { return false }
+    fit_chat(mut s)
     if follows { s.pages.scroll(.Chat, PAST_THE_END) }
     s.shows(.Chat)
 }
@@ -47,15 +62,14 @@ priv fn take_reply(mut s: Shop, id: u64, move outcome: Outcome) -> bool {
 /// Whether the last message is on the screen, or almost.
 priv fn is_at_chat_end(s: Shop) -> bool {
     let screen = product_screen(s, std.num.max(s.feed.width, 1.0), 1.0)
-    s.pages.offset_of(.Chat) >= chat_end(lay_out_chat(s.chat.log, s.profile, screen, s.glyphs), s.chat.writing, screen) - TOUCH_SIZE
+    s.pages.offset_of(.Chat) >= chat_end(s.chat.rows, s.chat.writing, screen) - TOUCH_SIZE
 }
 
 /// Whether other messages are near the screen after a scroll.
 priv fn brings_other_messages(s: Shop, from: f32, to: f32) -> bool {
     let screen = product_screen(s, s.feed.width, 1.0)
-    let rows = lay_out_chat(s.chat.log, s.profile, screen, s.glyphs)
-    let end = chat_end(rows, s.chat.writing, screen)
-    messages_in_view(rows, from, end, screen.height) != messages_in_view(rows, to, end, screen.height)
+    let end = chat_end(s.chat.rows, s.chat.writing, screen)
+    messages_in_view(s.chat.rows, from, end, screen.height) != messages_in_view(s.chat.rows, to, end, screen.height)
 }
 
 /// Takes the messages a host has kept from an earlier run. Changes nothing and returns false when [bytes] are not usable.
@@ -64,6 +78,7 @@ pub fn Shop.restore_chat(mut s: Shop, bytes: [u8]) -> bool {
     // Nobody waits any more for the answers that were on their way. The service only answers, so asking twice does no harm.
     for message in log.messages { if message.delivery == .Sending { s.outbox.push(.Chat { id: message.id, text: message.text.clone() }) } }
     s.chat.log = move log
+    fit_chat(mut s)
     true
 }
 

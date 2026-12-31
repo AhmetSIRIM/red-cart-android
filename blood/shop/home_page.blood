@@ -43,6 +43,7 @@ pub fn Shop.show(mut s: Shop, size: ui.Size, offset: f32) -> Shown {
     fit_street(mut s)
     fit_feedback(mut s)
     fit_trail(mut s)
+    fit_chat(mut s)
     center_chosen_tab(mut s)
     fit_category(mut s)
     Shown { redraw: true, scroll_by: kept - offset }

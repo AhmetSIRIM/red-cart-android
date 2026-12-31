@@ -5,7 +5,11 @@ namespace shop
 pub const MOST_ORDERS: u64 = 100u64
 
 /// The latest order first.
-pub struct OrderBook { pub orders: Vec<Order> = [] }
+pub struct OrderBook {
+    pub orders: Vec<Order> = []
+    /// Another number after each change, so that a host has to pack the orders only then.
+    pub revision: u64 = 0u64
+}
 
 /// [time], or the next second at which no order was made. A clock that is set back reaches the same second twice, and an order
 /// is known by its time.
@@ -17,12 +21,16 @@ pub fn OrderBook.free_time(b: OrderBook, time: i64) -> i64 {
 /// Takes [order] as it is now, in place of what it was before.
 pub fn OrderBook.keep(mut b: OrderBook, order: Order) {
     let kept = Order { page: .Detail, coupon_sheet: CouponSheet {}, steps: OrderSteps {}, ..order.clone() }
-    let is_new = true
-    for each in b.orders { if each.ordered_at == kept.ordered_at { is_new = false } }
-    let orders: Vec<Order> = if is_new { [kept.clone()] } else { [] }
-    for each in b.orders { orders.push(if each.ordered_at == kept.ordered_at { kept.clone() } else { each.clone() }) }
-    orders.truncate(MOST_ORDERS)
-    b.orders = move orders
+    b.revision += 1u64
+    for each in mut b.orders {
+        if each.ordered_at == kept.ordered_at {
+            each = move kept
+            return
+        }
+    }
+    let older = std.mem.replace(mut b.orders, [move kept])
+    b.orders.append_move(move older)
+    b.orders.truncate(MOST_ORDERS)
 }
 
 priv const SAVED_ORDERS: str = "orders with steps"
