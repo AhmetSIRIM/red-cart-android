@@ -16,6 +16,8 @@ priv struct Session {
     wallet_file: KeptFile = KeptFile { name: "coupons" }
     history_file: KeptFile = KeptFile { name: "search history" }
     orders_file: KeptFile = KeptFile { name: "orders" }
+    /// Which orders `orders_file` was last given.
+    orders_revision: u64 = 0u64
     footprints_file: KeptFile = KeptFile { name: "footprints" }
     addresses_file: KeptFile = KeptFile { name: "addresses" }
     appearance_file: KeptFile = KeptFile { name: "appearance" }
@@ -340,7 +342,11 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
         keep(mut session.cart_file, session.app.cart.saved())
         keep(mut session.wallet_file, session.app.wallet.saved())
         keep(mut session.history_file, session.app.history.saved())
-        keep(mut session.orders_file, session.app.orders.saved())
+        // The largest of all, and an event comes several times in each frame.
+        if session.app.orders.revision != session.orders_revision {
+            keep(mut session.orders_file, session.app.orders.saved())
+            session.orders_revision = session.app.orders.revision
+        }
         keep(mut session.footprints_file, session.app.footprints.saved())
         keep(mut session.addresses_file, session.app.addresses.saved())
         keep(mut session.appearance_file, session.app.appearance.saved())

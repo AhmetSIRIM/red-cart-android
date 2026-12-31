@@ -112,7 +112,7 @@ priv fn restore_order(mut s: Shop, saved: SavedOrder) -> bool {
 /// Brings back the orders in [bytes], which come from `OrderBook.saved`. Changes nothing and returns false when they are not usable.
 pub fn Shop.restore_orders(mut s: Shop, bytes: [u8]) -> bool {
     let .Some(orders) = OrderBook.restored(bytes) else { return false }
-    s.orders = move orders
+    s.orders = OrderBook { revision: s.orders.revision + 1u64, ..orders }
     true
 }
 

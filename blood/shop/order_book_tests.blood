@@ -30,6 +30,18 @@ test "orders survive a restart" {
     assert again.orders.saved() == bytes && again.orders.orders[0].paid_at is .Some(9i64)
 }
 
+test "every change of the orders gives them another revision" {
+    let app = ordering_shop()
+    let before = app.orders.revision
+    order_step(mut app, .Submit)
+    let submitted = app.orders.revision
+    assert submitted != before
+    order_step(mut app, .Pay)
+    let paid = app.orders.revision
+    assert paid != submitted
+    assert app.restore_orders(OrderBook { orders: [stub_order(5i64)] }.saved().view_of()) && app.orders.revision != paid
+}
+
 test "a file that holds no orders is refused" {
     let twice = OrderBook { orders: [stub_order(5i64), stub_order(5i64)] }
     let unfinished = OrderBook { orders: [Order { page: .Pay, ..stub_order(5i64) }] }
