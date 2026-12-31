@@ -2775,6 +2775,35 @@ public final class BloodView extends FrameLayout implements SurfaceHolder.Callba
         return queueTouch(e, false);
     }
 
+    // RED-CART-BLOOD-PATCH-5
+    //
+    // What this patch does: copies a move of the finger into an event without the transform of the screen. On
+    // Android 13 and 14, addBatch gives a wrong place on an event that has one, and a screen has one when it is
+    // turned or shows another resolution than its own. The finger then seemed to jump off the screen, which ended
+    // a swipe between pages.
+    //
+    // What this patch affects, side effects included: moves of one finger. getRawX and getRawY of the copy give the
+    // place in the view instead of the place on the screen; nothing reads them. Its display id is not kept either.
+    //
+    // Remove this patch when Blood fixes: https://github.com/anomalyco/blood/issues/13708
+    private static MotionEvent plainMove(MotionEvent e) {
+        MotionEvent.PointerProperties[] pointer = { new MotionEvent.PointerProperties() };
+        MotionEvent.PointerCoords[] place = { new MotionEvent.PointerCoords() };
+        e.getPointerProperties(0, pointer[0]);
+        int past = e.getHistorySize();
+        if (past > 0) e.getHistoricalPointerCoords(0, 0, place[0]);
+        else e.getPointerCoords(0, place[0]);
+        MotionEvent move = MotionEvent.obtain(e.getDownTime(), past > 0 ? e.getHistoricalEventTime(0) : e.getEventTime(),
+                e.getAction(), 1, pointer, place, e.getMetaState(), e.getButtonState(), e.getXPrecision(),
+                e.getYPrecision(), e.getDeviceId(), e.getEdgeFlags(), e.getSource(), e.getFlags());
+        for (int i = 1; i <= past; i++) {
+            if (i < past) e.getHistoricalPointerCoords(0, i, place[0]);
+            else e.getPointerCoords(0, place[0]);
+            move.addBatch(i < past ? e.getHistoricalEventTime(i) : e.getEventTime(), place, e.getMetaState());
+        }
+        return move;
+    }
+
     private boolean queueTouch(MotionEvent e, boolean fromEditor) {
         if (!ready) return false;
         noteTouch(e);
@@ -2788,7 +2817,7 @@ public final class BloodView extends FrameLayout implements SurfaceHolder.Callba
                 return true;
             }
             flushMove();
-            latestMove = MotionEvent.obtain(e);
+            latestMove = plainMove(e); // RED-CART-BLOOD-PATCH-5
             requestFrame();
             return true;
         }
