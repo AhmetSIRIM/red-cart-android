@@ -1,6 +1,6 @@
 Workspace {
     members: ["shop", "shop-api", "dummy-data", "product-server", "android"]
-    toolchain: "0.0.28"
+    toolchain: "0.0.29"
     // What `http` needs, in the product server and in the app.
     grants: [
         Grant { source: .Blood, via: ["http", "schedule"], caps: [.Clock] }
