@@ -368,15 +368,60 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         waitForKeyboard(shown = true)
         // The tap may have put the caret between two letters.
         device.pressKeyCode(KeyEvent.KEYCODE_MOVE_END)
-        // Android drops keys that wait too long for a slow device, so each piece waits for the one before.
-        text.chunked(PIECE).fold(whole.removeSuffix(text)) { written, piece ->
-            device.shell("input text ${piece.replace(" ", "%s")}")
-            (written + piece).also(::waitFor)
+        // Else the caret stands in another field, and what that one holds is no correction.
+        val isEmpty = text == whole && heldText() == label
+        val correction = if (isEmpty) typeUnlessCorrected(label, text) else {
+            typePieces(text, held = whole.removeSuffix(text))
+            null
+        }
+        if (correction != null) {
+            Log.w("ShopRobot", "The keyboard has made \"$correction\" of \"$text\", so the test types it again.")
+            // Letters may still be on their way.
+            SystemClock.sleep(SETTLE)
+            device.pressKeyCode(KeyEvent.KEYCODE_A, KeyEvent.META_CTRL_ON)
+            device.pressKeyCode(KeyEvent.KEYCODE_DEL)
+            check(device.wait({ heldText() == label }, TIMEOUT)) { "\"$label\" cannot be emptied, and holds \"${heldText()}\"" }
+            typePieces(text)
         }
         // The page may still move out of the keyboard's way.
         onceStill(whole) {}
         return end
     }
+
+    /** Types [text] behind [held], which the open field has already. */
+    private inline fun typePieces(text: String, held: String = "", waitUntilTyped: (String) -> Unit = { waitFor(it) }) {
+        // Android drops keys that wait too long for a slow device, so each piece waits for the one before.
+        text.chunked(PIECE).fold(held) { written, piece ->
+            device.shell("input text ${piece.replace(" ", "%s")}")
+            (written + piece).also(waitUntilTyped)
+        }
+    }
+
+    /**
+     * Types [text] into the empty field called [label]. Returns what the field holds instead when Android's keyboard has
+     * corrected a word into another one. Only that brings letters nobody typed; letters that got lost are a fault.
+     */
+    private fun typeUnlessCorrected(label: String, text: String): String? {
+        typePieces(text) { typed ->
+            var correction: String? = null
+            val isOver = device.wait({
+                val isTyped = shows(typed)
+                if (!isTyped) correction = heldText()?.takeIf { it != label && it.any { letter -> letter.isLetter() && letter !in typed } }
+                isTyped || correction != null
+            }, TIMEOUT)
+            if (correction != null) return correction
+            if (!isOver) waitFor(typed)
+        }
+        return null
+    }
+
+    /** What the field with the caret holds, or its name while it is empty. */
+    private fun heldText(): String? =
+        try {
+            device.findObject(By.pkg(app.id).clazz("android.widget.EditText").focused(true))?.text
+        } catch (_: StaleObjectException) {
+            null // It is drawn anew.
+        }
 
     /** The lowest edge of what scrolls on the screen. */
     private fun pageEnd(): Int =
