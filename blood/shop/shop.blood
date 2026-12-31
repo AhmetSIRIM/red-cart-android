@@ -342,7 +342,7 @@ priv fn draw_page(s: Shop, page: Page, width: f32, slid: f32, mut v: ui.View<Msg
         .Cart => draw_cart_screen(s.cart, offset, s.photos, screen, s.glyphs, .Some(Msg.Close { page }), { msg => Msg.Cart { msg } }, mut v)
         .Orders => draw_order_list(s.orders.with_status(s.order_list.status, s.clock), s.order_list, s.clock, offset, s.photos, screen, s.glyphs, Msg.Close { page }, { msg => Msg.Orders { msg } }, mut v)
         .Addresses => draw_address_list(s.addresses, chosen_address(s), screen, s.glyphs, Msg.Close { page }, { msg => Msg.Addresses { msg } }, mut v)
-        .Chat => draw_chat(s.chat, s.profile, offset, screen, s.glyphs, Msg.Close { page }, { msg => Msg.Chat { msg } }, mut v)
+        .Chat => draw_chat(s.chat, offset, screen, Msg.Close { page }, { msg => Msg.Chat { msg } }, mut v)
         .Feedback => draw_feedback_list(s.feedback, screen, s.glyphs, Msg.Close { page }, { msg => Msg.Feedback { msg } }, mut v)
         .NewFeedback => draw_feedback_form(s.feedback_form, screen, s.glyphs, Msg.Close { page }, { msg => Msg.Feedback { msg } }, mut v)
         .Settings => draw_settings(s.appearance, screen, s.glyphs, Msg.Close { page }, { msg => Msg.Settings { msg } }, mut v)
