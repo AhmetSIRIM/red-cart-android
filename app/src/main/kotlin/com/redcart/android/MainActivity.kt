@@ -3,6 +3,7 @@ package com.redcart.android
 import android.app.Activity
 import android.content.res.Configuration
 import android.os.Bundle
+import android.view.Menu
 import android.view.View
 import androidx.core.view.WindowCompat
 import kotlin.concurrent.thread
@@ -63,6 +64,12 @@ class MainActivity : Activity() {
         // Blood sets the color of the icons in the status bar only.
         WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = !dark
     }
+
+    /**
+     * Says that there is no menu of Android's own. Else the Menu key of a keyboard opens an empty one on Android 10,
+     * which nobody sees and which takes all other keys.
+     */
+    override fun onCreateOptionsMenu(menu: Menu) = false
 
     /** Lets the next activity go on with the requests of this one, for example after a rotation. */
     override fun onSaveInstanceState(outState: Bundle) {

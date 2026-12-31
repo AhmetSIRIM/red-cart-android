@@ -470,6 +470,9 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
 
     fun back() = device.pressBack()
 
+    /** Presses the Menu key that some keyboards have. */
+    fun pressMenuKey() = device.pressMenu()
+
     /**
      * Turns the screen upright and sees that it stays so. After the last test a tablet turns back to landscape on its own,
      * and while it still does, Android loses the request.
