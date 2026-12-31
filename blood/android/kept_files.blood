@@ -7,8 +7,10 @@ priv struct KeptFile {
     name: str
     /// None until MainActivity sends it.
     path: Option<str> = .None
-    /// What the file holds.
+    /// What the file holds, or has to hold as long as it [is_behind].
     held: Vec<u8> = []
+    /// Whether the last attempt to write failed.
+    is_behind: bool = false
 }
 
 /// Reads the file at [path] and remembers it, so that `keep` can write to it later. None when it
@@ -37,12 +39,37 @@ priv fn KeptFile.refuse(mut k: KeptFile, move held: Vec<u8>) { k.held = move hel
 /// Writes [bytes] whenever they have changed. A new file takes the place of the old one in a single
 /// step, so the app can be stopped at any moment and still find a whole file.
 priv fn keep(mut k: KeptFile, move bytes: Vec<u8>) needs { AndroidLog, std.sys.Fs } {
-    let .Some(file) = k.path else { return }
-    if bytes == k.held { return }
-    try { std.sys.Fs.write_atomic(file, bytes.view_of())? } catch {
-        std.sys.IoError { kind, .. } => AndroidLog.warn("the ${k.name} cannot be saved: ${kind.message()}")
-    }
+    if k.path is .None || bytes == k.held { return }
     k.held = move bytes
+    k.write()
+}
+
+priv fn KeptFile.write(mut k: KeptFile) needs { AndroidLog, std.sys.Fs } {
+    let .Some(file) = k.path else { return }
+    k.is_behind = false
+    try { std.sys.Fs.write_atomic(file, k.held.view_of())? } catch {
+        std.sys.IoError { kind, .. } => {
+            AndroidLog.warn("the ${k.name} cannot be saved: ${kind.message()}")
+            k.is_behind = true
+        }
+    }
+}
+
+/// Writes once more what could not be written. Not after every event, since a full disk would then slow down each frame.
+priv fn KeptFile.catch_up(mut k: KeptFile) needs { AndroidLog, std.sys.Fs } { if k.is_behind { k.write() } }
+
+/// The last chance to save before Android may stop the app.
+priv fn catch_up_files(mut session: Session) needs { AndroidLog, std.sys.Fs } {
+    session.cart_file.catch_up()
+    session.wallet_file.catch_up()
+    session.history_file.catch_up()
+    session.orders_file.catch_up()
+    session.footprints_file.catch_up()
+    session.addresses_file.catch_up()
+    session.appearance_file.catch_up()
+    session.feedback_file.catch_up()
+    session.chat_file.catch_up()
+    session.guide_file.catch_up()
 }
 
 priv fn load_cart(mut session: Session, path: [u8]) needs { AndroidLog, std.sys.Fs } {

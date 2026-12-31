@@ -9,7 +9,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 
-/** Prepares the storage of the app for a device test, before the app starts. */
+/** Prepares the storage of the app for a device test. */
 public final class StorageReceiver extends BroadcastReceiver {
     private static final int READY = 1;
     /** What a test can replace, by the name of the file. */
@@ -25,8 +25,9 @@ public final class StorageReceiver extends BroadcastReceiver {
                 throw new IllegalStateException("the " + name + " of the test cannot be written", e);
             }
         }
-        if (intent.getBooleanExtra("read_only", false) && !folder.setWritable(false)) {
-            throw new IllegalStateException("the folder of the cart is still writable");
+        if (intent.hasExtra("read_only")) {
+            boolean writable = !intent.getBooleanExtra("read_only", false);
+            if (!folder.setWritable(writable)) throw new IllegalStateException("the folder of the cart did not become " + (writable ? "writable" : "read-only"));
         }
         setResultCode(READY);
     }

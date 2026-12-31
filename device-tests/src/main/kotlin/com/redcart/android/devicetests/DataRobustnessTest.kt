@@ -53,6 +53,24 @@ class DataRobustnessTest {
     }
 
     @Test
+    fun aCartThatCouldNotBeSavedIsSavedWhenTheReaderLeaves() {
+        shop.refuseToSave()
+        shop.start()
+        shop.openJug()
+        shop.openSheet()
+        shop.chooseSmallJug()
+        shop.tap("Add to Cart")
+        shop.waitFor("Added to cart successfully")
+        shop.allowToSave()
+        shop.killInBackground()
+        // Else Android brings back the page of the jug.
+        shop.kill()
+        shop.start()
+        shop.openCart()
+        shop.waitFor("Copper Amber Jug, Small")
+    }
+
+    @Test
     fun aLongCartScrollsAndDeletes() {
         shop.replaceSavedCart(savedCart(*Array(60) { Triple(it, 1, 1) }))
         shop.start()

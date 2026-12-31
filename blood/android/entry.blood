@@ -60,6 +60,8 @@ priv const CHAT_FILE_EVENT: i32 = -13
 priv const LANGUAGE_EVENT: i32 = -14
 /// The path of the file that keeps whether the reader has seen the guide.
 priv const GUIDE_FILE_EVENT: i32 = -15
+/// Not a photo number. MainActivity sends it without bytes when the reader leaves the app.
+priv const LEAVE_EVENT: i32 = -16
 
 priv fn scaled(curve: [u8], line: shop.LineSize) -> shop.LineSize {
     line.resized(ui.android.scaled_size(curve, line.size))
@@ -251,7 +253,7 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
             session.surface.inner.window.invalidate()
         } else if kind == ui.android.EV_EXTERNAL {
             // MainActivity sends the theme and the language of the phone, the version, the paths of the files to keep, the connection to the server,
-            // and each photo file with its number. The connection sends the answers.
+            // each photo file with its number, and when the reader leaves. The connection sends the answers.
             if ev.a == DARK_MODE_EVENT {
                 session.dark_bars = text == [1u8]
                 session.app.follow_system(session.dark_bars)
@@ -279,6 +281,8 @@ priv fn handle_event(handle: u64, ev: ui.engine.HostEvent, reduce_motion: bool, 
                 load_chat(mut session, text)
             } else if ev.a == GUIDE_FILE_EVENT {
                 load_guide(mut session, text)
+            } else if ev.a == LEAVE_EVENT {
+                catch_up_files(mut session)
             } else if ev.a == VERSION_EVENT {
                 session.app.version = shown_version(text)
             } else if ev.a == CONNECTION_EVENT {
