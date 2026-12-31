@@ -7,6 +7,7 @@ import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.util.Log
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -19,6 +20,7 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import java.io.ByteArrayOutputStream
+import java.util.regex.Pattern
 import kotlin.random.Random
 import org.json.JSONArray
 import org.junit.Assume.assumeTrue
@@ -38,6 +40,7 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         private set
     /** Set by `-Pserver=computer`, so that both apps of a comparison wait for the same server. */
     private val asksComputer = InstrumentationRegistry.getArguments().getString("server") == "computer"
+    private var lastTap = 0L
     private lateinit var fontScale: String
     private lateinit var nightMode: String
     private lateinit var turnsByItself: String
@@ -47,8 +50,8 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         nightMode = device.shell("cmd uimode night").substringAfterLast(' ')
         turnsByItself = device.shell("settings get system accelerometer_rotation").takeUnless { it == "null" } ?: "1"
         device.wakeUp()
-        device.shell("cmd uimode night no")
-        device.setOrientationPortrait()
+        useNightMode("no")
+        standUpright()
         device.shell("pm clear ${app.id}")
         // The tests look for English words. Older Android versions, which lack this command, have to be in English.
         device.shell("cmd locale set-app-locales ${app.id} --locales en")
@@ -62,7 +65,7 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
     override fun after() {
         if (::server.isInitialized) server.close()
         device.shell("settings put system font_scale $fontScale")
-        device.shell("cmd uimode night $nightMode")
+        useNightMode(nightMode)
         // While the app is still in front. A home screen that is always upright, as Samsung's, hides that the phone
         // is set to landscape, and the next test would start that way.
         device.setOrientationPortrait()
@@ -83,7 +86,7 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
     fun start() {
         val answer = device.shell("am start -W $AS_LAUNCHER -n ${app.id}/.MainActivity")
         check("Status: ok" in answer) { answer }
-        check(device.wait(Until.hasObject(By.pkg(app.id)), TIMEOUT)) { "${app.id} did not start" }
+        check(device.wait(Until.hasObject(By.pkg(app.id)), TIMEOUT)) { "${app.id} did not start, ${whoSeesWhat()}" }
     }
 
     /** Stops the app and forgets its screens, as a user can do in the settings. */
@@ -168,7 +171,7 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
 
     /** Makes Android close the screen and build it again, [times] times. */
     fun recreate(times: Int) = repeat(times) { turn ->
-        rebuildScreen { device.shell("cmd uimode night ${if (turn % 2 == 0) "yes" else "no"}") }
+        rebuildScreen { useNightMode(if (turn % 2 == 0) "yes" else "no") }
         SystemClock.sleep(SETTLE)
     }
 
@@ -241,9 +244,12 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
     fun waitFor(label: String, timeout: Long = TIMEOUT): UiObject2 =
         checkNotNull(find(label, timeout)) { "\"$label\" is not on the screen, which has: ${labels()}" }
 
+    fun waitForOneOf(vararg labels: String) {
+        check(device.wait({ labels.any(::shows) }, TIMEOUT)) { "none of ${labels.toList()} is on the screen, which has: ${labels()}" }
+    }
+
     fun waitUntilGone(label: String) {
-        val gone = device.wait(Until.gone(described(label)), TIMEOUT) && device.wait(Until.gone(written(label)), TIMEOUT)
-        check(gone) { "\"$label\" is still on the screen" }
+        check(device.wait({ !shows(label) }, TIMEOUT)) { "\"$label\" is still on the screen" }
     }
 
     /** Waits for an item whose label has all of [parts]. */
@@ -277,7 +283,12 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
     fun tap(label: String) {
         waitFor(label)
         device.waitForIdle()
-        onceStill(label) { it.click() }
+        onceStill(label) {
+            // Red Cart ignores the second tap of a double tap on an order.
+            SystemClock.sleep((lastTap + DOUBLE_TAP - SystemClock.uptimeMillis()).coerceAtLeast(0))
+            it.click()
+            lastTap = SystemClock.uptimeMillis()
+        }
     }
 
     /** A page that still moves takes a tap as a wish to stop, and a screen that slides in puts the button elsewhere. */
@@ -350,7 +361,11 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         waitForKeyboard(shown = true)
         // The tap may have put the caret between two letters.
         device.pressKeyCode(KeyEvent.KEYCODE_MOVE_END)
-        device.shell("input text ${text.replace(" ", "%s")}")
+        // Android drops keys that wait too long for a slow device, so each piece waits for the one before.
+        text.chunked(PIECE).fold(whole.removeSuffix(text)) { written, piece ->
+            device.shell("input text ${piece.replace(" ", "%s")}")
+            (written + piece).also(::waitFor)
+        }
         // The page may still move out of the keyboard's way.
         onceStill(whole) {}
         return end
@@ -455,11 +470,43 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
 
     fun back() = device.pressBack()
 
+    /** Presses the Menu key that some keyboards have. */
+    fun pressMenuKey() = device.pressMenu()
+
+    /**
+     * Turns the screen upright and sees that it stays so. After the last test a tablet turns back to landscape on its own,
+     * and while it still does, Android loses the request.
+     */
+    private fun standUpright() {
+        turnUpright()
+        val (width, height) = device.shell("wm size").substringAfterLast(' ').split('x').map(String::toInt)
+        if (width < height) return
+        val deadline = SystemClock.uptimeMillis() + TIMEOUT
+        while (device.wait({ it.displayWidth > it.displayHeight }, SETTLE)) {
+            check(SystemClock.uptimeMillis() < deadline) { "the screen does not stay upright" }
+            // Asking again helps only after another direction.
+            device.setOrientationLandscape()
+            SystemClock.sleep(SETTLE)
+            turnUpright()
+        }
+    }
+
+    private fun turnUpright() {
+        device.setOrientationPortrait()
+        // A slow device turns later.
+        device.wait({ it.displayWidth < it.displayHeight }, SETTLE)
+    }
+
     fun turnToLandscape() = rebuildScreen { device.setOrientationLandscape() }
 
     fun turnToPortrait() = rebuildScreen { device.setOrientationPortrait() }
 
-    fun useDarkMode() = rebuildScreen { device.shell("cmd uimode night yes") }
+    fun useDarkMode() = rebuildScreen { useNightMode("yes") }
+
+    /** The emulator of Android 10 keeps this from everyone but root. */
+    private fun useNightMode(mode: String) {
+        if (!device.shell("cmd uimode night $mode").endsWith(mode)) device.shell("su 0 cmd uimode night $mode")
+    }
 
     /** What the reader can do in the settings of the phone. */
     fun speakTurkish() = rebuildScreen { device.shell("cmd locale set-app-locales ${app.id} --locales tr") }
@@ -471,7 +518,16 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         change()
         waitForWindow(other = old)
         // Until the new screen says something, everything on it would count as gone.
-        check(device.wait({ labels().isNotEmpty() }, TIMEOUT)) { "the new screen stays empty" }
+        check(device.wait({ labels().isNotEmpty() }, TIMEOUT)) { "the new screen stays empty, ${whoSeesWhat()}" }
+    }
+
+    /** Tells an app that shows nothing from a test that no longer sees what is on the screen, as happens on slow emulators. */
+    private fun whoSeesWhat(): String {
+        val seen = instrumentation.uiAutomation.windows.map { window ->
+            val root = window.root
+            "${window.title} (${root?.packageName}, children: ${root?.childCount})"
+        }
+        return "Android has ${window() ?: "no window of ${app.id}"} in front, and the test sees $seen"
     }
 
     private fun waitForWindow(other: String?): String {
@@ -587,8 +643,32 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         // From above the bar at the bottom of a page, which takes a third of a low screen.
         val from = Point(x, device.displayHeight * 6 / 10)
         val to = Point(x, device.displayHeight * 2 / 10)
+        drag(from, to)
+    }
+
+    /**
+     * Drags the page and waits until it has moved and rests. A slow device draws it much later than the finger moves, and
+     * until then everything seems to be where it was. At its end a page does not move.
+     */
+    private fun drag(from: Point, to: Point) {
+        val before = layout()
         device.swipe(arrayOf(from, to, to), 30)
-        device.waitForIdle()
+        device.wait({ layout() != before }, APPEARS)
+        var last = layout()
+        device.wait({
+            SystemClock.sleep(STILL)
+            val now = layout()
+            (now == last).also { last = now }
+        }, APPEARS)
+    }
+
+    /** Where everything is that a screen reader finds now. */
+    private fun layout(): List<Rect> = device.findObjects(By.pkg(app.id)).mapNotNull {
+        try {
+            it.visibleBounds
+        } catch (_: StaleObjectException) {
+            null // It has left the screen since.
+        }
     }
 
     /** Scrolls down until [label] is in reach, which it may already be on a large screen. */
@@ -602,12 +682,7 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         val x = device.displayWidth / 2
         val from = Point(x, device.displayHeight * 3 / 10)
         val to = Point(x, device.displayHeight * 6 / 10)
-        repeat(MAX_SCROLLS) {
-            if (!isInReach(label)) {
-                device.swipe(arrayOf(from, to, to), 30)
-                device.waitForIdle()
-            }
-        }
+        repeat(MAX_SCROLLS) { if (!isInReach(label)) drag(from, to) }
         waitFor(label)
     }
 
@@ -654,11 +729,15 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         val deadline = System.currentTimeMillis() + timeout
         do {
             // Android reports a button with a value under its text, and everything else under its description.
-            (device.findObject(described(label)) ?: device.findObject(written(label)))?.let { return it }
+            (device.findObject(described(label)) ?: device.findObject(written(label)) ?: describedWithValue(label))?.let { return it }
             Thread.sleep(POLL)
         } while (System.currentTimeMillis() < deadline)
         return null
     }
+
+    /** Before Android 11 a value had no place of its own, and Blood says it after the label. A product has more than one comma. */
+    private fun describedWithValue(label: String): UiObject2? =
+        if (Build.VERSION.SDK_INT >= 30) null else device.findObject(By.pkg(app.id).desc(Pattern.compile("${Pattern.quote(label)}, [^,]*")))
 
     private fun touch(action: Int, x: Float, y: Float, downTime: Long, eventTime: Long) {
         val event = MotionEvent.obtain(downTime, eventTime, action, x, y, 0)
@@ -680,12 +759,18 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
         val STILL = 100L * PATIENCE
         val SETTLE = 700L * PATIENCE
 
+        /** Two taps with less time between them may count as a double tap. */
+        const val DOUBLE_TAP = 500L
+
         /** Time enough for a screen to slide in. */
         val APPEARS = 1_500L * PATIENCE
 
         /** Each step takes 5 milliseconds. */
         const val SLIDE_STEPS = 60
         const val MOST_SLIDES = 5
+
+        /** The letters that are typed at once. */
+        const val PIECE = 10
 
         /** Small enough to compare quickly, and still shows whether anything moves. */
         const val REST_SCALE = 3
@@ -701,7 +786,14 @@ class ShopRobot(val app: TestedApp = TestedApp.current) : ExternalResource() {
 
 /** Opens the third product of the feed. */
 fun ShopRobot.openJug() {
-    waitFor("All Products")
+    waitForOneOf(app.jug, "All Products", "Retry")
+    // A slow device that has just started may not get the products before the app gives up.
+    if (shows("Retry")) {
+        Log.w("ShopRobot", "The first products came too late, so the test asks for them again.")
+        tap("Retry")
+    }
+    // On the way back to a feed that is scrolled down, its title is out of sight.
+    waitForOneOf(app.jug, "All Products")
     // CoolMall has a banner above its products.
     scrollTo(app.jug)
     tap(app.jug)
@@ -750,8 +842,11 @@ fun ShopRobot.receiveCoupon(title: String) {
     tap("Receive: $title")
     back()
     waitUntilGone("Receive Coupons")
+    // The page takes the next Back only once the sheet has slid out.
+    waitFor("Add to Cart")
     back()
-    waitFor("All Products")
+    waitUntilGone("Add to Cart")
+    waitFor(app.jug)
 }
 
 /** From any tab to the settings. */

@@ -117,6 +117,18 @@ class GestureTest {
     }
 
     @Test
+    fun theMenuKeyOfAKeyboardDoesNotStopTheOtherKeys() {
+        shop.start()
+        shop.openJug()
+        // At the second press Android 10 would open an empty menu of its own.
+        shop.pressMenuKey()
+        shop.pressMenuKey()
+        shop.back()
+        shop.waitUntilGone("Add to Cart")
+        shop.waitFor(shop.app.jug)
+    }
+
+    @Test
     fun aPullOnItsTopClosesTheSheet() {
         shop.start()
         shop.openJug()

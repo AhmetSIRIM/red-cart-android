@@ -60,7 +60,14 @@ class LoadingTest {
         shop.openReviews()
         // Before the first reviews come, the page also says that it is loading.
         shop.waitFor(FIRST_REVIEW)
-        repeat(10) { if (!shop.shows("Loading...")) shop.scrollDown() }
+        repeat(10) {
+            when {
+                shop.shows("Loading...") -> return@repeat
+                // On a slow device the app gives up before the end of the page is reached.
+                shop.shows(RETRY) -> shop.tap(RETRY)
+                else -> shop.scrollDown()
+            }
+        }
         shop.waitFor("Loading...")
         shop.server.behave(Behavior.ANSWERS)
         shop.waitUntilGone("Loading...")

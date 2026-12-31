@@ -232,8 +232,8 @@ class AccessibilityTest {
         shop.start()
         shop.waitFor("All Products")
         val opened = mutableListOf<String>()
-        // More than fit beside each other on a small tablet.
-        while (opened.size < 6) {
+        // As many as the row holds. On a tablet, fewer would fit beside each other.
+        while (opened.size < 8) {
             shop.waitForPhotos()
             val product = shop.labels().firstOrNull { it.endsWith(" Sold") && it !in opened }
             if (product == null) {

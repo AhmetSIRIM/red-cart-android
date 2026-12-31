@@ -54,7 +54,8 @@ class LifecycleTest {
         shop.killInBackground()
         shop.start()
         shop.waitFor("Add to Cart")
-        shop.waitFor("Copper Amber Jug")
+        // Its photo may fill a low screen.
+        shop.scrollTo("Copper Amber Jug")
     }
 
     @Test
