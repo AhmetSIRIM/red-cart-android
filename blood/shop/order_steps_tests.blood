@@ -1,5 +1,15 @@
 namespace shop
 
+test "an order waits for a review as long as one of its products has none" {
+    let lines: Vec<OrderLine> = [stub_order_line(1u64, 0u64, 1u64, 300u64), stub_order_line(1u64, 1u64, 1u64, 300u64), stub_order_line(2u64, 0u64, 1u64, 300u64)]
+    let (first, second) = (lines[0].product, lines[2].product)
+    let review = OrderReview { product: first, stars: 4u64, text: "Fine.", written_at: 9i64 }
+    let order = Order { received_at: .Some(8i64), paid_at: .Some(7i64), lines: move lines, reviews: [review.clone()], ..stub_order(5i64) }
+    assert order.status(9i64) == .PendingReview && order.unreviewed().len() == 1u64
+    let done = Order { reviews: [review.clone(), OrderReview { product: second, ..review.clone() }], ..order }
+    assert done.status(9i64) == .Completed && done.unreviewed().is_empty()
+}
+
 /// The details of an order of two products, which was paid at 1000 on the clock.
 priv fn paid_shop() -> Shop {
     let app = me_shop(0u64)

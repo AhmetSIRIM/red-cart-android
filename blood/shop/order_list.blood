@@ -39,7 +39,14 @@ pub enum OrderListMsg {
 }
 
 /// The kept orders with this [status], the latest first.
-pub fn OrderBook.with_status(b: OrderBook, status: OrderStatus, now: i64) -> Vec<Order> { [order.clone() for order in b.orders if status == .All || order.status(now) == status] }
+pub fn OrderBook.with_status(b: OrderBook, status: OrderStatus, now: i64) -> Vec<view Order> {
+    let found: Vec<view Order> = []
+    for i in 0..b.orders.len() {
+        let order: view Order = b.orders[i]
+        if status == .All || order.status(now) == status { found.push(move order) }
+    }
+    found
+}
 
 /// How many orders wait for the same as [status] says.
 pub fn OrderBook.count(b: OrderBook, status: OrderStatus, now: i64) -> u64 {
