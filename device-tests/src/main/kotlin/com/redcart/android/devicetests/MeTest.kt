@@ -107,8 +107,11 @@ class MeTest {
         shop.tap("My Orders: View All")
         shop.waitFor("No Orders Here")
         shop.waitUntilSelected("All")
-        shop.slideRowTo("Refund/After-sale", neighbor = "Pending Payment")
-        shop.waitUntilGone("All")
+        // A tablet has room for all of them, so there the row stays where it is.
+        if (!shop.shows("Refund/After-sale")) {
+            shop.slideRowTo("Refund/After-sale", neighbor = "Pending Payment")
+            shop.waitUntilGone("All")
+        }
         shop.tap("Refund/After-sale")
         shop.waitUntilSelected("Refund/After-sale")
     }
@@ -188,7 +191,7 @@ class MeTest {
         shop.start()
         shop.openJug()
         shop.back()
-        shop.waitFor("All Products")
+        shop.waitUntilGone("Add to Cart")
         shop.openMe()
         shop.scrollTo("My Footprint: View All")
         shop.tap("My Footprint: View All")
