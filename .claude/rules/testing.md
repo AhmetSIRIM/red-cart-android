@@ -22,7 +22,7 @@ pre-alpha, and the tests show us where it still breaks.
 | Memory leak       | Memory kept after a screen is recreated                                | Every night        | Yes      | `./gradlew :device-tests:connectedDeviceTestAndroidTest -Ptest=MemoryLeak`       |
 | Monkey            | Crashes under random touches                                           | Every night        | Yes      | `./gradlew :device-tests:connectedDeviceTestAndroidTest -Ptest=Monkey`           |
 | All device tests  | Everything from Lifecycle to Monkey                                    | By hand            |          | `./gradlew :device-tests:connectedDeviceTestAndroidTest`                         |
-| Compatibility     | The device tests on older Android versions, a small phone and a tablet | By hand            |          | `./gradlew :device-tests:compatibilityGroupDeviceTestAndroidTest`                |
+| Compatibility     | The device tests on Android 10 to 17 and all sizes, most on GitHub     | Every week         |          | `./gradlew :device-tests:compatibilityGroupDeviceTestAndroidTest`                |
 
 Run the commands in the root folder of the repository. The device tests run on every connected device.
 To pick one, put `ANDROID_SERIAL=` and its name in `adb devices` before the command.
@@ -50,8 +50,8 @@ To compare the speed of the two apps, let Red Cart ask the computer as well: sta
 - We recommend running all device tests before opening a pull request that changes how the app works or looks.
 
   Why: pull request checks do not run them, so a mistake would only show up at night, or not at all. Every night
-  they run only on a small phone with Android 11. The emulators of GitHub are too slow for a tablet and for the
-  frame benchmark, and the pictures are of another phone.
+  they run on a small phone with Android 11, and every week on most other devices. The emulators of GitHub are too
+  slow for the frame benchmark, and the pictures are of another phone.
 
 - Before relying on a new device test, we recommend seeing it fail on a purposely broken app and pass 5 times
   in a row on the working one.
@@ -220,9 +220,11 @@ To compare the speed of the two apps, let Red Cart ask the computer as well: sta
 
 ### Compatibility
 
-- Run the device tests on older Android versions, a small phone and a tablet.
+- Run the device tests on every Android version from 10 on, and on small and large screens, a foldable and memory
+  pages of 16 KB.
 
-  Why: on a small screen a button may lie below the edge, and older versions behave differently.
+  Why: on a small screen a button may lie below the edge, and older versions behave differently. On Android 10 the
+  page moved under the status bar, which no newer version showed.
 
   Limit: our own choice of devices. The emulators of Android 9 lack the Vulkan functions Blood needs.
 
@@ -230,3 +232,15 @@ To compare the speed of the two apps, let Red Cart ask the computer as well: sta
   (https://developer.android.com/training/testing/different-screens)
   and "Scale your tests with build-managed devices"
   (https://developer.android.com/studio/test/managed-devices)
+
+- Run `android10Phone`, `android13Tablet`, `android14Foldable` and `android15PhoneLargePages` on a computer with an ARM
+  processor, such as a Mac. Put these names instead of `compatibilityGroup` in the command.
+
+  Why: GitHub runs the other devices on its own, but its emulators of Android 10 and 13 cannot translate
+  our arm64 code. The one with large memory pages runs out of memory while it translates, and the foldable draws its
+  large screen so slowly that tests fail without a reason in the app.
+
+- Do not look for wrong contrast in the weekly runs. The nightly run measures it.
+
+  Why: GitHub has no graphics cards, so all but the small phone draw a quarter of the pixels. Everything keeps its
+  size in dp, but thin letters look paler.

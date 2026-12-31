@@ -25,6 +25,8 @@ fun Instrumentation.accessibilityProblems(): List<String> {
         .filter { it.element?.resourceName != "com.redcart.android:id/shop_view" }
         // These words are only spoken. The check would compare the colors of the photo itself.
         .filterNot { it.sourceCheckClass == TextContrastCheck::class.java && it.element?.speaks("Product photos") == true }
+        // With fewer pixels thin letters mix with what is behind them, and look paler than they are.
+        .filterNot { it.sourceCheckClass == TextContrastCheck::class.java && QuarterPixels.isOn }
         // A row that slides sideways goes on past the edge, which Blood cannot tell Android. The check sees only
         // the part of a button that the edge leaves. How high it is still counts.
         .filterNot { it.sourceCheckClass == TouchTargetSizeCheck::class.java && it.element?.isCutBySide(picture.width, density) == true }

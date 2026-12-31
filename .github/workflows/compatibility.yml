@@ -1,0 +1,24 @@
+name: Compatibility
+
+# Finds what goes wrong only on some Android versions or screens. The nightly run has the small phone.
+on:
+  schedule:
+    - cron: '0 13 * * 6'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compatibility
+  cancel-in-progress: true
+
+jobs:
+  other-devices:
+    uses: ./.github/workflows/device-tests.yml
+    with:
+      # Without Android 10 and 13, whose emulators cannot translate our arm64 code, without the large memory pages, with
+      # which they run out of memory, and without the foldable, whose large screen they draw too slowly.
+      devices: >-
+        ["android12Phone", "android12LTablet", "android14Phone", "android15Phone", "android16Tablet",
+        "android17Phone"]

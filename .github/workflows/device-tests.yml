@@ -1,0 +1,62 @@
+name: Device tests
+
+# Runs the device tests on emulators that Gradle creates. Other workflows say on which.
+on:
+  workflow_call:
+    inputs:
+      devices:
+        description: A JSON list of names from `managedDevices` in device-tests/build.gradle.kts
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  device-tests:
+    name: ${{ matrix.device }}, part ${{ matrix.part }}
+    # Only the x86_64 runners can run Android emulators. Android translates our arm64 code there.
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # All tests together take too long for one emulator of GitHub.
+    strategy:
+      fail-fast: false
+      # Leaves some of the machines that GitHub lends us to the checks of pull requests.
+      max-parallel: 14
+      matrix:
+        device: ${{ fromJSON(inputs.devices) }}
+        part: [0, 1, 2, 3]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Blood
+        uses: anomalyco/blood/.github/actions/setup-blood@v0.0.28
+        with:
+          working-directory: blood
+      - name: Set up JDK
+        uses: actions/setup-java@v6
+        with:
+          distribution: corretto
+          java-version: '21'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+      - name: Fetch packages
+        working-directory: blood
+        run: blood pkg fetch
+      - name: Install the NDK
+        run: scripts/install-ndk.sh
+      - name: Let the emulator use the processor directly
+        run: scripts/enable-kvm.sh
+      - name: Run the device tests
+        run: scripts/run-device-tests.sh ${{ matrix.device }} ${{ matrix.part }} 4
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.device }}-${{ matrix.part }}
+          path: |
+            device-tests/build/reports/androidTests/managedDevice
+            device-tests/build/outputs/androidTest-results/managedDevice/**/logcat-*.txt
+            device-tests/build/outputs/managed_device_android_test_additional_output
