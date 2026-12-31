@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   device-tests:
-    name: ${{ matrix.device }}, part ${{ matrix.part }}
+    name: ${{ matrix.device }}, ${{ matrix.tests }}
     # Only the x86_64 runners can run Android emulators. Android translates our arm64 code there.
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -25,7 +25,8 @@ jobs:
       max-parallel: 14
       matrix:
         device: ${{ fromJSON(inputs.devices) }}
-        part: [0, 1, 2, 3]
+        # scripts/run-device-tests.sh says which tests are in each group.
+        tests: [accessibility, account, lifecycle-and-loading, shopping-and-rest]
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -50,12 +51,12 @@ jobs:
       - name: Let the emulator use the processor directly
         run: scripts/enable-kvm.sh
       - name: Run the device tests
-        run: scripts/run-device-tests.sh ${{ matrix.device }} ${{ matrix.part }} 4
+        run: scripts/run-device-tests.sh ${{ matrix.device }} ${{ matrix.tests }}
       - name: Keep the reports
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.device }}-${{ matrix.part }}
+          name: ${{ matrix.device }}-${{ matrix.tests }}
           path: |
             device-tests/build/reports/androidTests/managedDevice
             device-tests/build/outputs/androidTest-results/managedDevice/**/logcat-*.txt

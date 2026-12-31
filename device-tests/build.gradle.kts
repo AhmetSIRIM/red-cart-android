@@ -14,14 +14,11 @@ android {
     defaultConfig {
         minSdk = 28
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // "-Ptest=Lifecycle" runs LifecycleTest alone.
-        providers.gradleProperty("test").orNull?.let {
-            testInstrumentationRunnerArguments["class"] = "com.redcart.android.devicetests.${it}Test"
-        }
+        fun testClasses(names: String) = names.split(",").joinToString(",") { "com.redcart.android.devicetests.${it}Test" }
+        // "-Ptest=Lifecycle,Loading" runs LifecycleTest and LoadingTest alone.
+        providers.gradleProperty("test").orNull?.let { testInstrumentationRunnerArguments["class"] = testClasses(it) }
         // "-Pskip=FrameBenchmark" runs everything but FrameBenchmarkTest.
-        providers.gradleProperty("skip").orNull?.let {
-            testInstrumentationRunnerArguments["notClass"] = "com.redcart.android.devicetests.${it}Test"
-        }
+        providers.gradleProperty("skip").orNull?.let { testInstrumentationRunnerArguments["notClass"] = testClasses(it) }
         // "-Papp=CoolMall" uses the app we compare ours with, which has to be on the device already.
         providers.gradleProperty("app").orNull?.let { testInstrumentationRunnerArguments["app"] = it }
         // "-Pserver=computer" lets our app ask the server on the computer, as CoolMall does. Without it, the test brings one.
