@@ -732,18 +732,7 @@ public final class BloodView extends FrameLayout implements SurfaceHolder.Callba
     }
 
     @Override public WindowInsets onApplyWindowInsets(WindowInsets current) {
-        // RED-CART-BLOOD-PATCH-4
-        //
-        // What this patch does: takes the system bars of the whole window on Android 10 and older. What a view is given
-        // there has no stable insets, so the shop lay under the status bar once the keyboard had opened.
-        //
-        // What this patch affects, side effects included: Android 10 and older only.
-        //
-        // Remove this patch when Blood fixes: https://github.com/anomalyco/blood/issues/13629
-        if (animations == 0) {
-            WindowInsets seen = Build.VERSION.SDK_INT >= 30 ? current : getRootWindowInsets();
-            updateEdges(seen, imeAnimations == 0 && !isImeFollowing());
-        }
+        if (animations == 0) updateEdges(current, imeAnimations == 0 && !isImeFollowing());
         return current;
     }
 
