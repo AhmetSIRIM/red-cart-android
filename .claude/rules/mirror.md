@@ -7,11 +7,9 @@
   Why: our goal is to try Blood on the hard parts of a common kind of Android app, not to build a product.
   Mirroring an existing app saves us from thinking about its domain and features.
 
-- Stay on this version of CoolMall, also when a newer one is out. Keep everything else, such as Blood and the
-  GitHub Actions, on the latest version.
+- Stay on this version of CoolMall, even when a newer one is out. Keep everything else up to date.
 
-  Why: if CoolMall changed too, we could not tell whether a difference comes from us or from its update. The
-  latest Blood shows which gaps are still open.
+  Why: if CoolMall changed too, we could not tell whether a difference comes from us or from its update.
 
 - Keep all invented content, such as products, prices and photos, in folders named `dummy-data`, and
   list where every photo comes from in `licenses/`.
